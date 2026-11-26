@@ -125,6 +125,13 @@ class Proc:
                         ("UniqueThread", ctypes.c_void_p), ("AffinityMask", ctypes.c_size_t), ("Priority", wt.LONG),
                         ("BasePriority", wt.LONG)]
         k32.CreateToolhelp32Snapshot.restype = wt.HANDLE
+        # A 32-bit game (WOW64): its threads run on the 32-bit TEB's stack, 0x2000 past the 64-bit TEB (StackBase +4,
+        # StackLimit +8, 32-bit fields); the 64-bit TEB's stack is only WOW64's own.
+        wow = wt.BOOL(); k32.IsWow64Process(self.h, ctypes.byref(wow))
+        def limits(teb):
+            if not wow.value: return self.q(teb + 8), self.q(teb + 16)
+            b = self.read(teb + 0x2000 + 4, 8)
+            return struct.unpack("<II", b) if b and len(b) == 8 else (None, None)
         snap = k32.CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0); te = TE(); te.dwSize = ctypes.sizeof(te); out = []
         ok = k32.Thread32First(snap, ctypes.byref(te))
         while ok:
@@ -133,7 +140,7 @@ class Proc:
                 if th:
                     tbi = TBI()
                     if ntdll.NtQueryInformationThread(th, 0, ctypes.byref(tbi), ctypes.sizeof(tbi), None) == 0 and tbi.TebBaseAddress:
-                        hi, lo = self.q(tbi.TebBaseAddress + 8), self.q(tbi.TebBaseAddress + 16)
+                        hi, lo = limits(tbi.TebBaseAddress)
                         if hi and lo:
                             m = MBI()
                             if k32.VirtualQueryEx(self.h, ctypes.c_void_p(lo), ctypes.byref(m), ctypes.sizeof(m)):
@@ -368,10 +375,12 @@ def cmd_bp(p, a):
     if not a.exec and at % a.len: sys.exit(f"a {a.len}-byte breakpoint needs a {a.len}-aligned address ({at:#x})")
     out = a.out or os.path.join(tempfile.gettempdir(), f"camtrace-bp-{p.pid}-{at:x}.txt")
     script = os.path.join(tempfile.gettempdir(), f"camtrace-bp-{p.pid}.cdb")
-    act = f'.echo CAMTRACE-HIT; r; kn 30; u @rip-0x{a.back:x} L{a.lines}; dq @rsp L40; bc *; .detach; q'
+    # $ip/$csp: rip/rsp in 64-bit games, eip/esp in 32-bit ones (WOW64; cdb is in the x86 context at the hit); dps:
+    # the stack as pointer-sized values with their symbols, return addresses among them.
+    act = f'.echo CAMTRACE-HIT; r; kn 30; u @$ip-0x{a.back:x} L{a.lines}; dps @$csp L40; bc *; .detach; q'
     if a.skip:  # writes from this code range (e.g. a mod's own DLL writing the same value) don't count
         lo, size = (int(x, 16) for x in a.skip.split(":"))
-        act = f".if ((@rip >= 0x{lo:x}) & (@rip < 0x{lo + size:x})) {{gc}} .else {{{act}}}"
+        act = f".if ((@$ip >= 0x{lo:x}) & (@$ip < 0x{lo + size:x})) {{gc}} .else {{{act}}}"
     if a.cond:  # only hits where this cdb expression is true, e.g. "poi(@rcx+0x70) == 0x22b1cff4c00"
         act = f".if ({a.cond}) {{{act}}} .else {{gc}}"
     with open(script, "w") as f:
@@ -397,13 +406,14 @@ def cmd_bp(p, a):
     m = re.search(r"^CAMTRACE-HIT\s*$", text, re.M)
     if not m: sys.exit(f"no hit (cdb exit {r.returncode}); see {out}")
     hit = text[m.end():]
-    regs = dict(re.findall(r"\b(r[a-z0-9]{1,2})=([0-9a-f]{16})", hit))
-    rip = int(regs.get("rip", "0"), 16)
+    regs = dict(re.findall(r"\b(r[a-z0-9]{1,2})=([0-9a-f]{16})", hit)) or \
+        dict(re.findall(r"\b(e[a-z]{2})=([0-9a-f]{8})\b", hit))  # a 32-bit game's registers
+    rip = int(regs.get("rip", regs.get("eip", "0")), 16)
     print(f"HIT: {'at' if a.exec else 'accessed by' if a.read else 'written by'} {p.name(rip)}")
     print("registers (exe-relative where they point into the exe):")
-    print("  " + "  ".join(f"{k}={p.name(int(v, 16))}" for k, v in regs.items() if k != "rip"))
+    print("  " + "  ".join(f"{k}={p.name(int(v, 16))}" for k, v in regs.items() if k not in ("rip", "eip")))
     print("call stack (return addresses):")
-    for m in re.finditer(r"^[0-9a-f]{2} [0-9a-f`]+ ([0-9a-f`]{17})", hit, re.M):
+    for m in re.finditer(r"^[0-9a-f]{2} [0-9a-f`]+ ([0-9a-f`]{17}|[0-9a-f]{8})", hit, re.M):
         print("  " + p.name(int(m.group(1).replace("`", ""), 16)))
     print(f"disassembly before the write and the stack are in {out}")
 

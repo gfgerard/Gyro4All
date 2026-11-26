@@ -1,11 +1,216 @@
 // System DLL proxy. Gyro4All ships as winmm.dll (imported by more games than version.dll), but some
 // games or tools load the system winmm.dll first (RivaTuner's hooks in Gears of War: E-Day), or another
 // mod already owns that name, so the same DLL also exports all of version.dll and can be renamed to
-// version.dll. Every export forwards to %SystemRoot%\System32\<this DLL's own file name>; an export the
-// real DLL doesn't have fails with ERROR_PROC_NOT_FOUND (nobody imports it under that name anyway).
-// All version.dll and winmm.dll functions take at most 8 integer/pointer arguments (no floats), so one
-// generic x64 forwarder signature covers them (extra slots read harmlessly from the caller's frame).
+// version.dll. Every export forwards to the system copy of this DLL's own file name (System32; SysWOW64 for the
+// x86 build, through WOW64's redirection of GetSystemDirectoryW); an export the real DLL doesn't have fails with
+// ERROR_PROC_NOT_FOUND (nobody imports it under that name anyway).
+// x64: all version.dll and winmm.dll functions take at most 8 integer/pointer arguments (no floats), so one
+// generic forwarder signature covers them (extra slots read harmlessly from the caller's frame).
+// x86: a function signature can't be generic there (__stdcall: the callee pops its own arguments, a different count
+// per function), so each export is a naked thunk that jumps to the real function with the caller's stack untouched.
 #include <windows.h>
+
+// Every forwarded export, for both builds and for proxy.def.
+#define GYRO4ALL_EXPORTS(X) \
+    /* version.dll */ \
+    X(GetFileVersionInfoA) \
+    X(GetFileVersionInfoByHandle) \
+    X(GetFileVersionInfoExA) \
+    X(GetFileVersionInfoExW) \
+    X(GetFileVersionInfoSizeA) \
+    X(GetFileVersionInfoSizeExA) \
+    X(GetFileVersionInfoSizeExW) \
+    X(GetFileVersionInfoSizeW) \
+    X(GetFileVersionInfoW) \
+    X(VerFindFileA) \
+    X(VerFindFileW) \
+    X(VerInstallFileA) \
+    X(VerInstallFileW) \
+    X(VerLanguageNameA) \
+    X(VerLanguageNameW) \
+    X(VerQueryValueA) \
+    X(VerQueryValueW) \
+    /* winmm.dll */ \
+    X(CloseDriver) \
+    X(DefDriverProc) \
+    X(DriverCallback) \
+    X(DrvGetModuleHandle) \
+    X(GetDriverModuleHandle) \
+    X(OpenDriver) \
+    X(PlaySound) \
+    X(PlaySoundA) \
+    X(PlaySoundW) \
+    X(SendDriverMessage) \
+    X(WOWAppExit) \
+    X(auxGetDevCapsA) \
+    X(auxGetDevCapsW) \
+    X(auxGetNumDevs) \
+    X(auxGetVolume) \
+    X(auxOutMessage) \
+    X(auxSetVolume) \
+    X(joyConfigChanged) \
+    X(joyGetDevCapsA) \
+    X(joyGetDevCapsW) \
+    X(joyGetNumDevs) \
+    X(joyGetPos) \
+    X(joyGetPosEx) \
+    X(joyGetThreshold) \
+    X(joyReleaseCapture) \
+    X(joySetCapture) \
+    X(joySetThreshold) \
+    X(mciDriverNotify) \
+    X(mciDriverYield) \
+    X(mciExecute) \
+    X(mciFreeCommandResource) \
+    X(mciGetCreatorTask) \
+    X(mciGetDeviceIDA) \
+    X(mciGetDeviceIDFromElementIDA) \
+    X(mciGetDeviceIDFromElementIDW) \
+    X(mciGetDeviceIDW) \
+    X(mciGetDriverData) \
+    X(mciGetErrorStringA) \
+    X(mciGetErrorStringW) \
+    X(mciGetYieldProc) \
+    X(mciLoadCommandResource) \
+    X(mciSendCommandA) \
+    X(mciSendCommandW) \
+    X(mciSendStringA) \
+    X(mciSendStringW) \
+    X(mciSetDriverData) \
+    X(mciSetYieldProc) \
+    X(midiConnect) \
+    X(midiDisconnect) \
+    X(midiInAddBuffer) \
+    X(midiInClose) \
+    X(midiInGetDevCapsA) \
+    X(midiInGetDevCapsW) \
+    X(midiInGetErrorTextA) \
+    X(midiInGetErrorTextW) \
+    X(midiInGetID) \
+    X(midiInGetNumDevs) \
+    X(midiInMessage) \
+    X(midiInOpen) \
+    X(midiInPrepareHeader) \
+    X(midiInReset) \
+    X(midiInStart) \
+    X(midiInStop) \
+    X(midiInUnprepareHeader) \
+    X(midiOutCacheDrumPatches) \
+    X(midiOutCachePatches) \
+    X(midiOutClose) \
+    X(midiOutGetDevCapsA) \
+    X(midiOutGetDevCapsW) \
+    X(midiOutGetErrorTextA) \
+    X(midiOutGetErrorTextW) \
+    X(midiOutGetID) \
+    X(midiOutGetNumDevs) \
+    X(midiOutGetVolume) \
+    X(midiOutLongMsg) \
+    X(midiOutMessage) \
+    X(midiOutOpen) \
+    X(midiOutPrepareHeader) \
+    X(midiOutReset) \
+    X(midiOutSetVolume) \
+    X(midiOutShortMsg) \
+    X(midiOutUnprepareHeader) \
+    X(midiStreamClose) \
+    X(midiStreamOpen) \
+    X(midiStreamOut) \
+    X(midiStreamPause) \
+    X(midiStreamPosition) \
+    X(midiStreamProperty) \
+    X(midiStreamRestart) \
+    X(midiStreamStop) \
+    X(mixerClose) \
+    X(mixerGetControlDetailsA) \
+    X(mixerGetControlDetailsW) \
+    X(mixerGetDevCapsA) \
+    X(mixerGetDevCapsW) \
+    X(mixerGetID) \
+    X(mixerGetLineControlsA) \
+    X(mixerGetLineControlsW) \
+    X(mixerGetLineInfoA) \
+    X(mixerGetLineInfoW) \
+    X(mixerGetNumDevs) \
+    X(mixerMessage) \
+    X(mixerOpen) \
+    X(mixerSetControlDetails) \
+    X(mmDrvInstall) \
+    X(mmGetCurrentTask) \
+    X(mmTaskBlock) \
+    X(mmTaskCreate) \
+    X(mmTaskSignal) \
+    X(mmTaskYield) \
+    X(mmioAdvance) \
+    X(mmioAscend) \
+    X(mmioClose) \
+    X(mmioCreateChunk) \
+    X(mmioDescend) \
+    X(mmioFlush) \
+    X(mmioGetInfo) \
+    X(mmioInstallIOProcA) \
+    X(mmioInstallIOProcW) \
+    X(mmioOpenA) \
+    X(mmioOpenW) \
+    X(mmioRead) \
+    X(mmioRenameA) \
+    X(mmioRenameW) \
+    X(mmioSeek) \
+    X(mmioSendMessage) \
+    X(mmioSetBuffer) \
+    X(mmioSetInfo) \
+    X(mmioStringToFOURCCA) \
+    X(mmioStringToFOURCCW) \
+    X(mmioWrite) \
+    X(mmsystemGetVersion) \
+    X(sndPlaySoundA) \
+    X(sndPlaySoundW) \
+    X(timeBeginPeriod) \
+    X(timeEndPeriod) \
+    X(timeGetDevCaps) \
+    X(timeGetSystemTime) \
+    X(timeGetTime) \
+    X(timeKillEvent) \
+    X(timeSetEvent) \
+    X(waveInAddBuffer) \
+    X(waveInClose) \
+    X(waveInGetDevCapsA) \
+    X(waveInGetDevCapsW) \
+    X(waveInGetErrorTextA) \
+    X(waveInGetErrorTextW) \
+    X(waveInGetID) \
+    X(waveInGetNumDevs) \
+    X(waveInGetPosition) \
+    X(waveInMessage) \
+    X(waveInOpen) \
+    X(waveInPrepareHeader) \
+    X(waveInReset) \
+    X(waveInStart) \
+    X(waveInStop) \
+    X(waveInUnprepareHeader) \
+    X(waveOutBreakLoop) \
+    X(waveOutClose) \
+    X(waveOutGetDevCapsA) \
+    X(waveOutGetDevCapsW) \
+    X(waveOutGetErrorTextA) \
+    X(waveOutGetErrorTextW) \
+    X(waveOutGetID) \
+    X(waveOutGetNumDevs) \
+    X(waveOutGetPitch) \
+    X(waveOutGetPlaybackRate) \
+    X(waveOutGetPosition) \
+    X(waveOutGetVolume) \
+    X(waveOutMessage) \
+    X(waveOutOpen) \
+    X(waveOutPause) \
+    X(waveOutPrepareHeader) \
+    X(waveOutReset) \
+    X(waveOutRestart) \
+    X(waveOutSetPitch) \
+    X(waveOutSetPlaybackRate) \
+    X(waveOutSetVolume) \
+    X(waveOutUnprepareHeader) \
+    X(waveOutWrite)
 
 namespace {
 
@@ -34,6 +239,8 @@ Fn resolve(const char* name) { return reinterpret_cast<Fn>(GetProcAddress(real_m
 
 }  // namespace
 
+#if defined(_M_X64)
+
 #define GYRO4ALL_FORWARD(name)                                                                          \
     extern "C" INT_PTR WINAPI proxy_##name(INT_PTR a, INT_PTR b, INT_PTR c, INT_PTR d, INT_PTR e, INT_PTR f, \
                                            INT_PTR g, INT_PTR h) {                                        \
@@ -44,204 +251,60 @@ Fn resolve(const char* name) { return reinterpret_cast<Fn>(GetProcAddress(real_m
         }                                                                                                 \
         return real(a, b, c, d, e, f, g, h);                                                              \
     }
+GYRO4ALL_EXPORTS(GYRO4ALL_FORWARD)
 
-// version.dll
-GYRO4ALL_FORWARD(GetFileVersionInfoA)
-GYRO4ALL_FORWARD(GetFileVersionInfoByHandle)
-GYRO4ALL_FORWARD(GetFileVersionInfoExA)
-GYRO4ALL_FORWARD(GetFileVersionInfoExW)
-GYRO4ALL_FORWARD(GetFileVersionInfoSizeA)
-GYRO4ALL_FORWARD(GetFileVersionInfoSizeExA)
-GYRO4ALL_FORWARD(GetFileVersionInfoSizeExW)
-GYRO4ALL_FORWARD(GetFileVersionInfoSizeW)
-GYRO4ALL_FORWARD(GetFileVersionInfoW)
-GYRO4ALL_FORWARD(VerFindFileA)
-GYRO4ALL_FORWARD(VerFindFileW)
-GYRO4ALL_FORWARD(VerInstallFileA)
-GYRO4ALL_FORWARD(VerInstallFileW)
-GYRO4ALL_FORWARD(VerLanguageNameA)
-GYRO4ALL_FORWARD(VerLanguageNameW)
-GYRO4ALL_FORWARD(VerQueryValueA)
-GYRO4ALL_FORWARD(VerQueryValueW)
+#elif defined(_M_IX86)
 
-// winmm.dll
-GYRO4ALL_FORWARD(CloseDriver)
-GYRO4ALL_FORWARD(DefDriverProc)
-GYRO4ALL_FORWARD(DriverCallback)
-GYRO4ALL_FORWARD(DrvGetModuleHandle)
-GYRO4ALL_FORWARD(GetDriverModuleHandle)
-GYRO4ALL_FORWARD(OpenDriver)
-GYRO4ALL_FORWARD(PlaySound)
-GYRO4ALL_FORWARD(PlaySoundA)
-GYRO4ALL_FORWARD(PlaySoundW)
-GYRO4ALL_FORWARD(SendDriverMessage)
-GYRO4ALL_FORWARD(WOWAppExit)
-GYRO4ALL_FORWARD(auxGetDevCapsA)
-GYRO4ALL_FORWARD(auxGetDevCapsW)
-GYRO4ALL_FORWARD(auxGetNumDevs)
-GYRO4ALL_FORWARD(auxGetVolume)
-GYRO4ALL_FORWARD(auxOutMessage)
-GYRO4ALL_FORWARD(auxSetVolume)
-GYRO4ALL_FORWARD(joyConfigChanged)
-GYRO4ALL_FORWARD(joyGetDevCapsA)
-GYRO4ALL_FORWARD(joyGetDevCapsW)
-GYRO4ALL_FORWARD(joyGetNumDevs)
-GYRO4ALL_FORWARD(joyGetPos)
-GYRO4ALL_FORWARD(joyGetPosEx)
-GYRO4ALL_FORWARD(joyGetThreshold)
-GYRO4ALL_FORWARD(joyReleaseCapture)
-GYRO4ALL_FORWARD(joySetCapture)
-GYRO4ALL_FORWARD(joySetThreshold)
-GYRO4ALL_FORWARD(mciDriverNotify)
-GYRO4ALL_FORWARD(mciDriverYield)
-GYRO4ALL_FORWARD(mciExecute)
-GYRO4ALL_FORWARD(mciFreeCommandResource)
-GYRO4ALL_FORWARD(mciGetCreatorTask)
-GYRO4ALL_FORWARD(mciGetDeviceIDA)
-GYRO4ALL_FORWARD(mciGetDeviceIDFromElementIDA)
-GYRO4ALL_FORWARD(mciGetDeviceIDFromElementIDW)
-GYRO4ALL_FORWARD(mciGetDeviceIDW)
-GYRO4ALL_FORWARD(mciGetDriverData)
-GYRO4ALL_FORWARD(mciGetErrorStringA)
-GYRO4ALL_FORWARD(mciGetErrorStringW)
-GYRO4ALL_FORWARD(mciGetYieldProc)
-GYRO4ALL_FORWARD(mciLoadCommandResource)
-GYRO4ALL_FORWARD(mciSendCommandA)
-GYRO4ALL_FORWARD(mciSendCommandW)
-GYRO4ALL_FORWARD(mciSendStringA)
-GYRO4ALL_FORWARD(mciSendStringW)
-GYRO4ALL_FORWARD(mciSetDriverData)
-GYRO4ALL_FORWARD(mciSetYieldProc)
-GYRO4ALL_FORWARD(midiConnect)
-GYRO4ALL_FORWARD(midiDisconnect)
-GYRO4ALL_FORWARD(midiInAddBuffer)
-GYRO4ALL_FORWARD(midiInClose)
-GYRO4ALL_FORWARD(midiInGetDevCapsA)
-GYRO4ALL_FORWARD(midiInGetDevCapsW)
-GYRO4ALL_FORWARD(midiInGetErrorTextA)
-GYRO4ALL_FORWARD(midiInGetErrorTextW)
-GYRO4ALL_FORWARD(midiInGetID)
-GYRO4ALL_FORWARD(midiInGetNumDevs)
-GYRO4ALL_FORWARD(midiInMessage)
-GYRO4ALL_FORWARD(midiInOpen)
-GYRO4ALL_FORWARD(midiInPrepareHeader)
-GYRO4ALL_FORWARD(midiInReset)
-GYRO4ALL_FORWARD(midiInStart)
-GYRO4ALL_FORWARD(midiInStop)
-GYRO4ALL_FORWARD(midiInUnprepareHeader)
-GYRO4ALL_FORWARD(midiOutCacheDrumPatches)
-GYRO4ALL_FORWARD(midiOutCachePatches)
-GYRO4ALL_FORWARD(midiOutClose)
-GYRO4ALL_FORWARD(midiOutGetDevCapsA)
-GYRO4ALL_FORWARD(midiOutGetDevCapsW)
-GYRO4ALL_FORWARD(midiOutGetErrorTextA)
-GYRO4ALL_FORWARD(midiOutGetErrorTextW)
-GYRO4ALL_FORWARD(midiOutGetID)
-GYRO4ALL_FORWARD(midiOutGetNumDevs)
-GYRO4ALL_FORWARD(midiOutGetVolume)
-GYRO4ALL_FORWARD(midiOutLongMsg)
-GYRO4ALL_FORWARD(midiOutMessage)
-GYRO4ALL_FORWARD(midiOutOpen)
-GYRO4ALL_FORWARD(midiOutPrepareHeader)
-GYRO4ALL_FORWARD(midiOutReset)
-GYRO4ALL_FORWARD(midiOutSetVolume)
-GYRO4ALL_FORWARD(midiOutShortMsg)
-GYRO4ALL_FORWARD(midiOutUnprepareHeader)
-GYRO4ALL_FORWARD(midiStreamClose)
-GYRO4ALL_FORWARD(midiStreamOpen)
-GYRO4ALL_FORWARD(midiStreamOut)
-GYRO4ALL_FORWARD(midiStreamPause)
-GYRO4ALL_FORWARD(midiStreamPosition)
-GYRO4ALL_FORWARD(midiStreamProperty)
-GYRO4ALL_FORWARD(midiStreamRestart)
-GYRO4ALL_FORWARD(midiStreamStop)
-GYRO4ALL_FORWARD(mixerClose)
-GYRO4ALL_FORWARD(mixerGetControlDetailsA)
-GYRO4ALL_FORWARD(mixerGetControlDetailsW)
-GYRO4ALL_FORWARD(mixerGetDevCapsA)
-GYRO4ALL_FORWARD(mixerGetDevCapsW)
-GYRO4ALL_FORWARD(mixerGetID)
-GYRO4ALL_FORWARD(mixerGetLineControlsA)
-GYRO4ALL_FORWARD(mixerGetLineControlsW)
-GYRO4ALL_FORWARD(mixerGetLineInfoA)
-GYRO4ALL_FORWARD(mixerGetLineInfoW)
-GYRO4ALL_FORWARD(mixerGetNumDevs)
-GYRO4ALL_FORWARD(mixerMessage)
-GYRO4ALL_FORWARD(mixerOpen)
-GYRO4ALL_FORWARD(mixerSetControlDetails)
-GYRO4ALL_FORWARD(mmDrvInstall)
-GYRO4ALL_FORWARD(mmGetCurrentTask)
-GYRO4ALL_FORWARD(mmTaskBlock)
-GYRO4ALL_FORWARD(mmTaskCreate)
-GYRO4ALL_FORWARD(mmTaskSignal)
-GYRO4ALL_FORWARD(mmTaskYield)
-GYRO4ALL_FORWARD(mmioAdvance)
-GYRO4ALL_FORWARD(mmioAscend)
-GYRO4ALL_FORWARD(mmioClose)
-GYRO4ALL_FORWARD(mmioCreateChunk)
-GYRO4ALL_FORWARD(mmioDescend)
-GYRO4ALL_FORWARD(mmioFlush)
-GYRO4ALL_FORWARD(mmioGetInfo)
-GYRO4ALL_FORWARD(mmioInstallIOProcA)
-GYRO4ALL_FORWARD(mmioInstallIOProcW)
-GYRO4ALL_FORWARD(mmioOpenA)
-GYRO4ALL_FORWARD(mmioOpenW)
-GYRO4ALL_FORWARD(mmioRead)
-GYRO4ALL_FORWARD(mmioRenameA)
-GYRO4ALL_FORWARD(mmioRenameW)
-GYRO4ALL_FORWARD(mmioSeek)
-GYRO4ALL_FORWARD(mmioSendMessage)
-GYRO4ALL_FORWARD(mmioSetBuffer)
-GYRO4ALL_FORWARD(mmioSetInfo)
-GYRO4ALL_FORWARD(mmioStringToFOURCCA)
-GYRO4ALL_FORWARD(mmioStringToFOURCCW)
-GYRO4ALL_FORWARD(mmioWrite)
-GYRO4ALL_FORWARD(mmsystemGetVersion)
-GYRO4ALL_FORWARD(sndPlaySoundA)
-GYRO4ALL_FORWARD(sndPlaySoundW)
-GYRO4ALL_FORWARD(timeBeginPeriod)
-GYRO4ALL_FORWARD(timeEndPeriod)
-GYRO4ALL_FORWARD(timeGetDevCaps)
-GYRO4ALL_FORWARD(timeGetSystemTime)
-GYRO4ALL_FORWARD(timeGetTime)
-GYRO4ALL_FORWARD(timeKillEvent)
-GYRO4ALL_FORWARD(timeSetEvent)
-GYRO4ALL_FORWARD(waveInAddBuffer)
-GYRO4ALL_FORWARD(waveInClose)
-GYRO4ALL_FORWARD(waveInGetDevCapsA)
-GYRO4ALL_FORWARD(waveInGetDevCapsW)
-GYRO4ALL_FORWARD(waveInGetErrorTextA)
-GYRO4ALL_FORWARD(waveInGetErrorTextW)
-GYRO4ALL_FORWARD(waveInGetID)
-GYRO4ALL_FORWARD(waveInGetNumDevs)
-GYRO4ALL_FORWARD(waveInGetPosition)
-GYRO4ALL_FORWARD(waveInMessage)
-GYRO4ALL_FORWARD(waveInOpen)
-GYRO4ALL_FORWARD(waveInPrepareHeader)
-GYRO4ALL_FORWARD(waveInReset)
-GYRO4ALL_FORWARD(waveInStart)
-GYRO4ALL_FORWARD(waveInStop)
-GYRO4ALL_FORWARD(waveInUnprepareHeader)
-GYRO4ALL_FORWARD(waveOutBreakLoop)
-GYRO4ALL_FORWARD(waveOutClose)
-GYRO4ALL_FORWARD(waveOutGetDevCapsA)
-GYRO4ALL_FORWARD(waveOutGetDevCapsW)
-GYRO4ALL_FORWARD(waveOutGetErrorTextA)
-GYRO4ALL_FORWARD(waveOutGetErrorTextW)
-GYRO4ALL_FORWARD(waveOutGetID)
-GYRO4ALL_FORWARD(waveOutGetNumDevs)
-GYRO4ALL_FORWARD(waveOutGetPitch)
-GYRO4ALL_FORWARD(waveOutGetPlaybackRate)
-GYRO4ALL_FORWARD(waveOutGetPosition)
-GYRO4ALL_FORWARD(waveOutGetVolume)
-GYRO4ALL_FORWARD(waveOutMessage)
-GYRO4ALL_FORWARD(waveOutOpen)
-GYRO4ALL_FORWARD(waveOutPause)
-GYRO4ALL_FORWARD(waveOutPrepareHeader)
-GYRO4ALL_FORWARD(waveOutReset)
-GYRO4ALL_FORWARD(waveOutRestart)
-GYRO4ALL_FORWARD(waveOutSetPitch)
-GYRO4ALL_FORWARD(waveOutSetPlaybackRate)
-GYRO4ALL_FORWARD(waveOutSetVolume)
-GYRO4ALL_FORWARD(waveOutUnprepareHeader)
-GYRO4ALL_FORWARD(waveOutWrite)
+namespace {
+
+#define GYRO4ALL_INDEX(name) kIndex_##name,
+enum : int { GYRO4ALL_EXPORTS(GYRO4ALL_INDEX) kExportCount };
+#define GYRO4ALL_NAME(name) #name,
+const char* const kExportNames[] = {GYRO4ALL_EXPORTS(GYRO4ALL_NAME)};
+
+void* g_real[kExportCount];  // resolved on first call; an aligned 32-bit store, so racing first calls are harmless
+
+// Only reached for an export the real DLL lacks (a winmm function in a proxy named version.dll, or the reverse), which
+// nobody imports under that name: its argument count is unknown here, so it returns without popping any.
+void __cdecl set_not_found() { SetLastError(ERROR_PROC_NOT_FOUND); }
+
+__declspec(naked) void missing_export() {
+    __asm {
+        call set_not_found
+        xor eax, eax
+        ret
+    }
+}
+
+void* __cdecl resolve_index(int index) {
+    void* real = reinterpret_cast<void*>(resolve(kExportNames[index]));
+    if (!real) real = reinterpret_cast<void*>(&missing_export);
+    g_real[index] = real;
+    return real;
+}
+
+// eax = the export's index. Only eax, ecx and edx change before the jump: all three are scratch in every calling
+// convention these exports use, and the stack is the caller's, as if it had called the real function itself.
+__declspec(naked) void forward_index() {
+    __asm {
+        mov ecx, dword ptr [g_real + eax * 4]
+        test ecx, ecx
+        jz resolve_first
+        jmp ecx
+    resolve_first:
+        push eax
+        call resolve_index
+        add esp, 4
+        jmp eax
+    }
+}
+
+}  // namespace
+
+#define GYRO4ALL_THUNK(name) \
+    extern "C" __declspec(naked) void proxy_##name() { __asm mov eax, kIndex_##name __asm jmp forward_index }
+GYRO4ALL_EXPORTS(GYRO4ALL_THUNK)
+
+#else
+#error "Gyro4All builds for x64 or x86"
+#endif

@@ -56,7 +56,7 @@ std::vector<Range> writable_sections(bool include_exec) {
     for (HMODULE module : hooks::game_modules()) {
         const auto base = reinterpret_cast<uintptr_t>(module);
         const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
-        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
         const IMAGE_SECTION_HEADER* s = IMAGE_FIRST_SECTION(nt);
         for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++s) {
             const DWORD c = s->Characteristics;
@@ -70,12 +70,12 @@ std::vector<Range> writable_sections(bool include_exec) {
 std::vector<Range> code_sections(uintptr_t base, bool skip_writable) {
     std::vector<Range> text;
     IMAGE_DOS_HEADER dos;
-    IMAGE_NT_HEADERS64 nt;
+    IMAGE_NT_HEADERS nt;
     if (!base || !rd(base, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE || !rd(base + dos.e_lfanew, nt) ||
         nt.Signature != IMAGE_NT_SIGNATURE)
         return text;
     const uintptr_t first =
-        base + dos.e_lfanew + offsetof(IMAGE_NT_HEADERS64, OptionalHeader) + nt.FileHeader.SizeOfOptionalHeader;
+        base + dos.e_lfanew + offsetof(IMAGE_NT_HEADERS, OptionalHeader) + nt.FileHeader.SizeOfOptionalHeader;
     for (WORD i = 0; i < nt.FileHeader.NumberOfSections; ++i) {
         IMAGE_SECTION_HEADER s;
         if (!rd(first + i * sizeof s, s)) return {};

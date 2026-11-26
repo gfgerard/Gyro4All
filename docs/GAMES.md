@@ -25,10 +25,13 @@
 | 007 First Light | ✅ Works (tested on the Steam version) | Glacier 2 | Install in `Retail`, next to `007FirstLight.exe`. |
 | Alan Wake 2 | ✅ Works | Northlight | Install next to `AlanWake2.exe` in the game's main folder. Rename `msvcp140.dll` and `msvcp140_2.dll` in that folder (e.g. to `.bak`: incompatible old VC++ runtime shipped). |
 | Alan Wake Remastered | ✅ Works (tested on the Epic version) | Northlight | Install next to `Game_f_x64_EOS.exe` in the game's main folder. |
+| Alien: Isolation | ✅ Works | Cathode | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install next to `AI.exe` in the game's main folder. |
 | AMID EVIL | ✅ Works | Unreal Engine 4 | Install next to `AmidEvil-Win64-Shipping.exe`, in the game's `Binaries\Win64` folder. |
 | Battle Shapers | ✅ Works | Unity (Mono) | Install next to `BattleShapers.exe` in the game's main folder. Needs the profile provided. |
 | Battlefield 4 | ✅ Works (tested on the EA app version, Game Pass) | Frostbite 3 | Install next to `bf4.exe` in the game's main folder. Turn off the EA app's in-game overlay for the game (it freezes on start otherwise). Move the right stick once in game to start the gyro. On foot only so far (vehicles not tested). Campaign only: never play multiplayer with it (PunkBuster). |
 | Battlefield Hardline | ✅ Works (tested on the EA app version, Game Pass) | Frostbite 3 | Install next to `bfh.exe` in the game's main folder. Move the right stick once in game to start the gyro (again after cutscenes). Off in vehicles. Campaign only: never play multiplayer with it (PunkBuster). |
+| BioShock Remastered | ✅ Works (tested on the Steam version) | Unreal Engine 2.5 (modified) | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install in `Build\Final`, next to `BioshockHD.exe`. |
+| BioShock 2 Remastered | ✅ Works (tested on the Steam version) | Unreal Engine 2.5 (modified) | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install in `Build\Final`, next to `Bioshock2HD.exe`. |
 | Borderlands 4 | ✅ Works | Unreal Engine 5 | Install in `OakGame\Binaries\Win64`, next to `Borderlands4.exe`. Single-player only: never play online co-op with it. |
 | Control (2019, Ultimate Edition) | ✅ Works (tested on the Steam version, DX12) | Northlight | Install next to `Control_DX12.exe` in the game's main folder. DX11 (`Control_DX11.exe`) not tested. |
 | Cronos: The New Dawn | ✅ Works | Unreal Engine 5.5.4 | |
@@ -97,6 +100,8 @@
 | Resident Evil 2 (remake) | ✅ Works (tested on the Game Pass & Steam versions) | RE Engine | Install next to `re2.exe` in the game's main folder **as `version.dll`** (rename `winmm.dll`): this version never loads a `winmm.dll` from its folder. Gyro in free look and while aiming; off in the inventory, the pause menu, cutscenes and fixed or puzzle cameras. REFramework is not needed. The game reads the DualSense through DirectInput; Gyro4All can't show a controller as an Xbox one in this version. |
 | Resident Evil 3 (remake) | ✅ Works (tested on the Game Pass version) | RE Engine | Install next to `re3.exe` in the game's main folder **as `version.dll`** (rename `winmm.dll`), as for RE2. Gyro in free look and while aiming; off in the inventory, the pause menu, cutscenes and fixed cameras. REFramework is not needed. The game reads the DualSense through DirectInput; Gyro4All can't show a controller as an Xbox one in this version. |
 | Resident Evil 4 (remake) | ✅ Works | RE Engine | Install next to `re4.exe` in the game's main folder. Gyro with the player's own camera (on foot and the boat); other cameras (inventory, merchant, cutscenes) are left to the game. Tested with REFramework installed (not known to be needed). |
+| Resident Evil 5 | ✅ Works (tested on the Steam version) | MT Framework | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install next to `re5dx9.exe` in the game's main folder. Gyro in free look, aiming and scopes, with zoom compensation. In split screen only the player on the gyro controller gets it. |
+| Resident Evil 6 | ✅ Works (tested on the Steam version) | MT Framework | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install next to `BH6.exe` in the game's main folder. Gyro in free look, aiming, scopes and the helicopter, with zoom compensation. Split screen not tested. |
 | Resident Evil 7 biohazard | ✅ Works | RE Engine | Install next to `re7.exe` in the game's main folder. Gyro in free look; off in cutscenes and scripted camera moments. The game has no DualSense support: its profile always shows your controller as an Xbox one (Xbox icons). Tested with Steam Input off. |
 | Resident Evil 8 Village | ✅ Works | RE Engine | Install next to `re8.exe` in the game's main folder. Gyro in free look; off in the pause menu, the inventory, cutscenes and scripted camera moments. The game doesn't read the DualSense: Gyro4All shows it as an Xbox controller (Xbox icons). Tested with REFramework installed (not known to be needed). The third-person mode (Gold Edition) is not supported yet. |
 | Resident Evil 9 Requiem | ✅ Works, **with [REFramework](https://github.com/praydog/REFramework)** | RE Engine | Install next to `re9.exe` in the game's main folder, **together with REFramework**: the game has Capcom's anti-tamper, which crashes the game when a mod changes it. Gyro in first and third person and while aiming (scopes, laser sights), with zoom compensation. Turn the game's own gyro option off, or aiming turns twice. |
@@ -134,8 +139,4 @@ Engine versions from [PCGamingWiki](https://www.pcgamingwiki.com/). Not supporte
 | Far Cry 6 | Dunia 2 | 2021 | |
 | Far Cry 3 | Dunia 2 | 2012 | 32bit |
 | Resident Evil Revelations / Revelations 2 | MT Framework | 2012 / 2015 | 32bit |
-| Resident Evil 5 | MT Framework | 2009 | 32bit |
-| Resident Evil 6 | MT Framework | 2012 | 32bit |
-| BioShock | Unreal Engine 2.5 (modified) | 2007 | 32bit |
-| BioShock 2 | Unreal Engine 2.5 (modified) | 2010 | 32bit |
 | BioShock Infinite | Unreal Engine 3 | 2013 | 32bit | 

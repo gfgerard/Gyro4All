@@ -102,8 +102,9 @@ Key rules:
 
 ## Layout
 
-- `src/`: the mod, MSVC x64, CMake. `CMakeLists.txt` (the version, the `winmm` DLL target),
-  `engine_registry.cpp` (the list of engine modules linked in).
+- `src/`: the mod, MSVC x64 and x86 (32-bit games), CMake. `CMakeLists.txt` (the version, the `winmm` DLL target),
+  `engine_registry.cpp` (the list of engine modules linked in), `engine_registry_x86.cpp` (the x86 build's: only modules
+  ported to and tested in 32-bit games; until then `engines/generic/`, the gyro as right-stick input).
 - `src/core/`: engine-neutral (CMake object library `gyro_core`).
   - `dllmain.cpp`: entry point, engine selection and the per-frame `PeekMessageW` hook. `proxy.cpp`/`proxy.def`:
     forwarding to the System32 DLL with the proxy's own name (`winmm.dll` or `version.dll`).
@@ -115,12 +116,15 @@ Key rules:
   - `hooks.cpp`: import-table hooks (regular and delay-load) on the game modules (exe plus the game's own
     DLLs of modular builds, prefix from the engine); inline MinHook hooks for protected exes.
   - `mem.cpp`: guarded memory reads/writes and the game modules' writable sections. `util.hpp`.
+  - `pitch_stop.hpp`: learns where the game stops the view's pitch (UE2's and UE3's `limit_turn`); header-only.
   - `camera_match.hpp`: which of several rotations of one camera the gyro turns (Unreal's `Match=Camera` views);
     header-only, unit-tested.
   - `xinput.cpp`: the SDL controller shown to the game as XInput. `nativepad.cpp`: the game's own
     PlayStation pad access (Sony's pad library), for `XInput=2` and native flick stick.
   - `overlay.cpp`: GyroLib's DX12 settings panel. `notify.cpp`: on-screen notices (GDI). `deps.cpp`:
     Visual C++ runtime check before loading GyroLib. `log.cpp`, `perf.cpp`.
+- `src/engines/unrealEngine2/`: Unreal Engine 2 / 2.5, 32-bit (object library `gyro_unreal2`, x86 build only): BioShock
+  Remastered. Reflection found at run time (`ue2tool.py`'s steps); the view is the controller's `Actor.Rotation`.
 - `src/engines/unity/`: Unity Mono/IL2CPP through their exported runtime APIs (object library `gyro_unity`), resolved on
   the game thread, never in `DllMain`.
   - `unity_engine.cpp`: `UnityEngine`. The generic view is `Camera.main`'s world `Transform.rotation`; `[Unity]` profiles
@@ -146,7 +150,8 @@ Key rules:
 - `tools/`: build, package, deploy, benchmark and test tools (see Tooling). Engine-specific debug and camera-finding
   tools go in `tools/<engine>/` (same names as `src/engines/`), each with a `README.md` of step-by-step instructions:
   `tools/reEngine/` (`tdbdump.py`, `camera_finder.lua`), `tools/unrealEngine/` and `tools/unity/` (the built-in camera probes),
-  `tools/unrealEngine3/` (`ue3tool.py`: UE3 reflection, scene, snapshot diff and camera write test on a running game).
+  `tools/unrealEngine3/` (`ue3tool.py`: UE3 reflection, scene, snapshot diff and camera write test on a running game),
+  `tools/unrealEngine2/` (`ue2tool.py`: the same for 32-bit UE2 / UE2.5 games).
   Engine-neutral: `tools/camtrace/` (`guided.py`: sound-cued read-only search for the view's copies and sources, the
   first step; `camtrace.py`: copies of the view at fixed addresses, write tests, one-hit
   hardware write breakpoints through cdb, code references and signatures).
@@ -181,7 +186,10 @@ Key rules:
   (modes vanilla / mod / mod-nopanel, PresentMon capture with Ctrl+Shift+F9 marks, report).
 - `bash tools/fetch-deps.sh` fills the git-ignored `third_party/` (GyroLib SDK checked against its pinned SHA256,
   MinHook 1.3.4, ImGui 1.92.9b, Vulkan-Headers 1.4.309) and keeps what is already there. MinHook is only used for
-  protected exes (inline hooks).
+  protected exes (inline hooks). It then runs `tools/build-gyrolib-x86.sh`: GyroLib ships no x86 SDK, so it is built
+  from GyroLib's source at the pinned tag with the same patched SDL (`tools/gyrolib-x86/*.patch`: our Win32 fixes).
+- x86 (32-bit games): `ARCH=x86` before `build-gyro4all.sh`, `test-gyro4all.sh` or `package-only-gyro4all.sh`
+  (`build/Gyro4All-x86`, zip `Gyro4All-v<version>-x86.zip`); `deploy-gyro4all.sh` picks x86 or x64 from the exe.
 - To update GyroLib: bump `GYROLIB_VERSION` and `GYROLIB_SDK_SHA256` (from the release's SHA256SUMS) in
   `tools/gyrolib-sdk.sh`, run `tools/fetch-deps.sh`, rebuild, and redeploy (users keep their `gyrolib.ini`).
 - CI (`.github/workflows/`): `build.yml` (reusable: fetch-deps, build, unit tests, package on `windows-2025`),

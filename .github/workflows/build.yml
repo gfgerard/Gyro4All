@@ -1,5 +1,5 @@
-# Builds Gyro4All on a Windows runner, runs the unit tests and packs the release zip plus SHA256SUMS.txt
-# (tools/package-only-gyro4all.sh). Called by release.yml and nightly.yml; the result is the artifact "gyro4all-release".
+# Builds Gyro4All (x64 and x86) on a Windows runner, runs the unit tests of both and packs both release zips plus
+# SHA256SUMS.txt (tools/package-only-gyro4all.sh). Called by release.yml and nightly.yml; the result is the artifact "gyro4all-release".
 name: Build
 
 on:
@@ -26,11 +26,11 @@ jobs:
         with:
           python-version: "3.13"
 
-      # third_party/ is git-ignored: GyroLib SDK, MinHook, ImGui and Vulkan-Headers come from tools/fetch-deps.sh.
+      # third_party/ is git-ignored: GyroLib SDK, MinHook, ImGui and Vulkan-Headers come from tools/fetch-deps.sh, and the
       - uses: actions/cache@v6
         with:
           path: third_party
-          key: third-party-${{ hashFiles('tools/gyrolib-sdk.sh', 'tools/fetch-deps.sh') }}
+          key: third-party-${{ hashFiles('tools/gyrolib-sdk.sh', 'tools/fetch-deps.sh', 'tools/build-gyrolib-x86.sh', 'tools/gyrolib-x86/*.patch') }}
 
       - name: Fetch dependencies
         run: bash tools/fetch-deps.sh
@@ -38,12 +38,16 @@ jobs:
       - name: Build and run unit tests
         run: bash tools/test-gyro4all.sh
 
+      - name: Build and run unit tests (x86)
+        run: ARCH=x86 bash tools/test-gyro4all.sh
+
       - name: Package
         env:
           RELEASE_NAME: ${{ inputs.release_name }}
         run: |
           [ -n "$RELEASE_NAME" ] || unset RELEASE_NAME
           bash tools/package-only-gyro4all.sh
+          ARCH=x86 bash tools/package-only-gyro4all.sh
 
       - uses: actions/upload-artifact@v7
         with:

@@ -394,7 +394,8 @@ void check_vtable(IDXGISwapChain* sc) {
 }
 
 // A function for the Present chain report: its module+offset, and where a jump at its start leads (an inline hook,
-// e.g. an overlay's on dxgi's Present: jmp rel32, jmp [rip+disp32], mov rax,imm64 / jmp rax).
+// e.g. an overlay's on dxgi's Present: jmp rel32, jmp [rip+disp32], mov rax,imm64 / jmp rax; x86: jmp [abs32],
+// mov eax,imm32 / jmp eax).
 std::string describe_function(const void* fn) {
     if (!fn) return "null";
     const auto at = reinterpret_cast<uintptr_t>(fn);
@@ -409,10 +410,21 @@ std::string describe_function(const void* fn) {
     } else if (b[0] == 0xFF && b[1] == 0x25) {
         int32_t disp = 0;
         std::memcpy(&disp, b + 2, 4);
-        mem::rd(at + 6 + disp, target);
-    } else if (b[0] == 0x48 && b[1] == 0xB8 && b[10] == 0xFF && b[11] == 0xE0) {
+#if defined(_M_X64)
+        mem::rd(at + 6 + disp, target);  // jmp [rip+disp32]
+#else
+        mem::rd(uintptr_t(uint32_t(disp)), target);  // x86: jmp [abs32]
+#endif
+    }
+#if defined(_M_X64)
+    else if (b[0] == 0x48 && b[1] == 0xB8 && b[10] == 0xFF && b[11] == 0xE0) {
         std::memcpy(&target, b + 2, 8);
     }
+#else
+    else if (b[0] == 0xB8 && b[5] == 0xFF && b[6] == 0xE0) {  // mov eax,imm32 / jmp eax
+        std::memcpy(&target, b + 1, 4);
+    }
+#endif
     if (target) text += " (starts with a jump to " + mem::module_offset(target) + ")";
     return text;
 }
@@ -1623,6 +1635,7 @@ void install(const std::wstring& settings_path) {
     const bool loads_api = factory.empty() && !hooks::inline_mode() && loads_graphics_api_itself();
     if (hooks::inline_mode() || system_factory || loads_api) {
         if (HANDLE thread = CreateThread(nullptr, 0, &hook_system_factory, nullptr, 0, nullptr)) CloseHandle(thread);
+        if (hooks::inline_mode()) panel_host::install();  // D3D9 games (RE5): System32 d3d9.dll's vtables
         log("overlay: enabled (%s); %s: hooking the system DXGI factory vtable", why.c_str(),
             system_factory ? "OverlayFactory=system"
             : loads_api    ? "the game imports no graphics API (it loads DXGI itself)"

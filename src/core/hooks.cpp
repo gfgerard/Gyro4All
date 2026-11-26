@@ -34,7 +34,7 @@ std::vector<Hook> g_hooks;
 std::set<std::pair<HMODULE, size_t>> g_done;  // (module, hook index) already patched
 // Every import slot patched, to notice when something else writes it back (verify()).
 struct Patched {
-    ULONGLONG* slot;
+    ULONG_PTR* slot;
     void* replacement;
     const char* function;
     std::string dll;
@@ -106,7 +106,7 @@ std::string describe(const void* address) {
 // [rva, rva + size) lies inside the module's image. The import walks check every RVA they follow: a protector's tables
 // may still be encrypted while it loads the real imports (EA's .ooa stub loads the proxy from there, Mass Effect LE).
 bool in_image(uintptr_t base, uint64_t rva, uint64_t size) {
-    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
     const uint64_t image = nt->OptionalHeader.SizeOfImage;
     return rva && rva < image && size <= image - rva;
 }
@@ -114,7 +114,7 @@ bool in_image(uintptr_t base, uint64_t rva, uint64_t size) {
 // The module has a section of this name (at most 8 characters).
 bool has_section(HMODULE module, const char* name) {
     const auto base = reinterpret_cast<uintptr_t>(module);
-    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
     const IMAGE_SECTION_HEADER* section = IMAGE_FIRST_SECTION(nt);
     for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++section)
         if (std::strncmp(reinterpret_cast<const char*>(section->Name), name, IMAGE_SIZEOF_SHORT_NAME) == 0) return true;
@@ -131,10 +131,10 @@ void* system_target(const Hook& hook) {
 // Patch the slots of one imported DLL (regular or delay-load table). Returns true if a slot now points to the hook.
 // A delay-load slot that hasn't been called yet points to the linker's resolver stub inside the module itself, not
 // to the real function: it is patched (so the stub never runs) but doesn't count as the original.
-bool patch_slots(HMODULE module, const char* dll, const IMAGE_THUNK_DATA64* names, IMAGE_THUNK_DATA64* slots, Hook& hook,
+bool patch_slots(HMODULE module, const char* dll, const IMAGE_THUNK_DATA* names, IMAGE_THUNK_DATA* slots, Hook& hook,
                  bool delay) {
     const auto base = reinterpret_cast<uintptr_t>(module);
-    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
     const uintptr_t end = base + nt->OptionalHeader.SizeOfImage;
     bool patched = false;
     if (hook.ordinal && _stricmp(dll, hook.dll) != 0) return false;  // ordinals only mean something for that exact DLL
@@ -145,8 +145,8 @@ bool patch_slots(HMODULE module, const char* dll, const IMAGE_THUNK_DATA64* name
         // Match by name; without a name table (stripped by some linkers/protectors), by resolved address. Ordinal hooks
         // match ordinal imports only (the Windows SDK's xinput.lib imports XInput by ordinal).
         if (hook.ordinal) {
-            if (!names || !IMAGE_SNAP_BY_ORDINAL64(names->u1.Ordinal) || IMAGE_ORDINAL64(names->u1.Ordinal) != hook.ordinal) continue;
-        } else if (names && names->u1.AddressOfData && !IMAGE_SNAP_BY_ORDINAL64(names->u1.Ordinal)) {
+            if (!names || !IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal) || IMAGE_ORDINAL(names->u1.Ordinal) != hook.ordinal) continue;
+        } else if (names && names->u1.AddressOfData && !IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)) {
             if (!in_image(base, names->u1.AddressOfData, sizeof(IMAGE_IMPORT_BY_NAME))) continue;
             const auto* by_name = reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(base + names->u1.AddressOfData);
             if (std::strcmp(by_name->Name, hook.function) != 0) continue;
@@ -177,7 +177,7 @@ bool patch_slots(HMODULE module, const char* dll, const IMAGE_THUNK_DATA64* name
         }
         DWORD old = 0;
         if (!VirtualProtect(&slots->u1.Function, sizeof(void*), PAGE_READWRITE, &old)) continue;
-        slots->u1.Function = reinterpret_cast<ULONGLONG>(hook.replacement);
+        slots->u1.Function = reinterpret_cast<ULONG_PTR>(hook.replacement);
         VirtualProtect(&slots->u1.Function, sizeof(void*), old, &old);
         g_patched.push_back({&slots->u1.Function, hook.replacement, hook.function, dll});
         if (hook.from.empty()) hook.from = dll;
@@ -193,17 +193,17 @@ bool patch_slots(HMODULE module, const char* dll, const IMAGE_THUNK_DATA64* name
 // Patch one hook in one module's import tables (regular and delay-load). Returns true if a slot now points to the hook.
 bool patch_module(HMODULE module, Hook& hook) {
     const auto base = reinterpret_cast<uintptr_t>(module);
-    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
     bool patched = false;
     const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
     if (dir.VirtualAddress) {
         for (auto* imp = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR*>(base + dir.VirtualAddress);
              in_image(base, reinterpret_cast<uintptr_t>(imp) - base, sizeof *imp) && imp->Name; ++imp) {
-            if (!in_image(base, imp->Name, 1) || !in_image(base, imp->FirstThunk, sizeof(IMAGE_THUNK_DATA64))) continue;
+            if (!in_image(base, imp->Name, 1) || !in_image(base, imp->FirstThunk, sizeof(IMAGE_THUNK_DATA))) continue;
             const char* dll = reinterpret_cast<const char*>(base + imp->Name);
             if (!dll_matches(dll, hook.dll)) continue;
-            auto* names = imp->OriginalFirstThunk ? reinterpret_cast<const IMAGE_THUNK_DATA64*>(base + imp->OriginalFirstThunk) : nullptr;
-            auto* slots = reinterpret_cast<IMAGE_THUNK_DATA64*>(base + imp->FirstThunk);
+            auto* names = imp->OriginalFirstThunk ? reinterpret_cast<const IMAGE_THUNK_DATA*>(base + imp->OriginalFirstThunk) : nullptr;
+            auto* slots = reinterpret_cast<IMAGE_THUNK_DATA*>(base + imp->FirstThunk);
             patched = patch_slots(module, dll, names, slots, hook, false) || patched;
         }
     }
@@ -213,12 +213,12 @@ bool patch_module(HMODULE module, Hook& hook) {
         for (auto* imp = reinterpret_cast<const IMAGE_DELAYLOAD_DESCRIPTOR*>(base + delay.VirtualAddress);
              in_image(base, reinterpret_cast<uintptr_t>(imp) - base, sizeof *imp) && imp->DllNameRVA; ++imp) {
             if (!imp->Attributes.RvaBased || !imp->ImportAddressTableRVA) continue;  // pre-VC7 layout (absolute VAs)
-            if (!in_image(base, imp->DllNameRVA, 1) || !in_image(base, imp->ImportAddressTableRVA, sizeof(IMAGE_THUNK_DATA64)))
+            if (!in_image(base, imp->DllNameRVA, 1) || !in_image(base, imp->ImportAddressTableRVA, sizeof(IMAGE_THUNK_DATA)))
                 continue;
             const char* dll = reinterpret_cast<const char*>(base + imp->DllNameRVA);
             if (!dll_matches(dll, hook.dll)) continue;
-            auto* names = imp->ImportNameTableRVA ? reinterpret_cast<const IMAGE_THUNK_DATA64*>(base + imp->ImportNameTableRVA) : nullptr;
-            auto* slots = reinterpret_cast<IMAGE_THUNK_DATA64*>(base + imp->ImportAddressTableRVA);
+            auto* names = imp->ImportNameTableRVA ? reinterpret_cast<const IMAGE_THUNK_DATA*>(base + imp->ImportNameTableRVA) : nullptr;
+            auto* slots = reinterpret_cast<IMAGE_THUNK_DATA*>(base + imp->ImportAddressTableRVA);
             patched = patch_slots(module, dll, names, slots, hook, true) || patched;
         }
     }
@@ -230,7 +230,7 @@ bool patch_module(HMODULE module, Hook& hook) {
 // Then every imported DLL is logged too (slot counts), for diagnosis.
 bool scan_imports(HMODULE module) {
     const auto base = reinterpret_cast<uintptr_t>(module);
-    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
     const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
     if (!dir.VirtualAddress) return false;
     bool any_names = false;
@@ -243,10 +243,10 @@ bool scan_imports(HMODULE module) {
         real[i] = user32 ? reinterpret_cast<void*>(GetProcAddress(user32, pumps[i])) : nullptr;
     for (auto* imp = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR*>(base + dir.VirtualAddress);
          in_image(base, reinterpret_cast<uintptr_t>(imp) - base, sizeof *imp) && imp->Name; ++imp) {
-        if (!in_image(base, imp->Name, 1) || !in_image(base, imp->FirstThunk, sizeof(IMAGE_THUNK_DATA64))) continue;
+        if (!in_image(base, imp->Name, 1) || !in_image(base, imp->FirstThunk, sizeof(IMAGE_THUNK_DATA))) continue;
         const char* dll = reinterpret_cast<const char*>(base + imp->Name);
-        auto* names = imp->OriginalFirstThunk ? reinterpret_cast<const IMAGE_THUNK_DATA64*>(base + imp->OriginalFirstThunk) : nullptr;
-        auto* slots = reinterpret_cast<const IMAGE_THUNK_DATA64*>(base + imp->FirstThunk);
+        auto* names = imp->OriginalFirstThunk ? reinterpret_cast<const IMAGE_THUNK_DATA*>(base + imp->OriginalFirstThunk) : nullptr;
+        auto* slots = reinterpret_cast<const IMAGE_THUNK_DATA*>(base + imp->FirstThunk);
         unsigned named = 0, ordinals = 0, total = 0;
         any_names = any_names || names;
         for (; in_image(base, reinterpret_cast<uintptr_t>(slots) - base, sizeof *slots) && slots->u1.Function;
@@ -256,7 +256,7 @@ bool scan_imports(HMODULE module) {
             const void* to = reinterpret_cast<const void*>(slots->u1.Function);
             const char* name = nullptr;
             if (names && names->u1.AddressOfData) {
-                if (IMAGE_SNAP_BY_ORDINAL64(names->u1.Ordinal)) ++ordinals;
+                if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)) ++ordinals;
                 else if (in_image(base, names->u1.AddressOfData, sizeof(IMAGE_IMPORT_BY_NAME))) {
                     ++named;
                     name = reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(base + names->u1.AddressOfData)->Name;
@@ -436,8 +436,8 @@ int verify() {
     std::lock_guard lock(g_mutex);
     int fixed = 0;
     for (Patched& p : g_patched) {
-        const ULONGLONG now = *p.slot;
-        if (now == reinterpret_cast<ULONGLONG>(p.replacement)) continue;
+        const ULONG_PTR now = *p.slot;
+        if (now == reinterpret_cast<ULONG_PTR>(p.replacement)) continue;
         const bool reclaim = std::strncmp(p.function, "XInput", 6) == 0;
         if (!p.reported)
             log("hooks: the import of %s!%s was written back by something else (now %s); %s", p.dll.c_str(), p.function,
@@ -446,7 +446,7 @@ int verify() {
         if (!reclaim) continue;
         DWORD old = 0;
         if (!VirtualProtect(p.slot, sizeof(void*), PAGE_READWRITE, &old)) continue;
-        *p.slot = reinterpret_cast<ULONGLONG>(p.replacement);
+        *p.slot = reinterpret_cast<ULONG_PTR>(p.replacement);
         VirtualProtect(p.slot, sizeof(void*), old, &old);
         ++fixed;
     }
@@ -460,7 +460,7 @@ int redirect_slots(const char* dll, std::span<const Redirect> redirects) {
     int patched = 0;
     for (HMODULE module : modules) {
         const auto base = reinterpret_cast<uintptr_t>(module);
-        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
         const IMAGE_SECTION_HEADER* section = IMAGE_FIRST_SECTION(nt);
         for (WORD s = 0; s < nt->FileHeader.NumberOfSections; ++s, ++section) {
             if (section->Characteristics & IMAGE_SCN_MEM_EXECUTE) continue;
@@ -472,14 +472,14 @@ int redirect_slots(const char* dll, std::span<const Redirect> redirects) {
                 const uintptr_t stop = std::min<uintptr_t>(end, reinterpret_cast<uintptr_t>(info.BaseAddress) + info.RegionSize);
                 const DWORD readable = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE;
                 if (info.State == MEM_COMMIT && (info.Protect & readable) && !(info.Protect & PAGE_GUARD)) {
-                    for (auto* slot = reinterpret_cast<ULONGLONG*>((at + 7) & ~uintptr_t(7));
+                    for (auto* slot = reinterpret_cast<ULONG_PTR*>((at + sizeof(void*) - 1) & ~uintptr_t(sizeof(void*) - 1));
                          reinterpret_cast<uintptr_t>(slot + 1) <= stop; ++slot) {
-                        const ULONGLONG value = *slot;
+                        const ULONG_PTR value = *slot;
                         for (const Redirect& r : redirects) {
-                            if (!r.target || value != reinterpret_cast<ULONGLONG>(r.target)) continue;
+                            if (!r.target || value != reinterpret_cast<ULONG_PTR>(r.target)) continue;
                             DWORD old = 0;
                             if (!VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &old)) break;
-                            *slot = reinterpret_cast<ULONGLONG>(r.replacement);
+                            *slot = reinterpret_cast<ULONG_PTR>(r.replacement);
                             VirtualProtect(slot, sizeof *slot, old, &old);
                             g_patched.push_back({slot, r.replacement, r.function, dll});
                             log("hooks: %s!%s slot at %s (an import table of the game's own) now points to Gyro4All", dll,
@@ -581,7 +581,7 @@ std::vector<ImportedDll> imported_dlls() {
     std::vector<ImportedDll> out;
     for (HMODULE module : loaded_game_modules()) {
         const auto base = reinterpret_cast<uintptr_t>(module);
-        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
         const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
         if (dir.VirtualAddress)
             for (auto* imp = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR*>(base + dir.VirtualAddress); imp->Name; ++imp)

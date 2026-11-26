@@ -5,25 +5,33 @@
 # it holds winmm.dll and the Gyro4All folder, the same files tools/deploy-gyro4all.sh installs, plus every profile and the
 # user docs (README, TROUBLESHOOTING, ADVANCED, CREDITS, GAMES, in Gyro4All/readme). No gyrolib.ini: users keep theirs.
 # RELEASE_NAME=<name> overrides the zip name (nightly builds: Gyro4All-nightly-<date>-<commit>).
+# ARCH=x86: the 32-bit build's zip, <name>-x86.zip (build/Gyro4All-x86 and the Win32 GyroLib SDK), for 32-bit games.
+# SHA256SUMS.txt lists every zip packed for this name (x64 and x86), one line each.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-source "$ROOT/tools/gyrolib-sdk.sh"; SDK="$GYROLIB_SDK"
+source "$ROOT/tools/gyrolib-sdk.sh"
+case "${ARCH:-x64}" in
+  x64) SDK="$GYROLIB_SDK"; BUILD="$ROOT/build/Gyro4All"; SUFFIX="" ;;
+  x86) SDK="$GYROLIB_SDK_X86"; BUILD="$ROOT/build/Gyro4All-x86"; SUFFIX="-x86" ;;
+  *) echo "ARCH=${ARCH}: x64 or x86"; exit 1 ;;
+esac
 VERSION="$(sed -nE 's/^project\(Gyro4All VERSION ([0-9.]+).*/\1/p' "$ROOT/src/CMakeLists.txt")"
 [ -n "$VERSION" ] || { echo "no version in project() of src/CMakeLists.txt"; exit 1; }
 
-DLL="$ROOT/build/Gyro4All/Release/winmm.dll"
+DLL="$BUILD/Release/winmm.dll"
 # The DLL must carry this exact version (its log line), so a stale build can't be shipped under a new name.
 grep -aq "Gyro4All $VERSION in " "$DLL" || { echo "$DLL is not version $VERSION (build failed?)"; exit 1; }
 
-NAME="${RELEASE_NAME:-Gyro4All-v$VERSION}"
+BASE="${RELEASE_NAME:-Gyro4All-v$VERSION}"
+NAME="$BASE$SUFFIX"
 OUT="$ROOT/build/release"
 STAGE="$OUT/$NAME"
-rm -rf "$STAGE" "$OUT/$NAME.zip" "$OUT/SHA256SUMS.txt"
+rm -rf "$STAGE" "$OUT/$NAME.zip"
 mkdir -p "$STAGE/Gyro4All/profiles" "$STAGE/Gyro4All/licenses" "$STAGE/Gyro4All/readme"
 cp "$DLL" "$STAGE/winmm.dll"
 cp "$SDK/bin/gyrolib.dll" "$STAGE/Gyro4All/gyrolib.dll"
 # The settings panel of D3D11/D3D10/D3D9 games (loaded by winmm.dll only there). Its ImGui is under GyroLib's ImGui.txt.
-cp "$ROOT/build/Gyro4All/panel/Release/gyro4all.dll" "$STAGE/Gyro4All/gyro4all.dll"
+cp "$BUILD/panel/Release/gyro4all.dll" "$STAGE/Gyro4All/gyro4all.dll"
 # Empty profiles are left out: they set nothing.
 for f in "$ROOT/profiles/"*.ini; do
     if [ -s "$f" ]; then cp "$f" "$STAGE/Gyro4All/profiles/"; else echo "skipped empty profile: $(basename "$f")"; fi
@@ -50,11 +58,19 @@ with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
 EOF
 rm -rf "$STAGE"
 # The checksum users compare with Get-FileHash or sha256sum -c (sha256sum's format: hash, two spaces, file name).
-python -I - "$(cygpath -w "$OUT/$NAME.zip")" "$(cygpath -w "$OUT/SHA256SUMS.txt")" <<'EOF'
+# One line per zip of this name (x64 and x86): this zip's line replaces its old one, other names' lines are dropped.
+python -I - "$(cygpath -w "$OUT/$NAME.zip")" "$(cygpath -w "$OUT/SHA256SUMS.txt")" "$BASE" <<'EOF'
 import hashlib, os, sys
-zip_path, sums = sys.argv[1], sys.argv[2]
-digest = hashlib.sha256(open(zip_path, "rb").read()).hexdigest()
-open(sums, "w", newline="\n").write(f"{digest}  {os.path.basename(zip_path)}\n")
+zip_path, sums, base = sys.argv[1], sys.argv[2], sys.argv[3]
+name = os.path.basename(zip_path)
+lines = {}
+if os.path.exists(sums):
+    for line in open(sums, encoding="utf-8").read().splitlines():
+        other = line.partition("  ")[2]
+        if other in (base + ".zip", base + "-x86.zip") and other != name and os.path.exists(os.path.join(os.path.dirname(sums), other)):
+            lines[other] = line
+lines[name] = f"{hashlib.sha256(open(zip_path, 'rb').read()).hexdigest()}  {name}"
+open(sums, "w", newline="\n").write("".join(lines[k] + "\n" for k in sorted(lines)))
 EOF
 echo "release: build/release/$NAME.zip"
 echo "checksum: build/release/SHA256SUMS.txt"

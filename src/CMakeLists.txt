@@ -3,13 +3,24 @@ project(Gyro4All VERSION 1.13.0 LANGUAGES C CXX)  # the one place the Gyro4All v
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")  # static CRT: one less DLL to ship
 
-# GyroLib SDK (pinned in tools/gyrolib-sdk.sh), passed with -DCMAKE_PREFIX_PATH by tools/build-gyro4all.sh
+# x64 (the default) or x86 (-A Win32, for 32-bit games: tools/build-gyro4all.sh with ARCH=x86).
+if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+    set(GYRO4ALL_X86 ON)
+endif()
+
+# GyroLib SDK (pinned in tools/gyrolib-sdk.sh; x86: built by tools/build-gyrolib-x86.sh), passed with -DCMAKE_PREFIX_PATH
+# by tools/build-gyro4all.sh
 find_package(GyroLib 1.2 CONFIG REQUIRED COMPONENTS SDL Panel)
 
 # MinHook (BSD-2), pinned in third_party/: inline hooks for protected exes whose import table is a stub.
 set(MINHOOK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/minhook-1.3.4")
+if(GYRO4ALL_X86)
+    set(MINHOOK_HDE "${MINHOOK_DIR}/src/hde/hde32.c")
+else()
+    set(MINHOOK_HDE "${MINHOOK_DIR}/src/hde/hde64.c")
+endif()
 add_library(minhook STATIC "${MINHOOK_DIR}/src/buffer.c" "${MINHOOK_DIR}/src/hook.c" "${MINHOOK_DIR}/src/trampoline.c"
-            "${MINHOOK_DIR}/src/hde/hde64.c")
+            "${MINHOOK_HDE}")
 target_include_directories(minhook PUBLIC "${MINHOOK_DIR}/include")
 
 # Build settings shared by the core and every engine module.
@@ -22,37 +33,56 @@ target_link_libraries(gyro_options INTERFACE GyroLib::gyrolib_sdl minhook)
 # core/: engine-neutral (loader, hooks, GyroLib wiring, XInput, native pad, overlay, notices, the per-frame host).
 # engines/<engine>/: one module per game engine, behind core/engine.hpp. Object libraries: every object is linked.
 add_subdirectory(core)
-add_subdirectory(engines/unrealEngine)
-add_subdirectory(engines/reEngine)
-add_subdirectory(engines/frostbite)
-add_subdirectory(engines/idTech)
-add_subdirectory(engines/source)
-add_subdirectory(engines/unrealEngine3)
-add_subdirectory(engines/4aEngine)
-add_subdirectory(engines/swarm)
-add_subdirectory(engines/cryEngine)
-add_subdirectory(engines/glacier)
-add_subdirectory(engines/northlight)
-add_subdirectory(engines/asura)
-add_subdirectory(engines/rage)
-add_subdirectory(engines/redEngine)
-add_subdirectory(engines/platinum)
-add_subdirectory(engines/dawn)
-add_subdirectory(engines/decima)
-add_subdirectory(engines/toylogic)
-add_subdirectory(engines/foundation)
-add_subdirectory(engines/halo)
-add_subdirectory(engines/unity)
+# x86: only the engine modules ported to 32-bit games (src/engine_registry_x86.cpp), the rest read 64-bit layouts.
+if(GYRO4ALL_X86)
+    add_subdirectory(engines/cathode)
+    add_subdirectory(engines/generic)
+    add_subdirectory(engines/mtFramework)
+    add_subdirectory(engines/unrealEngine2)
+    set(GYRO4ALL_ENGINES gyro_cathode gyro_generic gyro_mt gyro_unreal2)
+    set(GYRO4ALL_REGISTRY engine_registry_x86.cpp)
+else()
+    add_subdirectory(engines/unrealEngine)
+    add_subdirectory(engines/reEngine)
+    add_subdirectory(engines/frostbite)
+    add_subdirectory(engines/idTech)
+    add_subdirectory(engines/source)
+    add_subdirectory(engines/unrealEngine3)
+    add_subdirectory(engines/4aEngine)
+    add_subdirectory(engines/swarm)
+    add_subdirectory(engines/cryEngine)
+    add_subdirectory(engines/glacier)
+    add_subdirectory(engines/northlight)
+    add_subdirectory(engines/asura)
+    add_subdirectory(engines/rage)
+    add_subdirectory(engines/redEngine)
+    add_subdirectory(engines/platinum)
+    add_subdirectory(engines/dawn)
+    add_subdirectory(engines/decima)
+    add_subdirectory(engines/toylogic)
+    add_subdirectory(engines/foundation)
+    add_subdirectory(engines/halo)
+    add_subdirectory(engines/unity)
+    set(GYRO4ALL_ENGINES gyro_unreal gyro_re gyro_frostbite gyro_idtech gyro_source gyro_unreal3 gyro_foura gyro_swarm
+        gyro_cryengine gyro_glacier gyro_northlight gyro_asura gyro_rage gyro_red gyro_platinum gyro_dawn gyro_decima
+        gyro_toylogic gyro_foundation gyro_halo gyro_unity)
+    set(GYRO4ALL_REGISTRY engine_registry.cpp)
+endif()
 # panel/: gyro4all.dll, the settings panel for non-DX12 games (dynamic CRT, loaded by winmm.dll only when needed).
 add_subdirectory(panel)
 
 # Version resource (file properties: description, product name, version) from project() above.
 configure_file(core/version.rc.in "${CMAKE_CURRENT_BINARY_DIR}/version.rc" @ONLY)
-add_library(Gyro4All SHARED engine_registry.cpp core/proxy.def "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
+add_library(Gyro4All SHARED ${GYRO4ALL_REGISTRY} core/proxy.def "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
 set_target_properties(Gyro4All PROPERTIES OUTPUT_NAME winmm)
-target_link_libraries(Gyro4All PRIVATE gyro_options gyro_core gyro_unreal gyro_re gyro_frostbite gyro_idtech gyro_source gyro_unreal3 gyro_foura gyro_swarm gyro_cryengine gyro_glacier gyro_northlight gyro_asura gyro_rage gyro_red gyro_platinum gyro_dawn gyro_decima gyro_toylogic gyro_foundation gyro_halo gyro_unity delayimp dxguid)
+target_link_libraries(Gyro4All PRIVATE gyro_options gyro_core ${GYRO4ALL_ENGINES} delayimp dxguid)
 # gyrolib.dll lives in the Gyro4All subfolder and is loaded by full path before first use.
 target_link_options(Gyro4All PRIVATE /DELAYLOAD:gyrolib.dll)
+# GyroLib's static SDL loader shim is built for the DLL CRT (/DEFAULTLIB:MSVCRT). On x86 that pulls MSVCRT.lib's SEH
+# handler (__except_handler4), which needs vcruntime140.dll; winmm.dll keeps the static CRT, which has its own.
+if(GYRO4ALL_X86)
+    target_link_options(Gyro4All PRIVATE /NODEFAULTLIB:MSVCRT)
+endif()
 # Symbols for crash dumps (build/Gyro4All/Release/winmm.pdb; never shipped). /OPT keeps the release layout.
 # /PDBALTPATH stores only the PDB file name in the DLL, not the build folder (by name: the VS generator turned %_PDB% into
 # a literal "%%%winmm.pdb%%%", which debuggers never found).
@@ -61,8 +91,25 @@ target_link_options(Gyro4All PRIVATE /DEBUG /PDBALTPATH:$<TARGET_PDB_FILE_NAME:G
 # Unit tests of the parts that need no game (the Unreal profile's views, the core's Match=Camera choice):
 # tools/test-gyro4all.sh builds and runs them. Never shipped.
 add_executable(gyro4all_tests ../tests/profile_tests.cpp engines/unrealEngine/ue_profile.cpp engines/unity/unity_profile.cpp core/settings.cpp core/log.cpp core/stick_fallback.cpp core/stick_response.cpp core/stick_camera.cpp core/sensor_pacer.cpp)
+# The Unreal disassembly tests decode x64 code (hde64) whatever the build's own architecture.
+if(GYRO4ALL_X86)
+    target_sources(gyro4all_tests PRIVATE ../tests/hde64_x86.c)
+endif()
 target_include_directories(gyro4all_tests PRIVATE core engines/unrealEngine engines/unity "${MINHOOK_DIR}/src/hde")
 target_link_libraries(gyro4all_tests PRIVATE minhook)
 target_compile_definitions(gyro4all_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE
                            "GYRO4ALL_VERSION=\"${PROJECT_VERSION}\"")
 target_compile_options(gyro4all_tests PRIVATE /W4 /permissive- /utf-8)
+
+# The system-DLL proxy's forwarding (tests/proxy_tests.cpp): a DLL from proxy.cpp and proxy.def alone, as winmm.dll and
+# as version.dll, checked against the system DLLs (results, and on x86 the stack). Never shipped.
+add_library(proxy_test_dll SHARED core/proxy.cpp core/proxy.def)
+set_target_properties(proxy_test_dll PROPERTIES OUTPUT_NAME winmm RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/proxy-test"
+                      ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/proxy-test")
+add_custom_command(TARGET proxy_test_dll POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                   "$<TARGET_FILE:proxy_test_dll>" "$<TARGET_FILE_DIR:proxy_test_dll>/version.dll")
+add_executable(gyro4all_proxy_tests ../tests/proxy_tests.cpp)
+add_dependencies(gyro4all_proxy_tests proxy_test_dll)
+target_compile_definitions(gyro4all_proxy_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE
+                           "PROXY_TEST_DIR=\"$<TARGET_FILE_DIR:proxy_test_dll>\"")
+target_compile_options(gyro4all_proxy_tests PRIVATE /W4 /permissive- /utf-8)

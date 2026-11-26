@@ -5,6 +5,320 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-11-26 **Alien: Isolation (`AI.exe`): Cathode engine detected; module `engines/cathode/` (x86), no camera hook
+  yet.** Static triage: x86 (machine 0x14c), large-address-aware, PE timestamp 1424169373 (2015-02-17), plain sections
+  `.text/.rdata/.data/.rsrc/.reloc` (no protector section), 1075 `...\BUILD\game\source\CATHODE\<file>.cpp` build-path
+  strings (e.g. `camera_entities.cpp`, `display_entities.cpp`, `activity_entities.cpp`), and
+  `data\ENV\%s\DEV\cathode_memdump_%X.txt`. Data layout: `DATA\ENGINE_SETTINGS.XML` ("hierarchical settings exposed by
+  the engine"), `DATA\ENV\GLOBAL`, `DATA\ENV\PRODUCTION\<level>` (e.g. `BSP_TORRENS`, the exe opens
+  `%sCOMMANDS.PAK` and `%s\MATERIAL_MAPPINGS.PAK` per level). Detection = `ENGINE_SETTINGS.XML` + `ENV\PRODUCTION` in
+  `DATA\` next to the exe (folder checks only). First run in generic mode (before the module): D3D11 swapchain (panel
+  renders, feature level 11.0), XInput1_3 imported (`XInputGetState` ordinal 2 patched), DInput8 imported later, the game
+  opens the DualSense over HID itself (vendor 1356), the main thread pumps `PeekMessageW` (about 1650 calls per 10 s),
+  Present called from `AI.exe+0x623F48`. The module reports `no_camera` (the gyro as
+  right-stick input) until the camera is found: next step `tools/camtrace/guided.py` (the name `camera_entities.cpp`
+  suggests Cathode camera entities own the view).
+- 2026-11-26 **Alien: Isolation: the view's source found and write-tested: the "Follow" camera controller's angles.**
+  Tested with the user in gameplay (first-person), game in front, read and written from outside (camtrace), no
+  Gyro4All writes. Route:
+  - `guided.py` on the whole memory picked a wrong reference first (heap blocks 0x100 apart that jump to exact
+    values like 90/45: GPU constant-buffer slots, not the view; result only noise). `--exe-only` gave a good one:
+    `exe+0x1365da0` (forward unit vector, Y up, yaw = atan2(x, z), pitch = asin(y)), with render matrix copies at
+    `exe+0x1357e40..`, `exe+0x15d1000..` and a yaw-only block `exe+0x17f9b10` (forward, then the eye position: likely
+    the audio listener). Then `guided.py --ref exe+0x1365da0` on the heap: yaw angle copies (radians) and camera
+    quaternions; all write tests undone within a frame (copies).
+  - `bp` (cdb, x86 context; camtrace's bp now uses `$ip`/`$csp` and parses 32-bit registers) on the radians yaw copy:
+    written at `AI+0x3561b` as `func_4332e0([obj+0x1d8] + 0x2c)` (`obj+0x204`, pitch `+0x208` via `+0x1dc`). The
+    record there is a camera object (vtable `exe+0xdc64f8`) holding three camera states 0x28 apart (`+0x04` current,
+    `+0x2c`, `+0x54` previous): quaternion (x, y, z, w), eye position, **vertical FOV in degrees** (47 at the time),
+    near 0.05, far 1000. Its `+0x2c` state is filled each frame by `0x429a20`: active controller from `0x4293b0`,
+    then `0x42e5f0` (controller output), then the modifiers (`0x42ada0`), then copied to `+0x04`. Writing a rotated
+    quaternion into all three states: undone (rebuilt every frame).
+  - The controller (`esi` at `0x42e5f9`): vtable `exe+0xdc65f0`, name string "Follow" at `+0x38`, target camera
+    pointer at `+0x34`, its own state copy at `+0x0c`. `0x42e5f0` builds the view with sin/cos of angles from
+    `0x429de0`/`0x429f10` and a look-at (`0x428b70`); `0x42e040` updates the angles: **`+0x1fc` yaw and `+0x200`
+    pitch, smoothed toward the targets `+0x204`/`+0x208`**, the stick input added at `0x42e36e`/`0x42e3a8`, wrapped
+    with `fmod` (`0xa6e08a`).
+  - **Write test, kept and the view followed:** `+0x1fc` and `+0x204` += 0.35: view yaw 172.17 -> -124.83 (+63 deg:
+    yaw in half-turns, 1.0 = 180 deg; adding turns the forward vector's atan2(x, z) up). `+0x200` and `+0x208` +=
+    0.05: view pitch -14.49 -> -18.99 (pitch in quarter-turns, 1.0 = 90 deg, growing looks down). Absolute view yaw =
+    180 * `[+0x1fc]` + degrees(`[+0x20c]`) (2.356 rad = 135 deg at the time, a base heading). Floats at `+0xb4`/`+0xb8`
+    = -0.85/0.85 (likely the pitch limits, +-76.5 deg) and `+0xac`/`+0xb0` = 1/-1.
+  - No static pointer path to the controller (`ptrs`: 5 heap pointers, none held from the exe's data): the module
+    must find it by vtable (`exe+0xdc65f0`, check "Follow" at `+0x38`) with a heap scan, again after loads.
+  - The camera's vertical FOV in degrees is at `[ctrl+0x34]+0x20` (the `+0x04` state's FOV); not used (no zoom
+    compensation for this game).
+- 2026-11-26 **Alien: Isolation: gyro turns the camera directly (`engines/cathode/`), tested in game by the user.**
+  The module checks the exe's PE timestamp (0x54E3199D) and uses vtable `exe+0xDC65F0`; a background heap scan finds
+  the Follow controllers (1 found, about 1.5 GB scanned in 141 ms); the active one is the controller whose `+0x0c`
+  quaternion matches its camera's `+0x2c` one (|dot| > 0.99). `apply` adds yaw/180 to `+0x1fc`/`+0x204` (wrapped to
+  (-1, 1]) and -pitch/90 to `+0x200`/`+0x208` (clamped to `+0xb4`/`+0xb8`). Log: "Follow camera controller ... drives
+  the view", stick fallback off; during a load the controller briefly stopped matching (the gyro went to the stick
+  fallback for ~2 s) and was picked up again. User: yaw and pitch both turn the right way, and after more play
+  everything works as is (added to GAMES.md). No zoom compensation for this game: not useful there (user's call).
+  Pad, connection and Steam Input state not reported.
+
+- 2026-11-26 **Resident Evil 6 (Steam, `BH6.exe`): static triage and first live read; generic mode (stick fallback)
+  runs, no engine module yet.** x86, image base 0x400000, no ASLR, D3D9 (`Direct3DCreate9`), XInput 1.3 through the
+  delay-load table, DirectInput 8, `steam_api.dll`; no Themida, WinLicense or Denuvo strings (not proof of no packer:
+  the sections are plain `.text/.rdata/.data/.rsrc`). `Engine=` detection says none (`mt_engine.cpp` matches only
+  `re5dx9.exe`).
+  - Same MtDTI scheme as RE5: vtable slot 4 is `mov eax, dti; ret`, name at dti+4, parent at dti+0x10. DTIs are
+    registered by `push size; push parent; push "name"; mov ecx, dti; call 0xe67920`-style stubs (sPlayer's DTI at
+    VA 0x17d0470, object size 0x4190; uCameraCtrl's at 0x17d26f0, size 0x4b70).
+  - Singleton pointers (exe+RVA): sPlayer +0x13d0468, sPad +0x146e8e8, sBioCamera (< sCamera) +0x146e23c (its +0x34
+    is the first player's uCameraCtrl), sKeyboard +0x146e94c, sMouse +0x146e974, sCutscene +0x13cf344.
+  - sPlayer +0x24 = Leon (uPl00LeonAsia < uPl00Leon < uPlPlayer < uPlayer < ... < uCoord), +0x28 = Helena, as in RE5.
+    Player +0x3324 = uCameraCtrl (RE5: +0x1040), +0x4e50 = uPlIntel (RE5: +0x2d64), +0x4de8 = rCameraQFPS resource.
+  - uCameraCtrl: +0x1b0/+0x1b4/+0x1b8 = uCameraQFPS (as RE5's +0x1b0), +0x80 = the owner player, +0x4c = FOV (37 in
+    free look), +0x48 = aspect 1.7778, eye +0x50, up +0x60, target +0x70 (RE5's eye +0x30, target +0x50, FOV +0x24:
+    the block moved by 0x20 or 0x28). +0x18 = uEventMotionCamera, +0x1c = Helena's uCameraCtrl.
+  - The pad index byte (RE5 player+0x2db1) was not found by a Leon-vs-Helena diff: Helena's candidate bytes read 0xff
+    in 32-bit words, not a single byte; needs a second look. Later in the same session +0x1b0 read 0 (camera handed
+    to something else, probably a menu or cutscene).
+  - sPlayer's slots depend on the campaign: Ada's campaign left +0x24/+0x28 empty and held Ada (uPl06AdaA) at +0x3c
+    (and +0x3df4). The player is therefore taken from the camera: sBioCamera +0x34 -> uCameraCtrl -> +0x80.
+  - **The view is the uCameraQFPS's** (guided recording, Ada, right stick only; then write tests, user watching):
+    +0x294 = yaw in radians (-pi..pi; the view's atan2(x, z) equals it within 1 degree), +0x290 = pitch blend -1..1
+    (+ up); +0x29c and +0x298 are copies the game rewrites (writes to them did nothing). Writes to +0x294 (+0.5 rad:
+    the view turned 28.6 degrees) and +0x290 (+0.5: -1.7 -> 13.8 degrees) are kept, in free look and while aiming
+    (+0.3 rad turned 17.2; blend +0.3 and -0.6 moved the pitch to 8.9 and -25.2). Aiming: QFPS +0x2cc = 1 (and +0x2dc
+    = 2). Pitch vs blend on still frames, quadratic: free look -2.71 b^2 + 30.5 b + 1.52 (rms 0.07 degrees, -31.7 to
+    29.3), aiming -5.35 b^2 + 59.15 b + 4.62 (rms 0.56, -60.3 to 58.5). FOV uCameraCtrl +0x4c: 37 free, 33 aiming.
+    The player's +0x40 is not a quaternion here (NaN).
+  - New engine class `src/engines/mtFramework/re6_engine.cpp` (`Engine=MTFrameworkRE6`, detects `BH6.exe`); the
+    MtDTI helpers moved to `mt_dti.hpp`. Every camera other than the uCameraQFPS (cutscenes, scopes, vehicles) leaves
+    the gyro to the stick fallback. Only the first viewport is read.
+  - First in-game test (user; Helena, then Leon): the module found the player and the uCameraQFPS, yaw and pitch
+    written in free look and aiming, zoom 37 -> 33 (x0.98). A rifle's scope switched the uCameraCtrl to a
+    uCameraCallback (stick fallback). Scope recording + write tests: the uCameraCallback's +0x1b8 is a uCameraWep00,
+    and the uCameraCtrl's +0x1b8 keeps the uCameraQFPS, whose +0x294/+0x290 still hold the view (yaw within 0.35
+    degrees; pitch 58.49 b + 1.75, 0.14 rms over -0.29..-0.19; FOV 6.4; +0x2cc = 1). Writes kept: +0.1 rad turned the
+    scope, blend +0.15 / -0.3 moved -13.9 -> -5.6 -> -25.4 degrees. The module now writes that uCameraQFPS through a
+    scope (aim curve).
+  - Helicopter (Ada's campaign; `StickFallback=0` in the user's ini, so the gyro did nothing there): the uCameraCtrl
+    runs a uCameraCallback whose +0x1b8 is the aircraft, uSm5060 < uSmPlHarrier < uSmPlAircraft < ... < uCoord. Two
+    modes: a free camera, and L2 = first-person machine gun where only an on-screen crosshair moves (like Stellar
+    Blade's cover minigame, `ScreenPoint=`; not yet recorded). Free camera: the yaw is the aircraft's own rotation,
+    uCoord quaternion at +0x60 (position +0x50; RE6's uCoord, not RE5's +0x40); a write of +15 degrees about the
+    vertical was kept and the view turned 14.2, then back. The view's pitch equals uSm5060 +0x3558 (radians) exactly,
+    but it is a copy: writes were undone within 50 ms. The pitch's source is not found yet (candidates: the action
+    cSmPlHarrierAct_Drive at +0xf6c, the guns uWp1357/uWp1359 at +0x4124.., uIdHarrier at +0x451c). Not in the module.
+  - Second recording (aircraft 0x8000 bytes, its twin at +0x18, the callback, the action, the four guns, both
+    uIdHarrier): only +0x3558 (and a derived +0x4174) follows the pitch. Static read: +0x3558/+0x355c are written by
+    BH6.exe+0xb74638 (function 0xb73b30: [aircraft+0x30a4] = the player, its +0x3324 = uCameraCtrl, vfunc +0x48 = the
+    camera's matrix, inverted, pitch and yaw extracted by 0xe4e4c0 / 0xe4fbc0) and +0xbaa004 (function 0xba9aa0, from
+    a matrix returned by vfunc +0x50). So +0x3558 is the camera's own pitch read back: the source is in the camera
+    path. Next: WriteWatch (`WriteWatch=on` at start) on the uCameraCtrl's target y (+0x74) in the helicopter, and
+    follow the writes back.
+  - Not needed: a wider recording (whole uCameraCtrl 0x4b70, callback 0x3000, player, uPlIntel) showed the aircraft's
+    own matrix (+0x90/+0xa4/+0xd0/+0xe4) following the pitch: the helicopter pitches itself. Write test of the
+    quaternion rotated about its own x axis: +10 -> view -9.9, -20 -> +20.6, +10 -> -10.0, all kept. The nose pitch
+    (local +z) spans exactly -30..30 (the game's clamp); view pitch = nose pitch - 12 (sd 0.39), view yaw = nose
+    heading - 3.5 (sd 1.0); the aircraft also rolls (up.x +-0.5). The module now writes the helicopter's quaternion
+    (world yaw, local pitch, clamped to +-30), with no zoom compensation there (its FOV goes 50 -> 20). The L2
+    machine-gun mode (a crosshair moving on screen) is not told apart yet: it gets the same writes.
+  - L2 machine gun recorded (crosshair left/right, then up/down, then released): L2 zooms the uCameraCtrl FOV (+0x4c)
+    50 -> 20 and changes the aircraft's +0x3710/+0x3718 (5 -> 21, 59 -> 132; integers, probably a mode); up/down
+    still pitched the aircraft (view -43..17, +0x3558 following), left/right still turned it (view yaw 80..110). The
+    crosshair's own screen position was not found among the recorded floats. The module now adds zoom compensation in
+    the helicopter (current FOV against the widest seen since the helicopter took the view).
+  - In-game test of that build (user, DualSense shown as XInput controller 0; connection and Steam Input state not
+    stated): the helicopter works in both modes (the user: "perfect"; turning the aircraft in the L2 mode is fine, no
+    separate crosshair needed), and the rifle's scope works with yaw, pitch and zoom compensation. Still untested:
+    split screen, the pitch curves with characters other than Ada, and whether the turn direction was checked in free
+    look (not reported as wrong).
+
+- 2026-11-24 **x86 (32-bit) build of Gyro4All and GyroLib; builds, unit tests and a 32-bit smoke test pass, not yet
+  tested in a game.** Same version and features as x64; the zip is `Gyro4All-v<version>-x86.zip`.
+  - **GyroLib x86** (`tools/build-gyrolib-x86.sh`, into `third_party/GyroLib-<ver>/sdk/...-windows-x86`; GyroLib ships x64
+    only). Source: tag `v1.4.0` cloned into `third_party/GyroLib-1.4.0/src`, checked against the x64 SDK's
+    `BUILD_INFO.txt` commit `32fb2f169f07a207c366f1c6cb6e0d714bc7e53a`. There is no `sdl-changes` folder in the repo:
+    the install step names it so; the sources are `third_party/patches/` and `third_party/SDL/`. GyroLib's
+    `tools/build_sdl.ps1` builds SDL3 **3.4.16** (official tarball, SHA256 `7322236C...CF77C68`) with four patches:
+    `SDL3-steam-touchpads-upstream.patch` (upstream backport: real left/right touchpad contacts of the 2015 Steam
+    Controller), `SDL_hidapi_steam.c.origins.patch` and `SDL_hidapi_steam_triton.c.origins.patch` (physical-origin
+    metadata for the Steam and Triton drivers, `gyrolib.controls.*` properties), `SDL3-window-mouse-filter.patch` (per-window
+    raw-mouse and message filter, GyroLib's mouse bridge), plus headers `gyrolib_controls.h` and `gyrolib_mouse.h`.
+    None touch DualSense/DS4 sensors or Bluetooth, but the official SDL3 x86 lacks the mouse filter and the origins, so
+    the script builds the same tarball with the same patches (read from `build_sdl.ps1`), `-A Win32`. All four are
+    architecture-neutral (pointers cast through `uintptr_t`, `SDLCALL` callbacks).
+  - GyroLib options as its x64 SDK: `GL_SINGLE_DLL`, `GL_BUILD_SDL`, `GL_BUILD_PANEL` **and** `GL_BUILD_OVERLAY` on. No
+    32-bit game is DX12, but `gl_overlay_create` is also the Steam Input mouse bridge of the gyro4all.dll panel
+    (`overlay.cpp`, `attach_bridge`, every non-DX12 game); with the overlay off that row would be missing. Result: the
+    x86 `gyrolib.dll` exports the same 158 names as x64 (only C++ mangling of pointer types differs).
+  - Two GyroLib fixes for Win32, ours (`tools/gyrolib-x86/gyrolib-x86.patch`, applied to the clone): the SDL loader's
+    `/INCLUDE:gyrolib_sdl_loader_anchor` needs x86's leading underscore (every SDL test failed to link with
+    `LNK2001 gyrolib_sdl_loader_anchor`); and the Steam Input bridge (`steam_runtime.cpp`) was compiled only under
+    `_WIN64` (x86: stubs returning NULL), now `steam_api.dll` on x86 (same flat `__cdecl` exports), its test fixture
+    too. Candidates to report upstream.
+  - Tests: 49 of 49 GyroLib tests pass on Win32 (incl. `steam_loaded_runtime`) except `runtime_three_file_distribution`,
+    skipped without PowerShell 7 here (CI runners have it).
+  - **Gyro4All x86** (`ARCH=x86` in `build-gyro4all.sh`, `test-gyro4all.sh`, `package-only-gyro4all.sh`;
+    `deploy-gyro4all.sh` picks it from the exe's PE machine, `0x14c`). `src/CMakeLists.txt`: `GYRO4ALL_X86` from
+    `CMAKE_SIZEOF_VOID_P`, MinHook with `hde32.c`, `/NODEFAULTLIB:MSVCRT` (GyroLib's `/MD` loader shim pulled
+    `__except_handler4_common` from vcruntime), and only `engines/generic` (`engine_registry_x86.cpp`): every other engine
+    module reads 64-bit layouts and joins the x86 list only once ported and tested. Generic = no camera, the default
+    view with `no_camera` (blind stick fallback through the XInput translation), `sees_menus` false.
+  - Core changes: **proxy** (`proxy.cpp`): the x64 forwarder (8 `INT_PTR` arguments) would corrupt the stack on x86
+    (`__stdcall` pops 32 bytes whatever the real count); x86 uses one naked thunk per export (`mov eax, index; jmp`)
+    that jumps to the system function with the caller's stack untouched; one export list for both
+    (`GYRO4ALL_EXPORTS`). An export the system DLL lacks returns 0 / `ERROR_PROC_NOT_FOUND` without popping its arguments
+    (count unknown; nobody imports a version.dll function from winmm.dll). PE and IAT code generic
+    (`IMAGE_NT_HEADERS`, `IMAGE_THUNK_DATA`, `ULONG_PTR` slots) in `hooks.cpp`, `mem.cpp`, `deps.cpp`, `rtti.cpp`.
+    `rtti.cpp`: x86 complete object locators have signature 0 and plain addresses (x64: 1 and RVAs). `mem.hpp`: user
+    space ends at `0xFFFF0000` on x86 (large-address-aware exes under WOW64), pointer alignment 4. `writewatch.cpp`:
+    x86 registers, xmm from the FXSAVE area, callers through the ebp chain. Steam Input's virtuals are `__thiscall` on
+    x86 (`__fastcall` with an unused edx parameter), vtable slots `/ sizeof(void*)`, `steam_api.dll`. `overlay.cpp`'s
+    jump decoder (log only) no longer copies 8 bytes into a 4-byte `uintptr_t` on x86. `deps.cpp` names the x86
+    Redistributable.
+  - Proof: x64 and x86 `gyro4all_tests` 1480 checks and the new `gyro4all_proxy_tests` 32 checks (a DLL from
+    `proxy.cpp`+`proxy.def` alone, as winmm.dll and as version.dll, against the system DLLs: results, and on x86 the
+    stack balance) pass; x64 and x86 `winmm.dll` export the same 197 undecorated names; no x86 build warnings. Smoke test:
+    a 32-bit windowed exe that imports winmm.dll ran 8 s with the x86 zip: `engine: ... using Generic`, PeekMessageW
+    hooked on the game thread, GyroLib ABI 1 / SDK 1.4.0 loaded, `gyro: SDL reader started`, overlay hooks, clean exit.
+    No controller was connected, so the gyro itself is untested.
+  - Not done: no game tested; the x86 zip ships the x64 profiles too (keyed by exe name, harmless); README/GAMES don't
+    mention the x86 zip yet (until a game works). CI x86 steps added (`build.yml`, `nightly.yml`, `release.yml`), not yet
+    run on GitHub. Next: a 32-bit game in generic mode (Resident Evil 5 chosen), then an engine module for it.
+  - **Resident Evil 5 (Steam, `re5dx9.exe`, D3D9, SteamStub), first run (user, DualSense, Steam Input on):** the x86
+    build loads and runs. The stub import table (no name tables) is detected as a protected exe by itself, so hooks go
+    inline: `PeekMessageW` hooked on the game thread, GyroLib and SDL start, DualSense motion arrives (about 400
+    samples/s), the gyro reaches the blind stick fallback. Steam Input on: `xinput: DualSense Wireless Controller not
+    shown: Steam Input handles the controller`, the game reads Steam's virtual XInput pad (slot 0). The game's
+    `steam_api.dll` (2009) has no Input exports, so GyroLib's Steam Input reader stays unavailable. **No F10 panel:** in
+    inline mode `overlay::install` hooked only the System32 DXGI factory and returned before `panel_host::install`, which
+    itself skipped D3D9 when inline (`perf: present: -`, no `panel: captured` line). Fix: inline mode now calls
+    `panel_host::install`, which hooks the System32 `d3d9.dll`'s IDirect3D9 vtables (`CreateDevice`/`CreateDeviceEx`,
+    shared by every object of that DLL) on a thread, before the game makes its device; a `d3d9.dll` wrapper next to the
+    exe is loaded first, as for DXGI. Vulkan and OpenGL stay unhooked in protected exes. Second run: `panel: captured
+    D3D9 device ... (CreateDevice)` and `panel: D3D9 Reset` through the hooks, still no panel: `overlay::attach` loads
+    gyro4all.dll only for a target that has presented (`target_has_presented`, added for Alan Wake 2's unused D3D11
+    swapchain), and only `dxgi_present` recorded that, so no D3D9 game (x64 too) got the panel since. Fix: the D3D9
+    present hooks (`draw` in `panel_host.cpp`) record the device's presents. **Verified in game (user, DualSense, Steam
+    Input off: the game opens the pad's HID itself, the WMI check sees `IG_`, DualSense shown as XInput controller 0):**
+    `panel: D3D9 renderer ready`, F10 opens the panel, and the gyro turns the camera as right-stick input (blind stick
+    fallback, defaults). Next: an MT Framework engine module for direct camera writes.
+  - **RE5 camera search (yaw found, pitch not yet).** No C++ RTTI for game classes (only Havok's); MT Framework's own
+    DTI: object vtable slot 4 is `getDTI` (`mov eax, <MtDTI>; ret`), MtDTI +4 name, +8 next sibling, +0xC first child,
+    +0x10 parent (DTI tree walk, scratch scripts). Camera classes: `uCamera` > `uCameraBase` > `uCameraAnimation`,
+    `uCameraCtrl`, `uCameraMotion`, `uCameraQFPS`, `uCameraVehicle`, `uCameraWep`, `uCameraCallback`; `uFreeCamera`,
+    `uMotionCamera`; singletons `sCamera`, `sBioCamera`. `uPLCamera` is a light (`uPointLight` child), not the player's.
+    Players: `uPl00ChrisNormal`, `uPl01ShebaNormal` (`uPlayer : uCharacter : uPawn : uWork : uBioModel : uModel :
+    uCoord : cUnit`), one live object each; Sheva's +0xC points to Chris's. **Yaw: in RE5 the camera's turn turns the
+    player; the player's `uCoord` quaternion at +0x40 (x, y, z, w; yaw only) is the source:** a +0.8 rad write was kept
+    and Chris and the camera turned (user, in game). Its copies are rewritten every frame: the Euler vector at +0x13b0
+    (radians; written at `re5dx9.exe+0x75892D` from `call 0x48a7f0`, which converts +0x40's quaternion; found with
+    WriteWatch, 1247 hits, one writer) and copies at +0x13c0 and in other objects. The position is at +0x30. Guided
+    search pitfalls: the biggest group of view copies was the player's joint matrices (no pitch), and `0x256bf600`-like
+    copies are a ring of render buffers that goes stale; the frustum's near-plane normal next to the camera-mode objects
+    was a usable view reference. camtrace: 32-bit thread stacks (WOW64 TEB at +0x2000), guided reference prefers copies
+    pitched in both moves. Alt-tab back into exclusive fullscreen hung RE5 twice (main thread spinning in its own
+    D3D9 event-query wait after Present, `re5dx9.exe+0x559a0`; no Gyro4All frame on any stack; once before any write):
+    play windowed/borderless while testing. **Camera object (`uCameraCtrl`, one per character; +0x140 = its
+    character):** +0x18 far, +0x1C near, +0x20 aspect, **+0x24 vertical FOV in degrees (45)**, +0x30 eye, +0x40 up,
+    +0x50 target (the final view). Pitch trail (WriteWatch, one writer each): +0x50 <- +0x660 at `re5dx9.exe+0x4428A8`
+    <- +0x3d0 (eye +0x3b0, up +0x3c0) at `re5dx9.exe+0x44276F`, which only adds the character's movement delta; before
+    that `call 0x838720` (ecx = +0x380) transforms a local offset by the character's world matrix (+0xfe0, yaw only).
+    More pitch dead ends (all rewritten within a frame, write tests): the mode's local eye (+0x270 of ctrl+0x380, never
+    written while tilting) and local target (+0x260, rewritten at `re5dx9.exe+0x43FB56` as a smoothed back-projection of
+    the world eye/target through the inverse character matrix: a feedback loop); the world target ctrl+0x3d0 rotated
+    about the eye (+11.5 deg pulled back to 2.65 at once); `re5dx9.exe+0x43B0B7..0x43B2DE` only rescales and pushes the
+    eye/target copies at ctrl+0x610 (collision). Chris's object: +0x2850 aim point (y follows pitch, 81.8 per deg) =
+    +0x2830 origin + the +0x2840 offset (length 1500), rotated in place at `re5dx9.exe+0x768980` from stack values each
+    frame; writing +0x2840's pitch is undone. Next: the rotation's inputs before `re5dx9.exe+0x768880` (its caller
+    `re5dx9.exe+0x776BFC`), likely the aim pitch angle. Next: pitch (the camera's aim; no stored angle found yet in 0x10700000-
+    0x108c0000), then the engine module.
+  - **MT Framework module `src/engines/mtFramework/` (2026-11-24/25):** detects `re5dx9.exe`; player
+    `[[exe+0xe340a4]+0x210]` checked as sBioMain/uPlayer each step. Yaw written into the uCoord quaternion (+0x40):
+    tested by the user (DualSense, Steam Input off), first inverted, fixed (a positive quaternion angle turns left).
+    The external sampler saw sBioMain+0x210 point at other units now and then (uOm084b, uInfiniteLight) from another
+    thread; on the game thread between frames it stayed on Chris (no log churn). More pitch dead ends: the uPlIntel
+    (Chris+0x2d64) angle +0x6e0 stays 0 (the aim rotation at `re5dx9.exe+0x76883b` turns by it: no pitch there);
+    Chris+0x290c (stick-integrated, clamped +-1 by `[0x11b27b4]+0x448/0x44c`; copy +0x2908) belongs to a lock-on/aim
+    branch: a write is kept but nothing moves, in free look and aiming.
+  - **RE5 pitch found, by following the right stick forward (WriteWatch, no debugger).** The game's XInput call
+    (`re5dx9.exe+0x37b72`, thunk to `XINPUT1_3!XInputGetState`) copies the state into its pad object (pad manager
+    `[exe+0xe49c40]`, pads at +0x34 + i*0x2c0, the XInput one is slot 1: type byte +7 = 3, XInput index +0x10;
+    `re5dx9.exe+0x38190` stores sThumbRX/RY as ints at +0x174/+0x178, LX/LY +0x17c/+0x180, buttons +0x15c).
+    `WriteWatch=r:` on pad1+0x178 (heap): one reader, the getter `re5dx9.exe+0x399970` (stick Y of pad index), six
+    callers; execute watches (4 s each, game in front) showed `re5dx9.exe+0x4456d2` running in free look (~120/s), in
+    the camera function `re5dx9.exe+0x4454e0` (this = the camera). **Pitch: `uCameraQFPS +0x1d0`**, a float in -1..1
+    (clamped there); while `+0x634` is set the stick adds into it (`re5dx9.exe+0x445c3a`), otherwise it is set to the
+    stick's Y each frame. Path: Chris +0x1040 = his `uCameraCtrl` (+0x140 back to Chris), +0x1b0 the camera it runs
+    (+0x1b4 the same). Write test +0.4: kept, the view tilted up and stayed (user). It is no angle: the camera blends
+    three poses with it (`re5dx9.exe+0x446be9`; poses of 0x30 bytes, +0x00 target, +0x10 eye, +0x24 FOV): -1 the low
+    one, 0 the middle, +1 the high, at +0x450/+0x420/+0x3f0 when +0x1b1 is 1, else +0x4e0/+0x4b0/+0x480. Sweep
+    (writes -1, -0.5, 0, 0.5, 1): the uCameraCtrl view pitch (+0x50 target - +0x30 eye) was -29.8, -18.8, -6.6, 11.3,
+    27.8 degrees, exactly the negated pitch of the blended poses' target - eye. The module now writes the pitch:
+    `view_pitch(blend)` from the poses, the new blend solved by bisection, the limits at -1/+1 through `limit_turn`,
+    `view_angles` for the stick fallback's follow check; another camera class or `+0x634` clear: the pitch as right
+    stick. Not tested in game yet. Other camera modes (aiming, uCameraWep?) and zoom compensation (uCameraCtrl+0x24
+    vertical FOV; the poses' +0x24 change with the blend) to do.
+  - **RE5 free-look gyro tested; aiming found and written (2026-11-25).** User test (DualSense, gyro always on): yaw
+    and pitch work in free look. With the gyro on only while L2 is held (`activation.trigger`), the pitch went to the
+    stick the whole time: aiming clears `uCameraQFPS +0x634` exactly while L2 is held (Gyro4All's "GyroLib enables the
+    gyro" lines are debounced 1 s, so they lag it). The camera function (`re5dx9.exe+0x4454e0`): with `+0x634` clear and
+    the stick centred the blend decays to 0 (`re5dx9.exe+0x445aef`), so it is no place to write. **Aiming** (sampled
+    read-only, 45 s): the camera switches to pose set 1 (`+0x1b1` = 1, poses at +0x3f0) and sets the blend to
+    `-Chris+0x2dc8` each frame (`re5dx9.exe+0x4455cd`; the other branch, `-Chris+0x2908`, is taken when
+    `re5dx9.exe+0x399af0` returns 0 for the pad, likely not a pad). `+0x2dc8` holds when the stick is released and is
+    copied from the player's `uPlIntel` (Chris+0x2d64) `+0x6d8` at `re5dx9.exe+0x7607a9` (also `+0x2dc0`/`+0x2dc4`
+    <- `+0x674`/`+0x678`, `+0x1954` <- `+0x670`). The aim is clamped to `+-sParameter+0x29c` (0.997; `sParameter` at
+    `[exe+0xdb27b4]`, clamp at `re5dx9.exe+0x7879b2`). Aim view pitch from pose set 1: -50.1/-44.4/-6.2/41.2/48.1
+    degrees at -0.997/-0.8/0/0.8/0.997, equal to the sampled `uCameraCtrl` view. Write tests while aiming: `+0x2dc8`
+    undone within 0.1 s; **`uPlIntel+0x6d8` kept** (-0.8: view +41.2, +0.8: -44.4; user saw both); the quaternion yaw
+    (+30 degrees) kept and the view followed. FOV `uCameraCtrl+0x24`: about 43 in free look, 33 to 36 aiming. The
+    module now writes the aim's pitch while aiming (limit from sParameter), the blend in free look, and reports the
+    FOV for zoom compensation (unzoomed = the FOV last seen out of the aim, or `ZoomReferenceFOV=`). Not tested in
+    game yet.
+  - **RE5 player slot: `sPlayer`, not `sBioMain+0x210`.** User test of the aim build (DualSense): gyro pitch and yaw
+    work in free look and aiming, until a cutscene: after it `sBioMain+0x210` held Chris for one frame, then a
+    `uBioShadow` for good (it is any unit's slot; earlier it also held uOm084b, uInfiniteLight, Sheva), so the gyro fell
+    back to the stick. Chris's holders (scan of every pointer to him): `sPlayer` (static pointer `exe+0xdb27dc`) +0x24
+    = Chris, +0x28 = Sheva, +0x3c `uBefPlayer`, +0x40 `uAftPlayer`. The module now takes the player from `sPlayer+0x24`.
+    Tested (user, DualSense, about 19 minutes): gyro pitch and yaw in free look and aiming through many cutscenes
+    (`uCameraCallback`, `uCameraAnimation`: the pitch goes to the stick while they run, the camera comes back after) and
+    three area loads (a new Chris object each time, found again at once).
+    Playing as Sheva (`uPl01ShebaCos4`, Chris `uPl00ChrisCos2` as AI): `sPlayer+0x24` is still Chris, so the gyro turned
+    the AI's camera (yaw lost, pitch as stick). The pad's character has its pad index at `+0x2db1` (Sheva 1; the AI
+    partner 0xff and `+0x2da8` = 1, the camera code's own test with `+0x2d9c` = pad manager `+0x614`): the module now
+    takes the `sPlayer` player (+0x24 or +0x28) whose `+0x2db1` isn't 0xff. In game as Sheva (user, DualSense): the
+    log finds Sheva and writes yaw and pitch in free look and aiming; the user reported only the scopes going to the
+    stick.
+    Split screen (Chris on keyboard and mouse, Sheva on the DualSense): both players have a pad index (Chris 0, Sheva 1;
+    `+0x2da8` 0 on both), so the module took Chris: the gyro and Gyro4All's stick camera turned Chris while the pad's
+    buttons drove Sheva. The game's pads (`sBioPad < sPad`, `[exe+0xe49c40]`): slot 0 type 0 (keyboard), slot 1 type
+    3 (XInput), its XInput slot at pad `+0x10` (0, the slot Gyro4All shows the DualSense in). With two controllers
+    both pads would be XInput, so the module takes the player whose pad is XInput and reads the slot Gyro4All shows
+    the gyro's controller in (`xinput::shown_slot`, new), else the first on an XInput pad, else the first with a pad.
+    Only that one player gets the gyro. In game (user, DualSense shown as XInput controller 0): Chris alone, then
+    split screen with keyboard and mouse: the user reports the gyro on the DualSense's player in both; the log found
+    `sBioPad` and took Chris, yaw and pitch written in free look, aiming and both scope kinds. Two pads: not tested.
+    Scopes (sniper rifle, as Sheva): the `uCameraCtrl` runs a `uCameraCallback` (the same object cutscenes use) whose
+    `+0x1b8` is a `uCameraWep` (`+0x1cc` too; `+0x1b8` holds the player for a frame or two on entering the scope); the
+    `uCameraWep` holds no poses. The pitch still comes from `uPlIntel+0x6d8` (-0.997..0.997, r = -0.998 with the view),
+    linear in it: two guided passes (read-only, 400 and 880 samples) fit view pitch = -2.3 - 66.4 * aim degrees
+    (62.5 up to -71.1 down; 1.6 degrees rms, residuals from the frame's lag and the scope's sway, no curve fits
+    better). Yaw is still the quaternion (within 2.6 degrees of the view's). The rendered FOV is still
+    `uCameraCtrl+0x24`: 33.0 unzoomed, 26.2 and 10.6 at the zoom levels. The module now writes the aim through a
+    scope (mode Scope, a line instead of the poses) and reports that FOV for zoom compensation; a `uCameraCallback`
+    with any other sub-camera leaves the pitch to the stick. In game (user, DualSense, as Sheva, about 4 minutes):
+    six scope entries all found as `uCameraWep` and written, zoom compensation x0.289 at FOV 13.7 and x0.224 at 10.6
+    (unzoomed 45.0). The user then found another scoped rifle still on the stick: its `uCameraCallback` holds the
+    player itself at `+0x1b8` (834 of 834 samples), no `uCameraWep`, and zooms down to FOV 5.3 (33.0 unzoomed); its
+    pitch is the same aim on the same line (fit -2.5 - 67.3 * aim, 1.5 degrees rms, aim -0.997..0.997 for 62.3 up to
+    -71.5 down). The other `uCameraCallback` runs of that test were most likely this rifle, not cutscenes. The module
+    now also takes a callback running the player as a scope. In game (user, DualSense, about 2 minutes): one
+    `uCameraWep` scope and three player scopes, all written, none on the stick; zoom compensation x0.715 at FOV 33.0,
+    x0.224 at 10.6. Whether a cutscene's `uCameraCallback` runs the player
+    or a `uCameraWep` (and would get the aim written) is not known.
+  - **WriteWatch on a 32-bit game's stack crashes it:** `WriteWatch=r:xi+e` (RE5's XInputGetState buffer, on the game
+    thread's stack) crashed RE5 twice on arming, Windows logging an unhandled 0x80000004 (single step) outside any
+    module: most likely a hit in WOW64's 64-bit code, which reads and writes the 32-bit stack where the game's handler
+    can't see it. The x86 build now refuses input buffers on the caller's stack ("not armed"). The pad object's copy
+    (heap) is the one to watch there.
+
 - 2026-11-24 **Halo 3 / ODST: stray weapon pickups with the gyro on; turn now written on the game's thread (Halo 3
   confirmed by the user).** Report (1.12.0, DualSense Edge, activation Toggle on a back paddle): over a weapon, pressing
   another button (melee, crouch) picked the weapon up; not in Halo 2. Same with Gyro4All's XInput translation (Steam
@@ -3897,3 +4211,89 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
   product on a user's PC, not by hand. Likely sequence: samples reach VT and vendors, Bitdefender's automatic
   clustering makes the generic `Gen:Variant.Yogi.129138`, its OEMs inherit it, Google Safe Browsing follows the
   consensus. (The order after the upload is inferred, not proven.)
+
+## 2026-11-25 Death Stranding DC (Epic): Switch Pro controller never shown as XInput; activators hidden under Steam Input
+- Symptom: Switch Pro controller (Bluetooth, no Steam, no other pad) gave gyro (SDL, `motion source 1`) but no buttons in
+  game, with `XInput=1` and `XInput=2`: `xinput: real XInput controllers in slots 0x1` and `Nintendo Switch Pro
+  Controller not shown: a real XInput controller is connected`.
+- Cause 1 (`XInputTrace=1`): the watcher counted real controllers through the game's import DLL, `XINPUTUAP.dll`
+  (Windows.Gaming.Input is loaded in the game), which reported slot 0 connected inside the game. `xinput1_4` and
+  `XInputUap` queried from another process with the game running: all 4 slots `ERROR_DEVICE_NOT_CONNECTED`. Fix
+  (`xinput.cpp`, `watch`): real controllers counted through `xinput1_4` always (fallback: the old resolution).
+- Cause 2: the game never calls its delay-loaded `XINPUTUAP.dll!XInputGetState`; it reads `xinput1_4.dll!XInputGetState`
+  resolved itself (`DeathStranding.exe+0x19b1d39`), which the import hook can't see. Fix (`resolves_xinput_itself`): an
+  XInput import from `XINPUTUAP.dll` only counts as none, so the export hooks are installed on `xinput1_4`.
+- Verified in game (1.13.0 build): `xinput1_4.dll exports hooked`, `Nintendo Switch Pro Controller shown as XInput
+  controller 0`, buttons work (Switch Pro, Bluetooth, no Steam). Then a DualSense in the same session: read natively
+  by the game (`054C:0CE6`, report 0x01), not shown as XInput (HID import), works.
+- Horizon Forbidden West (user report, Steam Controller-family pad `28DE:1304` under Steam Input): GyroLib's panel
+  hides the activators with Hold modes, only Always on works. Log: `motion source 2` (Steam), SDL sees no controller
+  (`xinput: not shown: no controller`, panel navigation "no controller"). GyroLib's Steam runtime reader supplies
+  motion only (its INPUT.md: buttons come from SDL or the host), so no selected controller has buttons. Open: feed
+  Steam's buttons to GyroLib as host activators, or a GyroLib change. Workaround: Steam Input off for the game.
+
+## 2026-11-26 BioShock Remastered (Steam): new `Unreal2` engine module (x86), works in game
+- Static triage: `Build\Final\BioshockHD.exe`, 32-bit (machine 0x14C, ASLR, image base 0x10900000), no packer, no
+  anti-cheat. Irrational's Vengeance (UE2.5), `Version.ini` changelist 127355 (2007-11-29), PE timestamp 2022-04-13.
+  Script packages cooked in `BakedScripts\pc\` (`Core.U`, `Engine.U`, `ShockGame.U`, `VengeanceShared.U`, ...). Imports
+  `WINMM.dll` (`timeBeginPeriod`, so the `winmm.dll` proxy loads), `XINPUT1_3.dll` by ordinal (2 `XInputGetState`, 3
+  `XInputSetState`), d3d9 + d3d11, DINPUT8. Has RTTI (`.?AVUObject@@`, `.?AVUGameEngine@@`, `.?AVAPlayerController@@`)
+  and wide (TCHAR) strings. Other mods in the folder: ReShade as `dxgi.dll` with the Luma and RenoDX addons.
+- `tools/unrealEngine2/ue2tool.py` (new; 32-bit port of `ue3tool.py`, with the Name field, the name text offset and
+  width, and Outer found rather than assumed). Running game, level `1-Medical`. Layout:
+  - GObjects `BioshockHD.exe+0x139042C` (TArray of 4-byte pointers; 107727 objects in play, 39242 at the first frame).
+  - UObject: Index +0x4, Outer +0x1C, Name +0x28 (4-byte FName index; a second dword before Class), Class +0x30.
+  - `FName::Names` at `BioshockHD.exe+0x13904EC`, wide text at entry +0x10.
+  - UProperty: Offset +0x74, ElementSize +0x50, ArrayDim +0x4C. UBoolProperty mask +0x9C. UStruct.SuperField +0x40.
+- Scene, all reflected: `Transient.GameEngine`, `Transient.WindowsClient.WindowsViewport` (a Player). `Player.Actor` +0x48
+  is a `ShockPlayerController`, `Controller.Pawn` +0x450 a `ShockPlayer`. `PlayerController.ViewTarget` +0x620 is the
+  pawn in play. `Actor.Level` +0xF8 is the `LevelInfo`, with `LevelInfo.Pauser` +0x668 and `bPlayersOnly` +0x698 mask 0x8.
+  `Player.Console` +0x4C, `bShowWindowsMouse` +0x50 mask 0x2, `PlayerInput` is a `GamepadPlayerInput`.
+  `GameEngine` has no reflected viewport list (`Engine.Client` +0x4C only), so the module takes the live Viewport object.
+- The view: `Actor.Rotation` +0x1E4 of the controller, an int32 rotator with 65536 units per turn. Pitch is stored
+  0..65535 (raw 59407 = -33.7 deg). Yaw is unwrapped. The pawn's Rotation copies the yaw with pitch 0.
+  Write test (`ue2tool.py write-test`): pitch held at +20 and -20, then yaw +30. The values were kept, and the view
+  followed both (user, in game).
+  Pitch limit: not measured. The game paused (Pauser set) when its window lost focus during the try, so the written 85
+  deg stayed with no tick. The module learns it (`PitchStop`).
+- Pause: `LevelInfo.Pauser` is set by the pause menu and while the game window is in the background (the game doesn't
+  tick then). `bPlayersOnly` stayed 0. Holding the weapon/plasmid radial menu changed nothing reflected that was clearly
+  the radial: `Player.bWindowsMouseAvailable` 0->1 and `PlayerController.bIgnoreRotationUpdate` 0->1 also changed with
+  focus. Not used.
+- FOV: `Controller.FovAngle` +0x45C (horizontal degrees; 75 by default, 50 while zoomed, eased back through 73.4).
+  `ForegroundFovAngle` +0x460 is 60 (the weapon's). `PlayerController.DesiredFOV` +0x648 follows FovAngle,
+  `DefaultFOV` +0x64C is 75, `ZoomLevel` +0x654 is 0. There is no `PlayerController.FovAngle` in this fork.
+- Module `src/engines/unrealEngine2/` (`Unreal2`, x86 build only, `engine_registry_x86.cpp`, before Generic):
+  - Detection: `Core.u` beside the exe, or in `BakedScripts\<platform>\`.
+  - Reflection found as `ue2tool.py` finds it, every 2 s until found; the stick fallback after 60 s.
+  - The local player: the live object whose class derives from `Viewport` and whose `Player.Actor` is set (re-found when
+    its class pointer changes).
+  - Gameplay view while the controller has a pawn and `ViewTarget` is the pawn, the controller or none. Paused while
+    `Pauser` is set or `bPlayersOnly` is on.
+  - `apply`: Rotation pitch/yaw in units, fractions carried, pitch wrapped to 0..65535. `view_angles` for the stick
+    fallback.
+  - Zoom compensation: FovAngle against `[Unreal2] ZoomReferenceFOV=`, else `[Gyro4All] ZoomReferenceFOV=`, else
+    `DefaultFOV`. Both are converted to vertical with the window's aspect.
+- Refactor: UE3's pitch-limit learner moved as is into `src/core/pitch_stop.hpp` (`PitchStop`), used by `Unreal3` and
+  `Unreal2`. id Tech keeps its own variant (45-degree threshold, no once-a-second probe). x64 build and unit tests pass;
+  UE3 not re-tested in game after the move.
+- First run (1.13.0 dev build, x86): `engine: Unreal2 (detected)`. `ue2: GObjects at BioshockHD.exe+0x139042C (39242
+  objects) ... 44 ms`, `zoom compensation available`. `player controller ShockPlayerController`, `the view is the
+  player's`. The game's XInput imports were hooked by ordinal, and the DualSense was shown as XInput controller 0.
+  Status: `applied yaw=-35.7 pitch=-8.6`, camera updates 432/s, pause seen (`gyro off: game paused`). The unzoomed FOV
+  reads 46.7 vertical (75 horizontal at the window's aspect).
+  User report: works with a DualSense over USB, Steam Input off and on (no doubled motion). Turning, the pitch limits,
+  zoom and the pause menu behave.
+- No profile needed. `docs/GAMES.md` has no supported row for it, as for the other x86 games.
+- BioShock 2 Remastered (Steam, `Build\Final\Bioshock2HD.exe`, same engine): the same build works, no change and no
+  profile. `engine: Unreal2 (detected)`, `BakedScripts\pc\Core.u`. Layout: GObjects `Bioshock2HD.exe+0x1A57400` (56068
+  objects at the first frame), names `+0x1A614D0`, found in 108 ms. The UObject and UProperty fields are as in BioShock
+  (Outer +0x1C, Name +0x28, Class +0x30, Offset +0x74, mask +0x9C, SuperField +0x40). The members are at other offsets:
+  - `Actor.Rotation` +0x1F8, `Controller.Pawn` +0x478, `Actor.Level` +0x10C;
+  - `LevelInfo.Pauser` +0x5D4, `bPlayersOnly` +0x614/0x8;
+  - `PlayerController.ViewTarget` +0x668;
+  - `Controller.FovAngle` +0x484, `PlayerController.DefaultFOV` +0x698.
+  In game: `applied yaw=-57.0 pitch=42.1` in one status window and no stick fallback. Pauses were seen. A scripted
+  view on `FakeBigSister` (`the view is FakeBigSister's (not the player's)`) turned the gyro off for 30 s, then the
+  player's view came back. Zoom was not seen in the log (FOV 75 horizontal throughout).
+  User report: works with a DualSense over USB, Steam Input off and on.

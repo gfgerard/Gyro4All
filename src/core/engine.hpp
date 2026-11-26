@@ -45,6 +45,10 @@ struct EngineFrame {
     // default view (view_id 1, in_game) with it, so the gyro's gate (focus, pause, cursor) and GyroLib's view still
     // apply.
     bool no_camera = false;
+    // The engine turns the yaw itself but not the pitch this frame (Resident Evil 5's camera modes whose pitch is the
+    // stick's position itself): apply() gets the yaw only (pitch 0), and the gyro's pitch goes to the game as
+    // right-stick input (the stick fallback, blind, on that axis only).
+    bool stick_pitch = false;
     // Current and unzoomed reference FOV for GyroLib's zoom compensation. Both vertical degrees, same projection.
     // Empty or invalid values bypass compensation for this update; the engine converts any horizontal FOV itself.
     std::optional<ZoomFov> zoom_fov;

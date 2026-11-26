@@ -803,6 +803,13 @@ bool right_stick_pushed() {
     return g_exposed && (std::abs(g_state.Gamepad.sThumbRX) > quarter || std::abs(g_state.Gamepad.sThumbRY) > quarter);
 }
 
+bool shown_slot(uint32_t& slot) {
+    std::lock_guard lock(g_mutex);
+    if (!g_exposed) return false;
+    slot = g_slot;
+    return true;
+}
+
 bool shown_buttons(uint16_t& buttons) {
     std::lock_guard lock(g_mutex);
     if (!g_exposed || !g_enabled) return false;

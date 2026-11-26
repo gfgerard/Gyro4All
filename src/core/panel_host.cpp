@@ -125,8 +125,13 @@ T resolve(T& original, const char* function) {
 }
 
 void draw(IDirect3DDevice9* device) {
+    if (static_cast<void*>(device) != g_target.load()) return;
+    // overlay::attach loads the panel only for a target that presents (the DXGI path records it in dxgi_present);
+    // without this a D3D9 device never got the panel (Resident Evil 5).
+    g_target_presented = GetTickCount64();
+    g_target_has_presented = true;
     const g4a_api* a = g_api.load();
-    if (!a || t_presenting || static_cast<void*>(device) != g_target.load()) return;
+    if (!a || t_presenting) return;
     a->dx9_present(device);
 }
 
@@ -206,7 +211,8 @@ void device_created(IDirect3DDevice9* device, HWND window, const char* via) {
                         reinterpret_cast<void**>(&g_swapchain_present));
         sc->Release();
     }
-    g_target = device;
+    if (g_target.exchange(device) != device) g_target_has_presented = false;
+    g_target_presented = GetTickCount64();
     g_window = window;
     log("panel: captured D3D9%s device %p (%s) for window %p", ex ? "Ex" : "", static_cast<void*>(device), via,
         static_cast<void*>(window));
@@ -264,6 +270,24 @@ void hook_native_d3d9() {
     log("panel: System32 d3d9.dll's device creation %s", ok ? "hooked" : "not hooked");
 }
 
+// Protected exes (inline hooks): the protector resolves the game's imports, so Direct3DCreate9 is never seen in an
+// import table (Resident Evil 5's SteamStub). The System32 d3d9.dll's object vtables are hooked instead, on a thread
+// (not under the loader lock), before the game makes its device. A d3d9.dll wrapper next to the exe (ReShade) is loaded
+// first, so the game still gets it: once System32's is loaded by full path, the name "d3d9.dll" resolves to it.
+DWORD WINAPI hook_native_d3d9_thread(void*) {
+    if (!GetModuleHandleW(L"d3d9.dll")) {
+        wchar_t local[MAX_PATH];
+        const DWORD len = GetModuleFileNameW(nullptr, local, MAX_PATH);
+        wchar_t* slash = len ? wcsrchr(local, L'\\') : nullptr;
+        if (slash && lstrcpynW(slash + 1, L"d3d9.dll", MAX_PATH - int(slash + 1 - local)) &&
+            GetFileAttributesW(local) != INVALID_FILE_ATTRIBUTES)
+            log("panel: the game's own d3d9.dll (a wrapper, e.g. ReShade) %s first",
+                LoadLibraryW(local) ? "loaded" : "could not be loaded");
+    }
+    hook_native_d3d9();
+    return 0;
+}
+
 IDirect3D9* WINAPI hk_direct3d_create9(UINT sdk) {
     hook_native_d3d9();
     IDirect3D9* d3d = resolve(g_create9, "Direct3DCreate9") ? g_create9(sdk) : nullptr;
@@ -301,13 +325,16 @@ const g4a_api* load(gl_context* ctx, HWND window, uint32_t flags) {
 }  // namespace
 
 void install() {
+    g_native_allowed = _stricmp(settings::get_string(L"OverlayFactory").c_str(), "game") != 0;
     if (hooks::inline_mode()) {
-        log("panel: protected exe: no D3D9, Vulkan or OpenGL hooks (the D3D10/D3D11 panel still comes through DXGI)");
+        HANDLE thread = g_native_allowed ? CreateThread(nullptr, 0, &hook_native_d3d9_thread, nullptr, 0, nullptr) : nullptr;
+        if (thread) CloseHandle(thread);
+        log("panel: protected exe: D3D9 through System32 d3d9.dll's vtables%s; no Vulkan or OpenGL hooks (D3D10/D3D11 come "
+            "through DXGI)", thread ? "" : " not hooked (OverlayFactory=game)");
         return;
     }
     panel_vk::install();
     panel_gl::install();
-    g_native_allowed = _stricmp(settings::get_string(L"OverlayFactory").c_str(), "game") != 0;
     hooks::add("d3d9.dll", "Direct3DCreate9", reinterpret_cast<void*>(&hk_direct3d_create9),
                reinterpret_cast<void**>(&g_create9));
     hooks::add("d3d9.dll", "Direct3DCreate9Ex", reinterpret_cast<void*>(&hk_direct3d_create9ex),

@@ -62,6 +62,12 @@ std::optional<gyrolib::SdlInput> g_input;
 // pad for GyroLib's isolated reader (Monster Hunter Wilds). Created once the game has loaded steam_api64.dll.
 gl_steam_runtime* g_steam = nullptr;
 uint64_t g_steam_frame = 0;
+// The game's Steam API DLL (x86 games: steam_api.dll).
+#if defined(_M_X64)
+#define G4A_STEAM_API "steam_api64.dll"
+#else
+#define G4A_STEAM_API "steam_api.dll"
+#endif
 ULONGLONG g_next_steam_check = 0;
 bool g_failed = false;
 
@@ -1189,22 +1195,32 @@ bool g_nav_seen = false;
 // object gets a private vtable (com::make_private) with these two slots replaced; Gyro4All's own reads (t_ours) pass.
 std::atomic<bool> g_block_game{false};
 thread_local bool t_ours = false;
-using VDigital_t = DigitalData*(__fastcall*)(void* self, DigitalData* ret, uint64_t handle, uint64_t action);
-using VAnalog_t = AnalogData*(__fastcall*)(void* self, AnalogData* ret, uint64_t handle, uint64_t action);
+// The virtuals return their struct through a hidden pointer (ret), as MSVC does for member functions. x64: one calling
+// convention (__fastcall is it). x86: __thiscall (this in ecx, the rest on the stack, popped by the callee), which a free
+// function can't declare: __fastcall with an unused second parameter (edx) passes and pops exactly the same.
+#if defined(_M_IX86)
+#define G4A_THIS_EDX , void* /*edx*/
+#define G4A_EDX , nullptr
+#else
+#define G4A_THIS_EDX
+#define G4A_EDX
+#endif
+using VDigital_t = DigitalData*(__fastcall*)(void* self G4A_THIS_EDX, DigitalData* ret, uint64_t handle, uint64_t action);
+using VAnalog_t = AnalogData*(__fastcall*)(void* self G4A_THIS_EDX, AnalogData* ret, uint64_t handle, uint64_t action);
 int g_digital_slot = -1, g_analog_slot = -1;
 VDigital_t g_vdigital = nullptr;
 VAnalog_t g_vanalog = nullptr;
 
-DigitalData* __fastcall hk_vdigital(void* self, DigitalData* ret, uint64_t handle, uint64_t action) {
-    DigitalData* r = com::original_of(self, g_digital_slot, g_vdigital)(self, ret, handle, action);
+DigitalData* __fastcall hk_vdigital(void* self G4A_THIS_EDX, DigitalData* ret, uint64_t handle, uint64_t action) {
+    DigitalData* r = com::original_of(self, g_digital_slot, g_vdigital)(self G4A_EDX, ret, handle, action);
     if (!t_ours && g_block_game.load(std::memory_order_relaxed) && r) r->state = false;
     return r;
 }
 // A brief right-stick touch the game gets (camera_waits_for_stick): until this time, this deflection.
 std::atomic<uint64_t> g_nudge_until{0};
 std::atomic<float> g_nudge_x{0}, g_nudge_y{0};
-AnalogData* __fastcall hk_vanalog(void* self, AnalogData* ret, uint64_t handle, uint64_t action) {
-    AnalogData* r = com::original_of(self, g_analog_slot, g_vanalog)(self, ret, handle, action);
+AnalogData* __fastcall hk_vanalog(void* self G4A_THIS_EDX, AnalogData* ret, uint64_t handle, uint64_t action) {
+    AnalogData* r = com::original_of(self, g_analog_slot, g_vanalog)(self G4A_EDX, ret, handle, action);
     if (!t_ours && g_block_game.load(std::memory_order_relaxed) && r) r->x = r->y = 0;
     else if (!t_ours && r && action && action == g_analog_actions[kRightStick] &&
              g_now_ns < g_nudge_until.load(std::memory_order_relaxed) && std::fabs(r->x) + std::fabs(r->y) < 0.2f) {
@@ -1215,7 +1231,8 @@ AnalogData* __fastcall hk_vanalog(void* self, AnalogData* ret, uint64_t handle, 
     return r;
 }
 
-// The vtable slot a flat function calls: its first call/jmp through [rax+disp] (mov rax,[rcx] first).
+// The vtable slot a flat function calls: its first call/jmp through [rax+disp] (mov rax,[rcx] first; x86: [eax+disp],
+// the same encoding).
 int flat_slot(const void* flat) {
     const uint8_t* c = static_cast<const uint8_t*>(flat);
     uint8_t b[96] = {};
@@ -1224,11 +1241,11 @@ int flat_slot(const void* flat) {
     for (int i = 0; i + 2 < int(sizeof b); ++i) {
         if (b[i] != 0xFF) continue;
         const uint8_t m = b[i + 1];
-        if (m == 0x50 || m == 0x60) return b[i + 2] / 8;  // call/jmp [rax+disp8]
+        if (m == 0x50 || m == 0x60) return b[i + 2] / int(sizeof(void*));  // call/jmp [rax+disp8]
         if ((m == 0x90 || m == 0xA0) && i + 6 <= int(sizeof b)) {  // call/jmp [rax+disp32]
             int32_t d = 0;
             std::memcpy(&d, b + i + 2, 4);
-            return d / 8;
+            return d / int(sizeof(void*));
         }
     }
     return -1;
@@ -1442,7 +1459,7 @@ gl_steam* create(HMODULE steam) {
     g_connected = reinterpret_cast<Connected_t>(GetProcAddress(steam, "SteamAPI_ISteamInput_GetConnectedControllers"));
     g_motion = reinterpret_cast<Motion_t>(GetProcAddress(steam, "SteamAPI_ISteamInput_GetMotionData"));
     if (!user || !find || !g_connected || !g_motion) return nullptr;
-    log("gyro: the game's steam_api64.dll predates SDK 1.48; asking it for SteamInput001");
+    log("gyro: the game's " G4A_STEAM_API " predates SDK 1.48; asking it for SteamInput001");
     g_input = query_input(user, find);
     log("gyro: SteamInput001 %s", g_input ? "found" : "not available");
     if (!g_input) return nullptr;
@@ -1468,14 +1485,14 @@ void poll_steam(uint64_t now_ns) {
         const ULONGLONG now = GetTickCount64();
         if (now < g_next_steam_check) return;
         g_next_steam_check = now + 1000;
-        HMODULE steam = GetModuleHandleW(L"steam_api64.dll");
+        HMODULE steam = GetModuleHandleW(L"" G4A_STEAM_API);
         if (!steam) return;
         legacy_steam::g_reader = legacy_steam::create(steam);
         if (legacy_steam::g_reader) {
-            log("gyro: Steam Input reader started (the game's steam_api64.dll predates SDK 1.48: SteamInput001)");
+            log("gyro: Steam Input reader started (the game's " G4A_STEAM_API " predates SDK 1.48: SteamInput001)");
         } else {
             g_steam = gl_steam_runtime_create(g_gyro->get());
-            log("gyro: Steam Input reader %s (the game's steam_api64.dll)", g_steam ? "started" : "unavailable");
+            log("gyro: Steam Input reader %s (the game's " G4A_STEAM_API ")", g_steam ? "started" : "unavailable");
         }
         if (!g_steam && !legacy_steam::g_reader) {
             g_next_steam_check = ~0ull;
@@ -1498,7 +1515,7 @@ void poll_steam(uint64_t now_ns) {
     static int32_t last = 1;
     static std::string last_error;
     const char* error = g_steam                      ? gl_steam_runtime_error(g_steam)
-                        : legacy_steam::g_faulted    ? "access violation in the game's steam_api64.dll; reader off"
+                        : legacy_steam::g_faulted    ? "access violation in the game's " G4A_STEAM_API "; reader off"
                                                      : nullptr;
     const std::string text = error ? error : "";
     if (r != last || text != last_error) {
@@ -1789,7 +1806,7 @@ void frame() {
                          L"stick: the gyro turns nothing (see Gyro4All.log)",
                          10);
         }
-    } else if (f.no_camera) {
+    } else if (f.no_camera || f.stick_pitch) {
         g_stick_fallback.frame_blind(turning && host.focused && !f.paused && !neutral, now_ns);
     } else {
         double view_pitch = 0, view_yaw = 0;
@@ -1828,7 +1845,16 @@ void frame() {
         if (turn_pitch != asked_pitch) gyro_pitch *= asked_pitch != 0 ? turn_pitch / asked_pitch : 0;
         if (turn_yaw != asked_yaw) gyro_yaw *= asked_yaw != 0 ? turn_yaw / asked_yaw : 0;
     }
-    if (turning && (turn_yaw != 0 || turn_pitch != 0)) {
+    if (turning && f.stick_pitch && (turn_yaw != 0 || turn_pitch != 0)) {
+        // Yaw written by the engine, the gyro's pitch to the blind stick fallback (EngineFrame::stick_pitch).
+        const bool written = turn_yaw != 0 && g_engine->apply(0, turn_yaw);
+        if (written) {
+            g_applied_this_frame = true;
+            g_applied_yaw += turn_yaw;
+            gyro_deg = std::abs(turn_yaw);
+        }
+        if (gyro_pitch != 0) g_stick_fallback.turn(gyro_pitch, 0, false);
+    } else if (turning && (turn_yaw != 0 || turn_pitch != 0)) {
         const bool direct = g_stick_fallback.direct();
         const bool written = direct && g_engine->apply(turn_pitch, turn_yaw);
         if (written) {

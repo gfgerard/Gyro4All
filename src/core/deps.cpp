@@ -15,6 +15,15 @@
 #include <string>
 #include <vector>
 
+// The Visual C++ Redistributable GyroLib needs: the one of this build's architecture.
+#if defined(_M_X64)
+#define GYRO4ALL_ARCH "x64"
+#define GYRO4ALL_ARCH_W L"x64"
+#else
+#define GYRO4ALL_ARCH "x86"
+#define GYRO4ALL_ARCH_W L"x86"
+#endif
+
 namespace gyro4all::deps {
 namespace {
 
@@ -61,9 +70,9 @@ bool read_image(const std::wstring& path, uint32_t& linker, std::vector<std::str
     if (!m) return false;
     const auto* base = reinterpret_cast<const uint8_t*>(reinterpret_cast<uintptr_t>(m) & ~uintptr_t(3));
     const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
-    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
     bool ok = dos->e_magic == IMAGE_DOS_SIGNATURE && nt->Signature == IMAGE_NT_SIGNATURE &&
-              nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC;
+              nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR_MAGIC;
     if (ok) {
         linker = version_key(nt->OptionalHeader.MajorLinkerVersion, nt->OptionalHeader.MinorLinkerVersion);
         const IMAGE_DATA_DIRECTORY* dir = nt->OptionalHeader.DataDirectory;
@@ -154,7 +163,7 @@ bool check_gyrolib(const std::wstring& gyrolib_path) {
             continue;
         }
         if (s.path.empty()) {
-            log("deps: %s not found (GyroLib will fail to load: install the Microsoft Visual C++ Redistributable x64)",
+            log("deps: %s not found (GyroLib will fail to load: install the Microsoft Visual C++ Redistributable " GYRO4ALL_ARCH ")",
                 name.c_str());
             continue;
         }
@@ -181,11 +190,11 @@ bool check_gyrolib(const std::wstring& gyrolib_path) {
     std::string files;
     for (const std::string& name : blocking) files += (files.empty() ? "" : " and ") + name;
     if (blocking_system) {
-        log("deps: gyro disabled for this session. Fix: install the latest Microsoft Visual C++ Redistributable (x64)");
+        log("deps: gyro disabled for this session. Fix: install the latest Microsoft Visual C++ Redistributable (" GYRO4ALL_ARCH ")");
         // One line per idea: notify wraps long lines to the game window's width.
         notify::show(L"Gyro4All: gyro disabled for this session.\n"
                      L"Windows' Visual C++ runtime is too old for GyroLib (it would crash the game).\n"
-                     L"Fix: install the latest Microsoft Visual C++ Redistributable (x64), then restart the game.",
+                     L"Fix: install the latest Microsoft Visual C++ Redistributable (" GYRO4ALL_ARCH_W "), then restart the game.",
                      30);
     } else {
         log("deps: gyro disabled for this session. Fix: rename %s in %s (e.g. add .bak) so the game uses the system's "

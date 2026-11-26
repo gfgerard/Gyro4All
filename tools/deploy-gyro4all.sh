@@ -5,6 +5,8 @@
 #   PROXY=version.dll bash tools/deploy-gyro4all.sh ...                      install under the fallback proxy name
 #   EXE=Titanfall2.exe bash tools/deploy-gyro4all.sh "<game>/bin/x64_retail"  a folder without the exe (games that load
 #                                                                            their DLLs from a subfolder: Titanfall 2)
+#   ARCH=x86 bash tools/deploy-gyro4all.sh ...                               the 32-bit build (default: the exe's own
+#                                                                            architecture, from its PE header)
 # Copies winmm.dll (or $PROXY: the same DLL renamed, see src/core/proxy.cpp) + Gyro4All/gyrolib.dll, Gyro4All/gyro4all.dll and the
 # matching profile (profiles/<exe stem>.ini) if any. Use version.dll when winmm.dll doesn't load (another
 # program loads the system winmm.dll first, e.g. RivaTuner in Gears of War: E-Day) or another mod already uses it.
@@ -12,7 +14,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WIN64="${1:?usage: deploy-gyro4all.sh <Win64 dir> [remove]}"
-source "$ROOT/tools/gyrolib-sdk.sh"; SDK="$GYROLIB_SDK"
+source "$ROOT/tools/gyrolib-sdk.sh"
 PROXY="${PROXY:-winmm.dll}"
 case "${PROXY,,}" in version.dll|winmm.dll) ;; *) echo "PROXY must be winmm.dll or version.dll"; exit 1;; esac
 # The game exe: $EXE, else <Project>-Win64-Shipping.exe, the Unity exe with its _Data folder, else the largest exe
@@ -27,6 +29,19 @@ fi
 [ -n "$EXE" ] || EXE="$(ls -S "$WIN64" | grep -i -E '\.exe$' | head -1 || true)"
 [ -n "$EXE" ] || { echo "no game exe in $WIN64"; exit 1; }
 STEM="${EXE%.exe}"
+# x64 or x86 build: ARCH, else the exe's PE machine (0x14c = x86). An exe only named by EXE= (not in this folder): x64.
+if [ -z "${ARCH:-}" ]; then
+  ARCH=x64
+  if [ -f "$WIN64/$EXE" ]; then
+    PE="$(od -An -tu4 -j60 -N4 "$WIN64/$EXE" | tr -d ' ')"
+    if [ "$(od -An -tx2 -j$((PE + 4)) -N2 "$WIN64/$EXE" | tr -d ' ')" = "014c" ]; then ARCH=x86; fi
+  fi
+fi
+case "$ARCH" in
+  x64) SDK="$GYROLIB_SDK"; BUILD="$ROOT/build/Gyro4All" ;;
+  x86) SDK="$GYROLIB_SDK_X86"; BUILD="$ROOT/build/Gyro4All-x86" ;;
+  *) echo "ARCH=$ARCH: x64 or x86"; exit 1 ;;
+esac
 # Our proxy: Gyro4All, or GyroUE (its former name), by the version line in the DLL.
 ours() { grep -aqsE '(Gyro4All|GyroUE) [0-9]+\.[0-9]+\.[0-9]+ in ' "$1"; }
 
@@ -47,9 +62,9 @@ for p in winmm.dll version.dll; do
 done
 # An old GyroUE\ folder is migrated by Gyro4All itself on the first start (settings and profiles copied, folder renamed).
 mkdir -p "$WIN64/Gyro4All/profiles"
-cp "$ROOT/build/Gyro4All/Release/winmm.dll" "$WIN64/$PROXY"
+cp "$BUILD/Release/winmm.dll" "$WIN64/$PROXY"
 cp "$SDK/bin/gyrolib.dll" "$WIN64/Gyro4All/gyrolib.dll"
-cp "$ROOT/build/Gyro4All/panel/Release/gyro4all.dll" "$WIN64/Gyro4All/gyro4all.dll"  # D3D11/D3D10/D3D9 settings panel
+cp "$BUILD/panel/Release/gyro4all.dll" "$WIN64/Gyro4All/gyro4all.dll"  # D3D11/D3D10/D3D9 settings panel
 # License notices that must ship with gyrolib.dll (GyroLib THIRD_PARTY.md), plus Gyro4All's own license.
 mkdir -p "$WIN64/Gyro4All/licenses"
 cp "$SDK/share/doc/GyroLib/licenses/"* "$WIN64/Gyro4All/licenses/"
@@ -58,4 +73,4 @@ cp "$ROOT/LICENSE.txt" "$WIN64/Gyro4All/licenses/Gyro4All-LICENSE.txt"
 cp "$ROOT/third_party/minhook-1.3.4/LICENSE.txt" "$WIN64/Gyro4All/licenses/MinHook-LICENSE.txt"  # linked into the proxy DLL
 if [ -f "$ROOT/profiles/$STEM.ini" ]; then cp "$ROOT/profiles/$STEM.ini" "$WIN64/Gyro4All/profiles/"; echo "profile: $STEM.ini"
 else echo "profile: none (generic ControlRotation view)"; fi
-echo "Gyro4All deployed to $WIN64 as $PROXY for $EXE"
+echo "Gyro4All ($ARCH) deployed to $WIN64 as $PROXY for $EXE"

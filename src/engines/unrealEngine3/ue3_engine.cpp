@@ -37,6 +37,7 @@
 #include "fov.hpp"
 #include "log.hpp"
 #include "mem.hpp"
+#include "pitch_stop.hpp"
 #include "settings.hpp"
 
 #include <windows.h>
@@ -60,10 +61,6 @@ uintptr_t g_outer = 0, g_name = 0, g_class = 0;
 uintptr_t g_super_field = 0;  // UStruct.SuperField
 constexpr double kUnitsPerDegree = 65536.0 / 360.0;
 constexpr ULONGLONG kRetryMs = 2000, kGiveUpMs = 60000;
-// limit_turn: how long the pitch must stay put while turns ask for more to count as the game's limit, and how far from
-// level it must be (a scene holding the camera near level isn't a limit).
-constexpr ULONGLONG kStuckMs = 40;
-constexpr double kMinLimit = 30;
 
 std::wstring g_cooked;  // detect(): the cooked package folder found, relative to the game's root (for the log)
 
@@ -484,7 +481,7 @@ public:
         if (pc != pc_) {
             pc_ = pc;
             acc_pitch_ = acc_yaw_ = 0;
-            top_ = 90, bottom_ = -90, stuck_dir_ = 0;  // another controller (a level load): its limits are learnt again
+            pitch_stop_.reset();  // another controller (a level load): its limits are learnt again
             log("ue3: player controller %s", pc ? (name_of(class_of(pc)) + " " + name_of(pc)).c_str() : "none");
         }
         if (!pc) return f;
@@ -514,59 +511,12 @@ public:
         return f;
     }
 
-    // The game's pitch limit isn't read from it (Camera.ViewPitchMin/Max aren't what every game clamps to): a pitch past
-    // kMinLimit that stays put for kStuckMs while every turn asks for more is taken as the limit there, and the turn
-    // stops at it from then on (forgotten if the pitch ever goes past it, which a push tries once a second). While it's being learnt, the turn already
-    // stops wherever the pitch is stuck: the stick fallback's 8 undone frames come before kStuckMs at 165 frames/s (Mass
-    // Effect LE 3: it started each time, a few ms before the limit was learnt).
+    // The game's pitch limit isn't read from it (Camera.ViewPitchMin/Max aren't what every game clamps to): learnt by
+    // PitchStop (core/pitch_stop.hpp).
     void limit_turn(double& pitch, double& /*yaw*/) override {
         int32_t r[3] = {};
         if (stage_ != Stage::Ready || !pc_ || !mem::rd(pc_ + g_off.rotation, r)) return;
-        const double up = int16_t(r[0] & 0xFFFF) / kUnitsPerDegree;
-        const ULONGLONG now = steady_ms();
-        const bool recent = now - asked_at_ < 100;
-        const bool still = std::abs(up - last_up_) < 0.02;
-        const int pushing = !recent || !still                                    ? 0
-                            : asked_up_ > up + 0.03 && up > kMinLimit            ? 1
-                            : asked_up_ < up - 0.03 && up < -kMinLimit           ? -1
-                                                                                 : 0;
-        if (!pushing || pushing != stuck_dir_) {
-            stuck_dir_ = pushing;
-            stuck_since_ = now;
-        } else if (now - stuck_since_ >= kStuckMs) {
-            if (pushing > 0 && up < top_) {
-                top_ = up;
-                log("ue3: the view stops at %.1f degrees up: the gyro's pitch stops there", top_);
-            } else if (pushing < 0 && up > bottom_) {
-                bottom_ = up;
-                log("ue3: the view stops at %.1f degrees down: the gyro's pitch stops there", -bottom_);
-            }
-        }
-        // The pitch past a learnt limit: it wasn't the game's (a scripted hold, cover, a hitch), forgotten.
-        if (top_ < 90 && up > top_ + 0.05) {
-            log("ue3: the view went past %.1f degrees up: not the game's limit, forgotten", top_);
-            top_ = 90;
-        }
-        if (bottom_ > -90 && up < bottom_ - 0.05) {
-            log("ue3: the view went past %.1f degrees down: not the game's limit, forgotten", -bottom_);
-            bottom_ = -90;
-        }
-        // What the turn asks for, before any trim: a push stays a push on the next frames.
-        asked_up_ = up + pitch;
-        const double asked = pitch;
-        pitch = std::clamp(pitch, bottom_ - up, top_ - up);
-        if (pushing > 0) pitch = std::min(pitch, 0.0);
-        if (pushing < 0) pitch = std::max(pitch, 0.0);
-        // Once every kProbeMs, a push against a stop gets one frame's turn: where the game no longer holds the view, it
-        // moves past the stop and the stop is forgotten (above); at the game's real limit one undone frame a second is far
-        // below the stick fallback's 8.
-        constexpr ULONGLONG kProbeMs = 1000;
-        if (pitch != asked && now - probe_at_ >= kProbeMs) {
-            probe_at_ = now;
-            pitch = asked;
-        }
-        asked_at_ = now;
-        last_up_ = up;
+        pitch_stop_.trim(int16_t(r[0] & 0xFFFF) / kUnitsPerDegree, pitch);
     }
 
     // Gyro degrees (pitch up, yaw right) to rotator units, the fractions kept for the next frame.
@@ -641,12 +591,6 @@ private:
         }
     }
 
-    static ULONGLONG steady_ms() {
-        return ULONGLONG(std::chrono::duration_cast<std::chrono::milliseconds>(
-                             std::chrono::steady_clock::now().time_since_epoch())
-                             .count());
-    }
-
     // The displayed FOV (Camera.CameraCache's TPOV.FOV) and the unzoomed reference, both vertical degrees for GyroLib.
     // False: the properties weren't found in this game or the values aren't plausible (bypasses this update).
     bool zoom_fov(uintptr_t pc, double& current_vertical, double& reference_vertical) {
@@ -676,10 +620,7 @@ private:
     uintptr_t pc_ = 0, pawn_ = 0;
     std::string pawn_name_;
     double acc_pitch_ = 0, acc_yaw_ = 0;
-    // limit_turn: the pitch limits as seen (degrees, up positive) and the pitch the last turn asked for.
-    double top_ = 90, bottom_ = -90, asked_up_ = 0, last_up_ = 0;
-    ULONGLONG asked_at_ = 0, stuck_since_ = 0, probe_at_ = 0;
-    int stuck_dir_ = 0;
+    PitchStop pitch_stop_{"ue3"};
 };
 
 }  // namespace

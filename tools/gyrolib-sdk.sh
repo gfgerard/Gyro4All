@@ -3,3 +3,6 @@ GYROLIB_VERSION=1.4.0
 # SHA256 of GyroLib-$GYROLIB_VERSION-sdk-windows-x64.zip (the release's SHA256SUMS.txt), checked by tools/fetch-deps.sh.
 GYROLIB_SDK_SHA256=6613863a9e04e44897f5e91baa55e197972996fb6719138e735d175a419bdfb2
 GYROLIB_SDK="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/third_party/GyroLib-$GYROLIB_VERSION/sdk/GyroLib-$GYROLIB_VERSION-sdk-windows-x64"
+# GyroLib's source at the same tag and the Win32 SDK built from it by tools/build-gyrolib-x86.sh (no official x86 SDK).
+GYROLIB_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/third_party/GyroLib-$GYROLIB_VERSION/src"
+GYROLIB_SDK_X86="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/third_party/GyroLib-$GYROLIB_VERSION/sdk/GyroLib-$GYROLIB_VERSION-sdk-windows-x86"

@@ -47,6 +47,10 @@ void listed_as_xinput(uint16_t vendor, uint16_t product, bool wait = true);
 // the game, before the stick fallback's deflection). Any thread; false when no controller is shown.
 bool right_stick_pushed();
 
+// The XInput slot (user index 0-3) the controller is shown in: the gyro's controller, among real XInput ones. Any
+// thread; false when no controller is shown.
+bool shown_slot(uint32_t& slot);
+
 // The buttons of the controller shown as XInput, as the game reads them (XINPUT_GAMEPAD_*: idle while GyroLib's panel
 // has the controller). Any thread; false when no controller is shown.
 bool shown_buttons(uint16_t& buttons);

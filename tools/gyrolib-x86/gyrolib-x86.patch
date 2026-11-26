@@ -1,0 +1,77 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 2a37cc8..019a71f 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -113,7 +113,13 @@ if(GL_BUILD_SDL)
+         # through a static delay-load shim. Plain C mods need only gyrolib.
+         add_library(gyrolib_sdl_loader STATIC src/runtime_sdl_loader.cpp)
+         target_link_libraries(gyrolib_sdl_loader PUBLIC gyrolib PRIVATE delayimp)
+-        target_link_options(gyrolib_sdl_loader INTERFACE /DELAYLOAD:SDL3.dll /INCLUDE:gyrolib_sdl_loader_anchor)
++        # x86 C names carry a leading underscore (_gyrolib_sdl_loader_anchor); x64 ones don't.
++        if(CMAKE_SIZEOF_VOID_P EQUAL 4)
++            set(gl_loader_anchor _gyrolib_sdl_loader_anchor)
++        else()
++            set(gl_loader_anchor gyrolib_sdl_loader_anchor)
++        endif()
++        target_link_options(gyrolib_sdl_loader INTERFACE /DELAYLOAD:SDL3.dll /INCLUDE:${gl_loader_anchor})
+         add_library(gyrolib_sdl INTERFACE)
+         target_link_libraries(gyrolib_sdl INTERFACE gyrolib_sdl_loader SDL3::SDL3)
+         set(gl_acquisition_target gyrolib)
+@@ -270,9 +276,14 @@ if(GL_BUILD_TESTS)
+     add_executable(gyrolib_calibration_tests tests/calibration_tests.cpp)
+     target_link_libraries(gyrolib_calibration_tests PRIVATE gyrolib)
+     add_test(NAME manual_calibration_reference COMMAND gyrolib_calibration_tests)
+-    if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8)
++    if(WIN32)
+         add_library(gyrolib_steam_fixture SHARED tests/steam_runtime_fixture.cpp)
+-        set_target_properties(gyrolib_steam_fixture PROPERTIES OUTPUT_NAME steam_api64
++        if(CMAKE_SIZEOF_VOID_P EQUAL 8)
++            set(gl_steam_fixture_name steam_api64)
++        else()
++            set(gl_steam_fixture_name steam_api)
++        endif()
++        set_target_properties(gyrolib_steam_fixture PROPERTIES OUTPUT_NAME ${gl_steam_fixture_name}
+             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/steam-fixture")
+         target_compile_features(gyrolib_steam_fixture PRIVATE cxx_std_17)
+         add_executable(gyrolib_steam_runtime_tests tests/steam_runtime_tests.cpp)
+diff --git a/src/steam_runtime.cpp b/src/steam_runtime.cpp
+index 72d431f..c2dcaa7 100644
+--- a/src/steam_runtime.cpp
++++ b/src/steam_runtime.cpp
+@@ -4,10 +4,16 @@
+ #include <initializer_list>
+ #include <new>
+ #include "detail/steam_runtime_api.hpp"
+-#if defined(_WIN32) && defined(_WIN64)
++#if defined(_WIN32)
+ #define WIN32_LEAN_AND_MEAN
+ #define NOMINMAX
+ #include <windows.h>
++// The game's Steam API DLL: steam_api64.dll in x64 games, steam_api.dll in x86 ones (same flat exports, __cdecl).
++#if defined(_WIN64)
++#define GL_STEAM_API_DLL "steam_api64.dll"
++#else
++#define GL_STEAM_API_DLL "steam_api.dll"
++#endif
+ 
+ struct gl_steam_runtime {
+     gl_context* context{};
+@@ -58,8 +64,8 @@ int32_t GL_CALL gl_steam_runtime_poll(gl_steam_runtime* self,uint64_t now,uint64
+         self->retry_at=now+1000000000ull;
+         HMODULE module{};
+         // Balanced reference to a loaded module only; never LoadLibrary/search PATH.
+-        if(!GetModuleHandleExW(0,L"steam_api64.dll",&module)) {
+-            self->error="The game has not loaded steam_api64.dll";return GL_UNAVAILABLE;
++        if(!GetModuleHandleExW(0,L"" GL_STEAM_API_DLL,&module)) {
++            self->error="The game has not loaded " GL_STEAM_API_DLL;return GL_UNAVAILABLE;
+         }
+         if(!self->api.bind([module](const char* name){return GetProcAddress(module,name);})) {
+             FreeLibrary(module);self->error="The game's Steam DLL has no compatible public Input exports";
+@@ -95,6 +101,6 @@ extern "C" {
+ gl_steam_runtime* GL_CALL gl_steam_runtime_create(gl_context*) {return nullptr;}
+ void GL_CALL gl_steam_runtime_destroy(gl_steam_runtime*) {}
+ int32_t GL_CALL gl_steam_runtime_poll(gl_steam_runtime*,uint64_t,uint64_t) {return GL_UNAVAILABLE;}
+-const char* GL_CALL gl_steam_runtime_error(const gl_steam_runtime*) {return "Loaded Steam runtime bridge requires Windows x64";}
++const char* GL_CALL gl_steam_runtime_error(const gl_steam_runtime*) {return "Loaded Steam runtime bridge requires Windows";}
+ }
+ #endif

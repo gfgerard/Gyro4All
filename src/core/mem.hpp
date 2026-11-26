@@ -17,9 +17,17 @@ int guard_filter(const _EXCEPTION_POINTERS* info);
 bool guarded_copy(void* dst, uintptr_t src, size_t n);
 bool guarded_store(uintptr_t dst, const void* src, size_t n);
 
-// A user-mode, aligned address (not a proof it is mapped: reads still go through guarded_copy).
-inline bool plausible(uintptr_t p, uintptr_t align = 8) {
-    return p >= 0x10000 && p < 0x7FFFFFFF0000ull && (p & (align - 1)) == 0;
+// The end of user-mode addresses: x64's 128 TB; x86 under WOW64, 4 GB for a large-address-aware exe (2 GB otherwise).
+#if defined(_M_X64)
+inline constexpr uintptr_t kUserEnd = 0x7FFFFFFF0000ull;
+#else
+inline constexpr uintptr_t kUserEnd = 0xFFFF0000u;
+#endif
+
+// A user-mode, aligned address (not a proof it is mapped: reads still go through guarded_copy). Default alignment: a
+// pointer's (8 on x64, 4 on x86).
+inline bool plausible(uintptr_t p, uintptr_t align = alignof(void*)) {
+    return p >= 0x10000 && p < kUserEnd && (p & (align - 1)) == 0;
 }
 
 template <class T>
@@ -28,7 +36,7 @@ bool rd(uintptr_t address, T& out) {
 }
 
 // A pointer read from address, 0 if unreadable or implausible.
-inline uintptr_t rdp(uintptr_t address, uintptr_t align = 8) {
+inline uintptr_t rdp(uintptr_t address, uintptr_t align = alignof(void*)) {
     uintptr_t p = 0;
     return rd(address, p) && plausible(p, align) ? p : 0;
 }

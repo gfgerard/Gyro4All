@@ -1,0 +1,21 @@
+// The x86 build's engine modules (src/CMakeLists.txt): the engine modules of src/engine_registry.cpp read 64-bit games'
+// memory layouts, so each one joins this list only once it is ported to and tested in 32-bit games. Until then, every
+// other 32-bit game gets the generic module (the gyro as right-stick input). mtFramework: Resident Evil 5 and 6.
+// unrealEngine2: BioShock Remastered (Unreal Engine 2.5). cathode: Alien: Isolation.
+#include "cathode.hpp"
+#include "engine.hpp"
+#include "generic.hpp"
+#include "mt.hpp"
+#include "unreal2.hpp"
+
+namespace gyro4all {
+
+std::span<Engine* const> all_engines() {
+    static Engine* const engines[] = {&mt::engine(), &mt::re6_engine(), &unreal2::engine(), &cathode::engine(),
+                                        &generic::engine()};
+    return engines;
+}
+
+Engine& fallback_engine() { return generic::engine(); }
+
+}  // namespace gyro4all

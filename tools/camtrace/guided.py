@@ -193,8 +193,12 @@ def main():
         if not groups: sys.exit("no unit vector turned in both moves: turn more, or give --ref")
         # The forward vector changes pitch too; the camera's right vector (also turned by the yaw) stays level.
         def pitches(key): return [hp(key[3 * k: 3 * k + 3])[1] for k in range(3)]
-        def pitched(key): ps = pitches(key); return max(abs(ps[1] - ps[0]), abs(ps[2] - ps[1])) >= MIN_MOVE
-        best = sorted(groups.items(), key=lambda g: (not pitched(g[0]), -len(g[1]), min(g[1])))
+        def pitched(key, both=False):
+            ps = pitches(key); ch = (abs(ps[1] - ps[0]), abs(ps[2] - ps[1]))
+            return (min(ch) if both else max(ch)) >= MIN_MOVE
+        # Pitched in both moves first: a character's bones can follow one aim move too (Resident Evil 5: the player's
+        # joint matrices, the biggest group, pitched only in the second move and became the reference).
+        best = sorted(groups.items(), key=lambda g: (not pitched(g[0], True), not pitched(g[0]), -len(g[1]), min(g[1])))
         for key, where in best[:5]:
             hps = [hp(key[3 * k: 3 * k + 3]) for k in range(3)]
             log(f"view copies? x{len(where)} (" + " -> ".join(f"{h:.0f}/{pt:.0f}" for h, pt in hps) + "): "

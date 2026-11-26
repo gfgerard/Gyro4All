@@ -29,12 +29,13 @@ struct Writer {
     std::atomic<bool> ready{false};
     bool logged = false;  // watcher thread only
     DWORD thread = 0;
-    uint64_t regs[17] = {};  // rax rcx rdx rbx rsp rbp rsi rdi r8..r15 (CONTEXT order), then rflags
+    uint64_t regs[17] = {};  // kRegNames: x64 rax..r15 (CONTEXT order) then rflags; x86 eax..edi then eflags
     float xmm[4] = {};       // low float of xmm0..xmm3
     uint32_t value = 0;      // the watched 4 bytes after the write
     uint64_t returns[8] = {};  // exe addresses on the stack (heuristic: may hold stale values)
-    // Callers by unwinding (x64 unwind data): return address, then rsp rbx rbp rsi rdi r12 r13 r14 r15 in that frame
-    // (non-volatile, so the caller's own values). Stops at code without unwind data.
+    // Callers by unwinding: return address, then kFrameNames in that frame. x64 (unwind data): rsp rbx rbp rsi rdi r12
+    // r13 r14 r15 (non-volatile, so the caller's own values); stops at code without unwind data. x86 (no unwind data):
+    // the ebp chain, esp and ebp only; stops where the code keeps no frame pointer.
     uint64_t frames[6][10] = {};
 };
 constexpr int kWriters = 64;
@@ -61,7 +62,41 @@ std::mutex g_request_mutex;
 std::string g_request, g_request_why;
 int g_request_seconds = 0;
 
-// Execute mode: rcx (a method's this) and the floats at WriteWatchFields offsets from it, on every call.
+// The registers that differ between the x64 and x86 builds: names for the log and where CONTEXT keeps them.
+#if defined(_M_X64)
+const char* const kRegNames[17] = {"rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8",
+                                   "r9",  "r10", "r11", "r12", "r13", "r14", "r15", "rflags"};
+constexpr int kRegCount = 17;
+const char* const kFrameNames[9] = {"rsp", "rbx", "rbp", "rsi", "rdi", "r12", "r13", "r14", "r15"};
+constexpr int kFrameRegs = 9;
+uintptr_t stack_of(const CONTEXT& c) { return c.Rsp; }
+uintptr_t this_of(const CONTEXT& c) { return c.Rcx; }  // a method's this (Microsoft x64: rcx)
+#else
+const char* const kRegNames[17] = {"eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi", "eflags"};
+constexpr int kRegCount = 9;
+const char* const kFrameNames[9] = {"esp", "ebp"};
+constexpr int kFrameRegs = 2;
+uintptr_t stack_of(const CONTEXT& c) { return c.Esp; }
+uintptr_t this_of(const CONTEXT& c) { return c.Ecx; }  // a method's this (MSVC x86 __thiscall: ecx)
+#endif
+
+void save_registers(const CONTEXT& c, uint64_t (&regs)[17], float (&xmm)[4]) {
+#if defined(_M_X64)
+    const DWORD64* r = &c.Rax;  // Rax..R15 are contiguous in CONTEXT
+    for (int i = 0; i < 16; ++i) regs[i] = r[i];
+    regs[16] = c.EFlags;
+    for (int i = 0; i < 4; ++i) std::memcpy(&xmm[i], &(&c.Xmm0)[i], 4);
+#else
+    const DWORD v[9] = {c.Eax, c.Ecx, c.Edx, c.Ebx, c.Esp, c.Ebp, c.Esi, c.Edi, c.EFlags};
+    for (int i = 0; i < 9; ++i) regs[i] = v[i];
+    // The SSE registers are in the FXSAVE area (XMM0 at byte 160, 16 bytes each), when the context has it.
+    if ((c.ContextFlags & CONTEXT_EXTENDED_REGISTERS) == CONTEXT_EXTENDED_REGISTERS)
+        for (int i = 0; i < 4; ++i) std::memcpy(&xmm[i], c.ExtendedRegisters + 160 + 16 * i, 4);
+#endif
+}
+
+// Execute mode: rcx (a method's this; ecx in the x86 build) and the floats at WriteWatchFields offsets from it, on
+// every call.
 struct Sample {
     int64_t time = 0;  // QueryPerformanceCounter
     uint64_t rcx = 0;
@@ -79,6 +114,24 @@ uintptr_t g_image_begin = 0, g_image_end = 0;
 // Unwinds a copy of the faulting context into frames (POD only, so the walk can be guarded: protected code may have
 // no or odd unwind data, and a wrong step could read a bad stack slot).
 void unwind(const CONTEXT& c, uint64_t (&frames)[6][10]) {
+#if defined(_M_IX86)
+    // x86: follow the frame pointers ([ebp] = the caller's ebp, [ebp+4] = the return address).
+    __try {
+        uintptr_t ebp = c.Ebp;
+        for (int f = 0; f < 6; ++f) {
+            if (ebp < 0x10000 || (ebp & 3)) return;
+            const auto* frame = reinterpret_cast<const uintptr_t*>(ebp);
+            const uintptr_t ret = frame[1], caller_ebp = frame[0];
+            if (ret < 0x10000) return;
+            frames[f][0] = ret;
+            frames[f][1] = ebp + 8;  // the caller's esp after the return
+            frames[f][2] = caller_ebp;
+            if (caller_ebp <= ebp) return;  // the chain only goes up the stack
+            ebp = caller_ebp;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+#else
     CONTEXT u = c;
     __try {
         for (int f = 0; f < 6; ++f) {
@@ -97,6 +150,7 @@ void unwind(const CONTEXT& c, uint64_t (&frames)[6][10]) {
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
+#endif
 }
 
 void record(const CONTEXT& c, uint64_t rip) {
@@ -109,14 +163,11 @@ void record(const CONTEXT& c, uint64_t rip) {
         }
         if (cur == 0 && w.rip.compare_exchange_strong(cur, rip)) {
             w.thread = GetCurrentThreadId();
-            const DWORD64* r = &c.Rax;  // Rax..R15 are contiguous in CONTEXT
-            for (int i = 0; i < 16; ++i) w.regs[i] = r[i];
-            w.regs[16] = c.EFlags;
-            for (int i = 0; i < 4; ++i) std::memcpy(&w.xmm[i], &(&c.Xmm0)[i], 4);
+            save_registers(c, w.regs, w.xmm);
             w.value = *reinterpret_cast<const volatile uint32_t*>(g_target.load(std::memory_order_relaxed));
             // Return addresses into the exe on the first 64 stack slots (the stack of this very thread: readable).
             int n = 0;
-            const auto* stack = reinterpret_cast<const uint64_t*>(c.Rsp);
+            const auto* stack = reinterpret_cast<const uintptr_t*>(stack_of(c));
             for (int i = 0; i < 64 && n < 8; ++i)
                 if (stack[i] >= g_image_begin && stack[i] < g_image_end) w.returns[n++] = stack[i];
             unwind(c, w.frames);
@@ -146,15 +197,15 @@ LONG CALLBACK on_exception(EXCEPTION_POINTERS* info) {
     if (target && c.Dr0 == previous && previous != target) {
         c.Dr0 = target;
         c.Dr6 = 0;
-        if (!(c.Dr7 & (DWORD64(3) << 16))) c.EFlags |= 0x10000;
+        if (!(c.Dr7 & (DWORD_PTR(3) << 16))) c.EFlags |= 0x10000;
         return EXCEPTION_CONTINUE_EXECUTION;
     }
-    const bool exec = !(c.Dr7 & (DWORD64(3) << 16));  // R/W0 = 00
+    const bool exec = !(c.Dr7 & (DWORD_PTR(3) << 16));  // R/W0 = 00
     const bool armed = target && g_hits.load(std::memory_order_relaxed) < kMaxHits;
     if (armed) {
         record(c, reinterpret_cast<uint64_t>(info->ExceptionRecord->ExceptionAddress));
     } else {
-        c.Dr7 &= ~(DWORD64(3) | (DWORD64(0xF) << 16));
+        c.Dr7 &= ~(DWORD_PTR(3) | (DWORD_PTR(0xF) << 16));
         c.Dr0 = 0;
     }
     if (armed && exec) {
@@ -164,9 +215,9 @@ LONG CALLBACK on_exception(EXCEPTION_POINTERS* info) {
             LARGE_INTEGER now;
             QueryPerformanceCounter(&now);
             s.time = now.QuadPart;
-            s.rcx = c.Rcx;
+            s.rcx = this_of(c);
             s.thread = GetCurrentThreadId();
-            for (int f = 0; f < g_field_count; ++f) mem::guarded_copy(&s.values[f], c.Rcx + g_fields[f], 4);
+            for (int f = 0; f < g_field_count; ++f) mem::guarded_copy(&s.values[f], this_of(c) + g_fields[f], 4);
         }
     }
     // An execute breakpoint (R/W0 = 00) is a fault, raised before the instruction: set the resume flag so it runs
@@ -194,10 +245,10 @@ int set_breakpoint(uintptr_t target, Mode mode = Mode::write) {
             if (GetThreadContext(t, &c)) {
                 // DR7: L0 (bit 0), R/W0 (bits 16-17) = 01 write, 11 read or write, 00 execute; LEN0 (bits 18-19) =
                 // 11 four bytes, 00 for execute.
-                c.Dr7 &= ~(DWORD64(3) | (DWORD64(0xF) << 16));
+                c.Dr7 &= ~(DWORD_PTR(3) | (DWORD_PTR(0xF) << 16));
                 c.Dr0 = target;
-                const DWORD64 rw = mode == Mode::execute ? 0 : mode == Mode::access ? 3 : 1;
-                if (target) c.Dr7 |= 1 | rw << 16 | (rw ? DWORD64(3) << 18 : 0);
+                const DWORD_PTR rw = mode == Mode::execute ? 0 : mode == Mode::access ? 3 : 1;
+                if (target) c.Dr7 |= 1 | rw << 16 | (rw ? DWORD_PTR(3) << 18 : 0);
                 if (SetThreadContext(t, &c)) ++done;
             }
             ResumeThread(t);
@@ -221,31 +272,31 @@ std::string hex_bytes(uintptr_t from, size_t n) {
 }
 
 void log_writer(Writer& w) {
-    const uint64_t rip = w.rip.load();
+    const auto rip = uintptr_t(w.rip.load());  // an address (x86: 32 bits)
     float value = 0;
     std::memcpy(&value, &w.value, 4);
     log("writewatch: writer %s (thread %lu): value now %.6f (0x%08X); xmm0..3 low %.6f %.6f %.6f %.6f",
         mem::module_offset(rip).c_str(), w.thread, value, w.value, w.xmm[0], w.xmm[1], w.xmm[2], w.xmm[3]);
-    static const char* const names[] = {"rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8",
-                                        "r9",  "r10", "r11", "r12", "r13", "r14", "r15", "rflags"};
     std::string line;
-    for (int i = 0; i < 17; ++i) {
+    for (int i = 0; i < kRegCount; ++i) {
         char s[40];
-        std::snprintf(s, sizeof s, "%s%s=%llX", i ? " " : "", names[i], (unsigned long long)w.regs[i]);
+        std::snprintf(s, sizeof s, "%s%s=%llX", i ? " " : "", kRegNames[i], (unsigned long long)w.regs[i]);
         line += s;
     }
     log("writewatch:   %s", line.c_str());
     line.clear();
-    for (uint64_t r : w.returns)
-        if (r) line += " " + mem::module_offset(r);
+    for (const uint64_t r64 : w.returns)
+        if (const auto r = uintptr_t(r64)) line += " " + mem::module_offset(r);
     log("writewatch:   stack scan (heuristic):%s", line.empty() ? " none in the exe" : line.c_str());
     for (int f = 0; f < 6 && w.frames[f][0]; ++f) {
         const uint64_t* v = w.frames[f];
-        log("writewatch:   caller #%d %s rsp=%llX rbx=%llX rbp=%llX rsi=%llX rdi=%llX r12=%llX r13=%llX r14=%llX "
-            "r15=%llX",
-            f + 1, mem::module_offset(v[0]).c_str(), (unsigned long long)v[1], (unsigned long long)v[2],
-            (unsigned long long)v[3], (unsigned long long)v[4], (unsigned long long)v[5], (unsigned long long)v[6],
-            (unsigned long long)v[7], (unsigned long long)v[8], (unsigned long long)v[9]);
+        std::string regs;
+        for (int i = 0; i < kFrameRegs; ++i) {
+            char s[40];
+            std::snprintf(s, sizeof s, " %s=%llX", kFrameNames[i], (unsigned long long)v[i + 1]);
+            regs += s;
+        }
+        log("writewatch:   caller #%d %s%s", f + 1, mem::module_offset(uintptr_t(v[0])).c_str(), regs.c_str());
     }
     if (!w.frames[0][0]) log("writewatch:   no caller (no unwind data at the writer)");
     // The writing instruction ends at rip: 48 bytes before it, then 16 from it (decode offline).
@@ -298,7 +349,7 @@ void summary(const char* why) {
     log("writewatch: %s; %llu hits, %llu from instructions beyond the first %d", why,
         (unsigned long long)g_hits.load(), (unsigned long long)g_dropped.load(), kWriters);
     for (Writer& w : g_writers)
-        if (const uint64_t rip = w.rip.load())
+        if (const auto rip = uintptr_t(w.rip.load()))
             log("writewatch:   %8u x %s", w.count.load(), mem::module_offset(rip).c_str());
     if (g_exec) sample_summary();
 }
@@ -332,9 +383,10 @@ uintptr_t parse(const std::string& s) {
 // - xi: its last XInputGetState(Ex) XINPUT_STATE, e.g. xi+c = sThumbRX;
 // - ri: its last GetRawInputBuffer or GetRawInputData buffer, e.g. ri+24 = the first mouse report's lLastX (lLastY at
 //   +28).
-// what: how it was resolved, for the log ("" for a plain address).
-uintptr_t resolve(const std::string& s, std::string& what) {
+// what: how it was resolved, for the log ("" for a plain address); *stack: an input buffer on its caller's stack.
+uintptr_t resolve(const std::string& s, std::string& what, bool* stack = nullptr) {
     what.clear();
+    if (stack) *stack = false;
     for (Provider& p : g_providers) {
         const AddressFn fn = p.fn.load();
         const size_t n = std::strlen(p.name);
@@ -382,6 +434,7 @@ uintptr_t resolve(const std::string& s, std::string& what) {
     } else {
         return parse(s);
     }
+    if (stack) *stack = on_stack;
     what = text;
     return buffer + offset;
 }
@@ -422,7 +475,20 @@ DWORD WINAPI watcher(void*) {
                               : setting.rfind("r:", 0) == 0 ? Mode::access
                                                             : Mode::write;
             std::string what;
-            uintptr_t address = resolve(mode == Mode::write ? setting : setting.substr(2), what);
+            bool on_stack = false;
+            uintptr_t address = resolve(mode == Mode::write ? setting : setting.substr(2), what, &on_stack);
+#if defined(_M_IX86)
+            // A 32-bit game under WOW64: the 64-bit system code that carries its calls into the kernel also reads and
+            // writes the game's stack, and a hit there is most likely a single step no handler of the game sees.
+            // Resident Evil 5 crashed twice with r:xi+e (unhandled 0x80000004 outside any module). Stack buffers are
+            // not watched in the x86 build.
+            if (on_stack) {
+                log("writewatch: WriteWatch=%s is on the game's thread stack (%s); not armed: a 32-bit game crashes "
+                    "on a hit there in the 64-bit system code",
+                    setting.c_str(), what.c_str());
+                continue;
+            }
+#endif
             if (mode != Mode::execute) address &= ~uintptr_t(3);
             uint32_t probe = 0;
             // An instruction (execute mode) may start at any byte; data watches are 4 bytes, aligned.
@@ -519,7 +585,7 @@ void request(const char* setting, int seconds, const char* why) {
 void start() {
     const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
-    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
     g_image_begin = base;
     g_image_end = base + nt->OptionalHeader.SizeOfImage;
     log("writewatch: ready; set WriteWatch=<hex address> in Gyro4All.ini to watch it (re-read every 500 ms)");

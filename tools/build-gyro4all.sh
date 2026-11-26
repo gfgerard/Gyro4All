@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Configures (if needed) and builds Gyro4All (winmm.dll) against the pinned GyroLib SDK.
+# ARCH=x86: the 32-bit build (build/Gyro4All-x86), against the Win32 GyroLib SDK that tools/build-gyrolib-x86.sh builds
+# (run first, once per GyroLib version).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/tools/gyrolib-sdk.sh"
@@ -14,10 +16,16 @@ if [ -z "${CMAKE:-}" ]; then
     CMAKE="$(cygpath -u "$VSDIR")/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe"
   fi
 fi
-B="$ROOT/build/Gyro4All"
 SRC="$ROOT/src"
+case "${ARCH:-x64}" in
+  x64) B="$ROOT/build/Gyro4All"; PLATFORM=x64; PREFIX="$(cygpath -w "$GYROLIB_SDK")" ;;
+  x86) B="$ROOT/build/Gyro4All-x86"; PLATFORM=Win32
+       [ -f "$GYROLIB_SDK_X86/bin/gyrolib.dll" ] || { echo "no Win32 GyroLib SDK: run tools/build-gyrolib-x86.sh first"; exit 1; }
+       PREFIX="$(cygpath -w "$GYROLIB_SDK_X86");$(cygpath -w "$GYROLIB_SDK_X86/third_party/SDL3")" ;;
+  *) echo "ARCH=${ARCH}: x64 or x86"; exit 1 ;;
+esac
 # A new GyroLib, or a cache configured from another source folder (an older layout, or a copied checkout): reconfigure.
 if ! grep -q "GyroLib-$GYROLIB_VERSION" "$B/CMakeCache.txt" 2>/dev/null ||
    ! grep -qiF "CMAKE_HOME_DIRECTORY:INTERNAL=$(cygpath -m "$SRC")" "$B/CMakeCache.txt" 2>/dev/null; then rm -rf "$B"; fi
-"$CMAKE" -S "$SRC" -B "$B" -A x64 "-DCMAKE_PREFIX_PATH=$(cygpath -w "$GYROLIB_SDK")" >/dev/null
+"$CMAKE" -S "$SRC" -B "$B" -A "$PLATFORM" "-DCMAKE_PREFIX_PATH=$PREFIX" >/dev/null
 "$CMAKE" --build "$B" --config Release 2>&1 | grep -E "error|warning C|-> " | sed -E 's/\[C:.*\]//'
