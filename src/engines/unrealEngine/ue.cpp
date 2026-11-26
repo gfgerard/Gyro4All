@@ -39,7 +39,31 @@ using mem::writable_sections;
 
 // ---------------------------------------------------------------- state
 
-constexpr int kObjFlags = 0x08, kObjIndex = 0x0C, kObjClass = 0x10, kObjName = 0x18;
+// UObjectBase: vtable, ObjectFlags, InternalIndex, ClassPrivate, NamePrivate (FName, 8 bytes), OuterPrivate. x64:
+// 0x08/0x0C/0x10/0x18/0x20; x86 (32-bit UE4 games): 0x04/0x08/0x0C/0x10/0x18. The rest of the reflection layout is found
+// at run time, in pointer-size steps.
+constexpr int P = int(sizeof(void*));
+constexpr int kObjFlags = P, kObjIndex = P + 4, kObjClass = P + 8, kObjName = 2 * P + 8;
+// Where the outer pointer is with 12-byte FNames (case-preserving builds): pointer-aligned after the name.
+constexpr int kObjOuterCasePreserving = (kObjName + 12 + P - 1) & ~(P - 1);
+// sizeof(UObject) (stock names): where an object's own members start, for the probe's raw scans.
+constexpr int kObjSize = kObjName + 8 + P;
+// sizeof(FUObjectItem) in stock builds (Object, Flags, ClusterRootIndex, SerialNumber): 0x18 on x64, 0x10 on x86.
+constexpr int kStockItemStride = (P + 12 + P - 1) & ~(P - 1);
+// The reflection layout's search ranges: UStruct::SuperStruct and ChildProperties, and FField (UE 4.25+) or UProperty
+// (UE <= 4.24) Name and Next. x86: FField is vtable, Class +4, Owner +8 (8 bytes), Next +0x10, Name +0x14; UProperty
+// is a UObject (Name +0x10) then UField::Next (+0x1C, +0x20 with case-preserving names).
+#if defined(_M_X64)
+constexpr int kSuperFrom = 0x28, kChildFrom = 0x38;
+constexpr int kFieldNames[] = {0x28, 0x20, 0x18, 0x30}, kFieldNexts[] = {0x20, 0x18, 0x10, 0x28};
+constexpr int kFunctionFlagsFrom = 0x80;
+constexpr int kPropertyTail = 0x20;  // FProperty past Offset_Internal, at least (sizeof is pointer-aligned)
+#else
+constexpr int kSuperFrom = 0x1C, kChildFrom = 0x24;
+constexpr int kFieldNames[] = {0x14, 0x10, 0x18, 0x1C}, kFieldNexts[] = {0x10, 0x1C, 0x20, 0x0C, 0x14};
+constexpr int kFunctionFlagsFrom = 0x40;
+constexpr int kPropertyTail = 0x1C;  // Offset_Internal, RepNotifyFunc (8), four link pointers
+#endif
 constexpr uint32_t RF_ClassDefaultObject = 0x10, RF_ArchetypeObject = 0x20;
 
 uintptr_t g_obj_array = 0;   // TUObjectArray: Objects**, PreAllocated*, Max, Num, MaxChunks, NumChunks
@@ -51,9 +75,9 @@ uintptr_t g_name_blocks = 0; // FNamePool Blocks[]
 bool g_header_len_high = true;  // FNameEntryHeader: Len in bits 6..15 (true) or 0..9
 // WITH_CASE_PRESERVING_NAME builds: entries are ComparisonId (4 bytes), header (bIsWide bit 0, Len bits 1..15),
 // characters, 4-byte aligned. FName is ComparisonIndex, Number, DisplayIndex (12 bytes), so UObject::Outer moves
-// from +0x20 to +0x28.
+// from +0x20 to +0x28 (x86: +0x18 to +0x1C).
 bool g_name_case_preserving = false;
-int g_obj_outer = 0x20;
+int g_obj_outer = kObjName + 8;
 // UE <= 4.22 has no FNamePool: TNameEntryArray (GNames) holds Chunks[128] of FNameEntry*[16384], then NumElements,
 // NumChunks. FNameEntry: Index (name index << 1 | wide), HashNext, then the NUL-terminated characters.
 uintptr_t g_name_chunks = 0;    // TNameEntryArray::Chunks
@@ -102,9 +126,9 @@ bool read_cstring(uintptr_t address, std::basic_string<Char>& out) {
 }
 
 std::string legacy_entry_string(uint32_t index) {
-    if (index >= g_name_max_chunks * 16384) return {};
-    const uintptr_t chunk = rdp(g_name_chunks + (index / 16384) * 8ull);
-    const uintptr_t entry = chunk ? rdp(chunk + (index % 16384) * 8ull) : 0;
+    if (index >= uint32_t(g_name_max_chunks) * 16384) return {};
+    const uintptr_t chunk = rdp(g_name_chunks + uintptr_t(index / 16384) * P);
+    const uintptr_t entry = chunk ? rdp(chunk + uintptr_t(index % 16384) * P) : 0;
     int32_t entry_index = 0;
     if (!entry || !rd(entry, entry_index)) return {};
     if (!(entry_index & 1)) {
@@ -120,7 +144,7 @@ std::string entry_string(uint32_t index) {
     const uint32_t block = index >> 16;
     uint32_t offset = (index & 0xFFFF) * (g_name_case_preserving ? 4 : 2);
     if (block >= 8192) return {};
-    const uintptr_t base = rdp(g_name_blocks + block * 8ull, 2);
+    const uintptr_t base = rdp(g_name_blocks + uintptr_t(block) * P, 2);
     if (!base) return {};
     if (g_name_case_preserving) offset += 4;  // past the ComparisonId
     uint16_t h = 0;
@@ -155,7 +179,7 @@ std::string fname(uintptr_t address) {  // FName at address: ComparisonIndex, Nu
 
 int32_t object_count() {
     int32_t n = 0;
-    return rd(g_obj_array + (g_obj_flat ? 0x0C : 0x14), n) ? n : 0;
+    return rd(g_obj_array + (g_obj_flat ? P + 4 : 2 * P + 4), n) ? n : 0;  // NumElements
 }
 
 Obj object_at(int32_t i) {
@@ -165,19 +189,24 @@ Obj object_at(int32_t i) {
     }
     const uintptr_t chunks = rdp(g_obj_array);
     if (!chunks) return 0;
-    const uintptr_t chunk = rdp(chunks + (i / 65536) * 8ull);
+    const uintptr_t chunk = rdp(chunks + uintptr_t(i / 65536) * P);
     if (!chunk) return 0;
     return rdp(chunk + uintptr_t(i % 65536) * g_item_stride + g_item_object);
 }
 
 // FUObjectItems at `items`: items 1..16 are live UObjects whose InternalIndex matches. Returns the item stride
 // (sizeof(FUObjectItem)), or -1. object_out: where the Object pointer is in an item (+0; +8 in UE 5.7, e.g. Valor
-// Mortis, whose item starts with a 64-bit flags/refcount field).
+// Mortis, whose item starts with a 64-bit flags/refcount field). x86 (UE4): 0x10, the object at +0.
 int item_stride(uintptr_t items, int* object_out) {
     if (!items) return -1;
+#if defined(_M_X64)
+    constexpr int kStrides[] = {0x18, 0x10, 0x20, 0x28, 0x30};
+#else
+    constexpr int kStrides[] = {0x10, 0x14, 0x18, 0x20};
+#endif
     for (int object : {0, 8}) {
-        for (int stride : {0x18, 0x10, 0x20, 0x28, 0x30}) {
-            if (object + 8 > stride) continue;
+        for (int stride : kStrides) {
+            if (object + P > stride) continue;
             bool ok = true;
             for (int i = 1; i <= 16 && ok; ++i) {
                 const uintptr_t o = rdp(items + uintptr_t(i) * stride + object);
@@ -194,11 +223,12 @@ int item_stride(uintptr_t items, int* object_out) {
 }
 
 // FChunkedFixedUObjectArray at a: Objects**, PreAllocatedObjects*, MaxElements, NumElements, MaxChunks,
-// NumChunks, with valid items in chunk 0. Returns the item stride, 0 if the header doesn't match, -1 if the header
+// NumChunks (the counts at +0x10 on x64, +0x08 on x86), with valid items in chunk 0. Returns the item stride, 0 if the header doesn't match, -1 if the header
 // matches but the items don't.
 int object_array_stride(uintptr_t a, uintptr_t* chunk0_out = nullptr, int* object_out = nullptr) {
     int32_t max = 0, num = 0, max_chunks = 0, num_chunks = 0;
-    if (!rd(a + 0x10, max) || !rd(a + 0x14, num) || !rd(a + 0x18, max_chunks) || !rd(a + 0x1C, num_chunks)) return 0;
+    if (!rd(a + 2 * P, max) || !rd(a + 2 * P + 4, num) || !rd(a + 2 * P + 8, max_chunks) || !rd(a + 2 * P + 12, num_chunks))
+        return 0;
     if (num <= 1000 || num > max || max < 0x10000 || max > 0x10000000) return 0;
     // MaxChunks is MaxElements / 65536 rounded up; EVERSPACE (UE 4.20, MaxElements 2129920) rounds it down.
     if (max_chunks != (max + 65535) / 65536 && max_chunks != max / 65536) return 0;
@@ -212,7 +242,7 @@ int object_array_stride(uintptr_t a, uintptr_t* chunk0_out = nullptr, int* objec
 // FFixedUObjectArray (UE <= 4.19) at a: Objects*, MaxElements, NumElements. Item stride, or <= 0.
 int flat_object_array_stride(uintptr_t a, int* object_out = nullptr) {
     int32_t max = 0, num = 0;
-    if (!rd(a + 0x08, max) || !rd(a + 0x0C, num)) return 0;
+    if (!rd(a + P, max) || !rd(a + P + 4, num)) return 0;
     if (num <= 1000 || num > max || max < 0x10000 || max > 0x10000000) return 0;
     return item_stride(rdp(a), object_out);
 }
@@ -222,7 +252,7 @@ int flat_object_array_stride(uintptr_t a, int* object_out = nullptr) {
 bool find_object_array(const std::vector<Range>& sections, bool diagnose = false, uintptr_t* found_at = nullptr) {
     int candidates = 0;
     for (const Range& r : sections) {
-        for (uintptr_t a = r.begin; a + 0x20 <= r.end; a += 8) {
+        for (uintptr_t a = r.begin; a + 2 * P + 16 <= r.end; a += P) {
             uintptr_t chunk0 = 0;
             int object = 0;
             const int stride = object_array_stride(a, &chunk0, &object);
@@ -248,7 +278,7 @@ bool find_object_array(const std::vector<Range>& sections, bool diagnose = false
             std::string items;
             for (int i = 0; i < 4 && chunk0; ++i) {
                 char buffer[96];
-                const uintptr_t o = rdp(chunk0 + uintptr_t(i) * 0x18);
+                const uintptr_t o = rdp(chunk0 + uintptr_t(i) * kStockItemStride);
                 int32_t idx = -1;
                 uintptr_t vtable = 0;
                 rd(o + kObjIndex, idx);
@@ -257,13 +287,14 @@ bool find_object_array(const std::vector<Range>& sections, bool diagnose = false
                               vtable ? module_offset(vtable).c_str() : "-");
                 items += buffer;
             }
-            log("ue: object array candidate %s: chunk0 %p (stride 0x18):%s", module_offset(a).c_str(),
-                reinterpret_cast<void*>(chunk0), items.c_str());
+            log("ue: object array candidate %s: chunk0 %p (stride 0x%X):%s", module_offset(a).c_str(),
+                reinterpret_cast<void*>(chunk0), kStockItemStride, items.c_str());
         }
     }
     return false;
 }
 
+#if defined(_M_X64)
 // Some builds (Gears of War: E-Day, UE 5.6) allocate FUObjectArray on the heap and keep only an
 // XOR-encoded pointer to it in a global; the key is an immediate in the code that reads it:
 //     mov r64, [rip+global] ; mov r64, imm64 (key) ; xor r64, r64
@@ -311,7 +342,7 @@ void scan_xor_loads(uintptr_t begin, uintptr_t end) {
 void scan_code_for_encoded_pointers() {
     for (HMODULE module : hooks::game_modules()) {
         const auto base = reinterpret_cast<uintptr_t>(module);
-        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
         const uintptr_t image_end = base + nt->OptionalHeader.SizeOfImage;
         const IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
         for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++sec) {
@@ -368,7 +399,10 @@ bool find_encoded_object_array() {
     }
     return false;
 }
-
+#else
+// x86: UE5 (the only one that encodes it) has no 32-bit builds, and the idiom above is x64 code.
+bool find_encoded_object_array() { return false; }
+#endif
 
 // Last resort, independent of how the code is compiled or protected: the engine's FUObjectArray lives
 // somewhere in the process heap, so every committed private read-write region is scanned for a valid
@@ -382,8 +416,8 @@ ULONGLONG g_next_heap_scan = 0;
 // Raw prefilter over one region (SEH-guarded); full validation through object_array_stride().
 uintptr_t scan_heap_region(uintptr_t begin, uintptr_t end) {
     __try {
-        for (uintptr_t a = begin; a + 0x20 <= end; a += 8) {
-            const auto* q = reinterpret_cast<const int32_t*>(a + 0x10);  // Max, Num, MaxChunks, NumChunks
+        for (uintptr_t a = begin; a + 2 * P + 16 <= end; a += P) {
+            const auto* q = reinterpret_cast<const int32_t*>(a + 2 * P);  // Max, Num, MaxChunks, NumChunks
             const int32_t max = q[0], num = q[1], max_chunks = q[2], num_chunks = q[3];
             if (num_chunks <= 0 || num_chunks > max_chunks || max_chunks > 4096) continue;
             if (max < 0x10000 || max_chunks != (max + 65535) / 65536 || num <= 1000 || num > max) continue;
@@ -399,7 +433,7 @@ DWORD WINAPI heap_scan_thread(void*) {
     uint64_t bytes = 0;
     unsigned regions = 0;
     uintptr_t found = 0;
-    for (uintptr_t a = 0x10000; a < 0x7FFFFFFF0000ull && !found;) {
+    for (uintptr_t a = 0x10000; a < mem::kUserEnd && !found;) {
         MEMORY_BASIC_INFORMATION mbi{};
         if (!VirtualQuery(reinterpret_cast<void*>(a), &mbi, sizeof mbi)) break;
         const uintptr_t base = reinterpret_cast<uintptr_t>(mbi.BaseAddress), end = base + mbi.RegionSize;
@@ -462,7 +496,7 @@ void start_section_scan(bool diagnose) {
 void log_sections() {
     for (HMODULE module : hooks::game_modules()) {
         const auto base = reinterpret_cast<uintptr_t>(module);
-        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
         const IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
         for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++sec) {
             char name[9] = {};
@@ -476,7 +510,9 @@ void log_sections() {
 
 bool find_name_pool(const std::vector<Range>& sections) {
     for (const Range& r : sections) {
-        for (uintptr_t a = r.begin + 8; a + 8 <= r.end; a += 8) {
+        // FNameEntryAllocator: Lock (pointer-sized), CurrentBlock, CurrentByteCursor, Blocks[]: CurrentBlock is 8
+        // bytes before Blocks on x64 and x86 alike.
+        for (uintptr_t a = r.begin + 8; a + P <= r.end; a += P) {
             const uintptr_t block0 = rdp(a, 2);
             if (!block0) continue;
             char bytes[32] = {};
@@ -490,20 +526,20 @@ bool find_name_pool(const std::vector<Range>& sections) {
                 continue;
             uint32_t current_block = 0;
             if (!rd(a - 8, current_block) || current_block >= 8192) continue;
-            if (!rdp(a + current_block * 8ull, 2)) continue;
+            if (!rdp(a + uintptr_t(current_block) * P, 2)) continue;
             // The allocator fills blocks in order: every block up to CurrentBlock exists, none after it. Hogwarts
             // Legacy has another table that also starts with block 0 (CurrentBlock 0, block 1 null, blocks 2+ set)
             // before the real pool in .data; taking it decoded every name past block 0 as garbage.
             bool in_order = true;
-            for (uint32_t b = 1; b <= current_block && in_order; ++b) in_order = rdp(a + b * 8ull, 2) != 0;
+            for (uint32_t b = 1; b <= current_block && in_order; ++b) in_order = rdp(a + uintptr_t(b) * P, 2) != 0;
             for (uint32_t b = current_block + 1; b <= current_block + 4 && b < 8192 && in_order; ++b)
-                in_order = rdp(a + b * 8ull, 2) == 0;
+                in_order = rdp(a + uintptr_t(b) * P, 2) == 0;
             if (!in_order) continue;
             if (case_preserving) {
                 const uint16_t h = uint16_t(uint8_t(bytes[4]) | (uint8_t(bytes[5]) << 8));
                 if (h != 4 << 1) continue;
                 g_name_case_preserving = true;
-                g_obj_outer = 0x28;
+                g_obj_outer = kObjOuterCasePreserving;
                 g_name_blocks = a;
                 return true;
             }
@@ -524,14 +560,14 @@ bool find_name_pool(const std::vector<Range>& sections) {
 bool legacy_names_at(uintptr_t chunks, int max_chunks) {
     const uintptr_t chunk0 = rdp(chunks);
     if (!chunk0) return false;
-    const uintptr_t e0 = rdp(chunk0), e1 = rdp(chunk0 + 8);
+    const uintptr_t e0 = rdp(chunk0), e1 = rdp(chunk0 + P);
     if (!e0 || !e1) return false;
     int32_t num = 0, num_chunks = 0;
-    if (!rd(chunks + max_chunks * 8ull, num) || !rd(chunks + max_chunks * 8ull + 4, num_chunks)) return false;
+    if (!rd(chunks + uintptr_t(max_chunks) * P, num) || !rd(chunks + uintptr_t(max_chunks) * P + 4, num_chunks)) return false;
     if (num <= 1000 || num > max_chunks * 16384 || num_chunks < (num + 16383) / 16384 || num_chunks > max_chunks)
         return false;
     // The slots after the used chunks are empty, so a 128-slot read of a larger table doesn't take its zeros for counts.
-    if (rdp(chunks + (num_chunks - 1) * 8ull) == 0) return false;
+    if (rdp(chunks + uintptr_t(num_chunks - 1) * P) == 0) return false;
     for (int off : {0x10, 0x0C, 0x08, 0x14, 0x18, 0x12}) {
         char a[5] = {}, b[13] = {};
         if (!guarded_copy(a, e0 + off, sizeof(a)) || !guarded_copy(b, e1 + off, sizeof(b))) continue;
@@ -551,7 +587,7 @@ bool legacy_names_at(uintptr_t chunks) {
 // GNames: a global TNameEntryArray, or (stock 4.21/4.22) a global pointer to a heap one.
 bool find_legacy_names(const std::vector<Range>& sections) {
     for (const Range& r : sections) {
-        for (uintptr_t a = r.begin; a + 8 <= r.end; a += 8) {
+        for (uintptr_t a = r.begin; a + P <= r.end; a += P) {
             if (legacy_names_at(a)) return g_name_chunks = a, true;
             const uintptr_t p = rdp(a);
             if (p && legacy_names_at(p)) return g_name_chunks = p, true;
@@ -672,17 +708,17 @@ bool detect_layout() {
         return log("ue: core classes not found"), false;
     }
 
-    for (int off = 0x28; off <= 0x80 && g_super < 0; off += 8)
+    for (int off = kSuperFrom; off <= 0x80 && g_super < 0; off += P)
         if (rdp(actor_cls + off) == object_cls && rdp(controller_cls + off) == actor_cls) g_super = off;
     if (g_super < 0) return log("ue: SuperStruct offset not found"), false;
 
     // ChildProperties + FField::Next/NamePrivate: walk Controller's own properties to "ControlRotation".
     uintptr_t control_rotation = 0;
-    for (int child = 0x38; child <= 0x80 && !control_rotation; child += 8) {
+    for (int child = kChildFrom; child <= 0x80 && !control_rotation; child += P) {
         const uintptr_t first = rdp(controller_cls + child);
         if (!first || child == g_super) continue;
-        for (int name_off : {0x28, 0x20, 0x18, 0x30}) {
-            for (int next_off : {0x20, 0x18, 0x10, 0x28}) {
+        for (int name_off : kFieldNames) {
+            for (int next_off : kFieldNexts) {
                 if (next_off == name_off) continue;
                 if (uintptr_t f = find_field(first, next_off, name_off, "ControlRotation", 400)) {
                     control_rotation = f;
@@ -711,7 +747,7 @@ bool detect_layout() {
     // is the UClass at +0x10, named by its own UObject name.
     g_field_class = -1;
     for (int name_in_class : {0, kObjName}) {
-        for (int off = 0x08; off <= 0x40 && g_field_class < 0; off += 8) {
+        for (int off = P; off <= 0x40 && g_field_class < 0; off += P) {
             if (off == g_field_next || off == g_field_name) continue;
             const uintptr_t cls = rdp(control_rotation + off);
             if (cls && fname(cls + name_in_class) == "StructProperty" &&
@@ -723,9 +759,9 @@ bool detect_layout() {
         if (g_field_class >= 0) break;
     }
     if (g_field_class < 0) {
-        g_field_class = 0x08;
+        g_field_class = P;
         g_field_class_name = 0;
-        log("ue: property class offset not found, assuming 0x08 (property types may read empty)");
+        log("ue: property class offset not found, assuming 0x%X (property types may read empty)", P);
     }
 
     // FProperty: ArrayDim, ElementSize, Offset_Internal, and the size of FProperty (where subclass data starts).
@@ -736,12 +772,12 @@ bool detect_layout() {
     };
     for (int elem_off = g_field_name + 0x10; elem_off <= g_field_name + 0x30 && g_elem_size < 0; elem_off += 4) {
         int32_t pawn_elem = 0;
-        if (pawn && (!rd(pawn + elem_off, pawn_elem) || pawn_elem != 8)) continue;
+        if (pawn && (!rd(pawn + elem_off, pawn_elem) || pawn_elem != P)) continue;  // an object pointer
         for (int offset_off = elem_off + 4; offset_off <= elem_off + 0x20; offset_off += 4) {
             if (!valid_rotator(control_rotation, elem_off - 4, elem_off, offset_off)) continue;
             // Validate FProperty size: a StructProperty's UScriptStruct follows it and is named "Rotator".
-            // sizeof(FProperty) is pointer-aligned (0x78 in UE 4.25-5.x).
-            for (int size = (offset_off + 0x20 + 7) & ~7; size <= offset_off + 0x40; size += 8) {
+            // sizeof(FProperty) is pointer-aligned (0x78 in UE 4.25-5.x; 0x50 in 32-bit UE 4.25+).
+            for (int size = (offset_off + kPropertyTail + P - 1) & ~(P - 1); size <= offset_off + 0x40; size += P) {
                 const uintptr_t st = rdp(control_rotation + size);
                 if (st && fname(st + kObjName) == "Rotator") {
                     g_array_dim = elem_off - 4;
@@ -784,7 +820,7 @@ bool init() {
     if (!g_obj_array) {
         bool found = false;
         if (!g_data_scan_async) found = find_object_array(sections);
-        else if (const uintptr_t a = g_data_array.exchange(0)) found = find_object_array({{a, a + 0x20}});
+        else if (const uintptr_t a = g_data_array.exchange(0)) found = find_object_array({{a, a + 2 * P + 16}});
         // Heap FUObjectArray behind an XOR-encoded global (cheap after the one-time code scan).
         if (!found && g_array_tries >= 2) found = find_encoded_object_array();
         // Otherwise look for it in the whole heap, in the background.
@@ -796,7 +832,7 @@ bool init() {
         }
         if (!found && g_section_array) {
             const uintptr_t a = g_section_array.exchange(0);
-            found = find_object_array({{a, a + 0x20}});
+            found = find_object_array({{a, a + 2 * P + 16}});
         }
         if (!found && g_array_tries >= 3) start_heap_scan();
         // Not in the plain data sections after ~10 s: protected exes can merge data into writable+executable
@@ -816,7 +852,7 @@ bool init() {
     if (!g_data_scan_async) find_names(sections, g_obj_array != 0);
     if (!had_names && g_name_blocks)
         log("ue: FNamePool.Blocks at %s (header len %s)", module_offset(g_name_blocks).c_str(),
-            g_name_case_preserving ? "case-preserving entries, Outer +0x28"
+            g_name_case_preserving ? "case-preserving entries, Outer after a 12-byte name"
             : g_header_len_high    ? "high bits"
                                    : "low bits");
     if (!had_names && g_name_chunks)
@@ -1231,7 +1267,7 @@ std::map<std::string, Verdict> g_pitch_verdicts;
 
 int32_t properties_size(Obj cls) {  // UStruct::PropertiesSize follows ChildProperties (UE 4.25-5.x)
     int32_t n = 0;
-    return rd(cls + g_child_props + 8, n) && n > 0 && n <= 0x20000 ? n : 0;
+    return rd(cls + g_child_props + P, n) && n > 0 && n <= 0x20000 ? n : 0;
 }
 
 // Size of the engine-class part of o (e.g. "SceneComponent": its transform state), 0 if o isn't one.
@@ -1474,7 +1510,7 @@ bool executable_code(uintptr_t p) {
 // ChildProperties (FField properties). UE <= 4.24: properties and functions in one list, the one found as
 // "ChildProperties" (EVERSPACE, UE 4.20: +0x38, right after SuperStruct).
 Obj find_function(Obj cls, const char* name) {
-    const int children = g_field_class_name ? g_child_props : g_child_props - 8, next = g_obj_outer + 8;
+    const int children = g_field_class_name ? g_child_props : g_child_props - P, next = g_obj_outer + P;
     for (int depth = 0; cls && depth < 64; ++depth, cls = rdp(cls + g_super)) {
         Obj f = rdp(cls + children);
         for (int i = 0; f && i < 2000; ++i, f = rdp(f + next))
@@ -1486,7 +1522,7 @@ Obj find_function(Obj cls, const char* name) {
 // UFunction::FunctionFlags, the first member after UStruct: the word that reads as a native, Blueprint-callable
 // function with out parameters on a function known to be one (K2_AddLocalRotation & co: their FHitResult).
 int find_function_flags(Obj function) {
-    for (int off = 0x80; off <= 0x140; off += 4) {
+    for (int off = kFunctionFlagsFrom; off <= 0x140; off += 4) {
         uint32_t v = 0;
         if (rd(function + off, v) && (v & kFuncNative) && (v & kFuncBlueprintCallable) && (v & kFuncHasOutParms) &&
             !(v & 0x80000000u))
@@ -1504,7 +1540,7 @@ uintptr_t find_process_event(Obj o) {
     for (int i = 0; vtable && i < 0x100; ++i) {
         // Function addresses aren't pointer-aligned: rd, not rdp (which takes them for implausible pointers).
         uintptr_t entry = 0;
-        if (!rd(vtable + i * 8, entry) || !executable_code(entry)) continue;
+        if (!rd(vtable + uintptr_t(i) * P, entry) || !executable_code(entry)) continue;
         uintptr_t fn = entry;
         uint8_t code[0x600];
         if (!guarded_copy(code, fn, 5)) continue;
@@ -1556,12 +1592,20 @@ Callable callable(Obj o, const char* name) {
     return c;
 }
 
+// A member function: __thiscall on x86 (this in ecx, the rest on the stack, popped by the callee), which __fastcall
+// matches with an unused second (edx) argument.
+#if defined(_M_X64)
 using ProcessEventFn = void (*)(void* object, void* function, void* parms);
+#define G4A_EDX
+#else
+using ProcessEventFn = void(__fastcall*)(void* object, void* edx, void* function, void* parms);
+#define G4A_EDX nullptr,
+#endif
 
 // No C++ objects here: __try needs a frame without unwinding.
 bool guarded_process_event(uintptr_t process_event, Obj o, Obj function, void* parms) {
     __try {
-        reinterpret_cast<ProcessEventFn>(process_event)(reinterpret_cast<void*>(o), reinterpret_cast<void*>(function), parms);
+        reinterpret_cast<ProcessEventFn>(process_event)(reinterpret_cast<void*>(o), G4A_EDX reinterpret_cast<void*>(function), parms);
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
@@ -1880,7 +1924,7 @@ int probe_diff(bool verbose) {
         for (const RawObj& r : g_raw) {
             std::vector<uint8_t> cur(r.bytes.size());
             if (!guarded_copy(cur.data(), r.o, cur.size())) continue;
-            for (size_t off = 0x28; off + 4 <= cur.size() && matches < 300; off += 4) {
+            for (size_t off = kObjSize; off + 4 <= cur.size() && matches < 300; off += 4) {
                 for (int wide = 0; wide < 2; ++wide) {
                     if (wide && (off % 8 != 0 || off + 8 > cur.size())) continue;
                     double a = 0, b = 0;
@@ -1988,7 +2032,7 @@ int probe_diff(bool verbose) {
         const int32_t camera_engine = camera_root ? engine_part_size(r.o, "PlayerCameraManager") : 0;
         for (int wide = 0; wide < 2; ++wide) {
             const size_t elem = wide ? 8 : 4;
-            for (size_t off = 0x28; off + 2 * elem <= cur.size(); off += elem) {
+            for (size_t off = kObjSize; off + 2 * elem <= cur.size(); off += elem) {
                 double p = 0, y = 0, p0 = 0, y0 = 0;
                 if (wide) {
                     std::memcpy(&p, &cur[off], 8);

@@ -118,7 +118,7 @@ Scene read_scene() {
     if (!players) return s;
     uintptr_t data = 0;
     int32_t count = 0;
-    if (!ue::read_ptr(instance + players.offset, data) || !ue::read_i32(instance + players.offset + 8, count) || count < 1)
+    if (!ue::read_ptr(instance + players.offset, data) || !ue::read_i32(instance + players.offset + sizeof(void*), count) || count < 1)
         return s;
     uintptr_t local_player = 0;
     if (!ue::read_ptr(data, local_player)) return s;
@@ -179,12 +179,12 @@ ue::Obj listed_object(const View& v, const Scene& s) {
     const ue::Obj outer = resolve_path(std::vector<std::string>(v.object.begin(), v.object.end() - 1), s);
     uintptr_t data = 0;
     int32_t n = 0;
-    if (!outer || !ue::read_ptr(outer + v.active_list, data) || !ue::read_i32(outer + v.active_list + 8, n) || n <= 0 ||
+    if (!outer || !ue::read_ptr(outer + v.active_list, data) || !ue::read_i32(outer + v.active_list + sizeof(void*), n) || n <= 0 ||
         n > 64)
         return 0;
     for (int32_t i = 0; i < n; ++i) {
         uintptr_t o = 0;
-        if (!ue::read_ptr(data + i * 8ull, o) || !o) return 0;
+        if (!ue::read_ptr(data + uintptr_t(i) * sizeof(void*), o) || !o) return 0;
         if (std::any_of(v.active_skip.begin(), v.active_skip.end(), [&](const std::string& c) { return ue::is_a(o, c.c_str()); }))
             continue;
         for (const std::string& c : split(v.object.back().substr(1), '|'))
@@ -728,12 +728,14 @@ class UnrealEngine final : public Engine {
 public:
     const char* name() const override { return "Unreal"; }
 
-    // "<Project>-Win64-Shipping.exe" (or WinGDK for Microsoft Store builds), or an exe in <Project>\Binaries\Win64
-    // next to the project's Content\Paks or the engine's Engine\Binaries (renamed exes, e.g. HogwartsLegacy.exe).
+    // "<Project>-Win64-Shipping.exe" (or WinGDK for Microsoft Store builds, Win32 for 32-bit UE4 ones), or an exe in
+    // <Project>\Binaries\Win64 next to the project's Content\Paks or the engine's Engine\Binaries (renamed exes, e.g.
+    // HogwartsLegacy.exe).
     bool detect(const std::wstring& exe_path) const override {
         std::wstring lower = exe_path;
         for (wchar_t& c : lower) c = wchar_t(towlower(c));
         if (lower.ends_with(L"-win64-shipping.exe") || lower.ends_with(L"-wingdk-shipping.exe")) return true;
+        if (sizeof(void*) == 4 && lower.ends_with(L"-win32-shipping.exe")) return true;
         const std::wstring dir = exe_path.substr(0, exe_path.find_last_of(L"\\/"));  // ...\<Project>\Binaries\Win64
         const std::wstring project = dir + L"\\..\\..";
         return exists(project + L"\\Content\\Paks") || exists(project + L"\\..\\Engine\\Binaries");
@@ -849,7 +851,7 @@ public:
         if (!g_view || g_view->world_rotation || !g_view->function.empty() || g_view->match_camera ||
             !read_view_rotation(*g_view, g_scene, pitch, yaw))
             return false;
-        camera = view_object(*g_view, g_scene) ^ (uintptr_t(g_view->id) << 48);
+        camera = view_object(*g_view, g_scene) ^ (uintptr_t(g_view->id) << (sizeof(uintptr_t) * 8 - 16));
         return true;
     }
 

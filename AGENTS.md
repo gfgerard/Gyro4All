@@ -104,7 +104,8 @@ Key rules:
 
 - `src/`: the mod, MSVC x64 and x86 (32-bit games), CMake. `CMakeLists.txt` (the version, the `winmm` DLL target),
   `engine_registry.cpp` (the list of engine modules linked in), `engine_registry_x86.cpp` (the x86 build's: only modules
-  ported to and tested in 32-bit games; until then `engines/generic/`, the gyro as right-stick input).
+  ported to 32-bit games, each layout from the pointer size, never x64 offsets; the rest get `engines/generic/`, the gyro
+  as right-stick input). Unreal (UE4) and Unity are in it with their camera probes; keep their code building for both.
 - `src/core/`: engine-neutral (CMake object library `gyro_core`).
   - `dllmain.cpp`: entry point, engine selection and the per-frame `PeekMessageW` hook. `proxy.cpp`/`proxy.def`:
     forwarding to the System32 DLL with the proxy's own name (`winmm.dll` or `version.dll`).

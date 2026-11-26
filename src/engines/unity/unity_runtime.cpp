@@ -8,6 +8,10 @@
 namespace gyro4all::unity {
 namespace {
 
+// MonoArray and Il2CppArray: the object header, bounds (a pointer), max_length (pointer-sized), then the elements: the
+// length at 24 and the elements at 32 on x64, 12 and 16 on x86.
+constexpr uintptr_t kArrayLength = kObjectHeader + sizeof(void*), kArrayElements = kArrayLength + sizeof(void*);
+
 template <typename T>
 bool load_export(HMODULE module, const char* name, T& function) {
     function = reinterpret_cast<T>(GetProcAddress(module, name));
@@ -103,11 +107,12 @@ Backend Runtime::initialize_il2cpp(HMODULE module) {
     IL2CPP_EXPORT(il2cpp_class_get_field_from_name);
 #undef IL2CPP_EXPORT
     // Some IL2CPP builds (Viewfinder's and Deliver At All Costs' GameAssembly.dll) don't export
-    // il2cpp_array_addr_with_size; Runtime::array_element falls back to the x64 array layout then.
+    // il2cpp_array_addr_with_size; Runtime::array_element falls back to the standard array layout then.
     static bool logged = false;
     if (!load_export(module, "il2cpp_array_addr_with_size", il2cpp_array_addr_with_size_) && !logged) {
         logged = true;
-        log("unity: il2cpp_array_addr_with_size missing; using the x64 array layout (elements at offset 32)");
+        log("unity: il2cpp_array_addr_with_size missing; using the standard array layout (elements at offset %u)",
+            unsigned(kArrayElements));
     }
     load_export(module, "il2cpp_method_get_name", il2cpp_method_get_name_);
     load_export(module, "il2cpp_class_get_element_class", il2cpp_class_get_element_class_);
@@ -248,10 +253,10 @@ size_t Runtime::array_length(void* array) {
     } else if (mono_array_length_) {
         length = mono_array_length_(array);
     } else {
-        // MonoArray x64 layout: MonoObject (16 bytes: vtable, synchronisation), bounds (8), max_length (read as 32 bits:
-        // it is 32 or 64 wide by build), then the elements at 32, where mono_array_addr_with_size puts them.
+        // MonoArray: MonoObject (vtable, synchronisation), bounds, max_length (read as 32 bits: on x64 it is 32 or 64 wide
+        // by build), then the elements, where mono_array_addr_with_size puts them.
         uint32_t stored = 0;
-        if (!mem::rd(reinterpret_cast<uintptr_t>(array) + 24, stored)) return 0;
+        if (!mem::rd(reinterpret_cast<uintptr_t>(array) + kArrayLength, stored)) return 0;
         length = stored;
     }
     return length <= 65536 ? length : 0;
@@ -261,16 +266,16 @@ void* Runtime::array_element(void* array, size_t index, size_t element_size) {
     if (!array || index >= array_length(array)) return nullptr;
     if (backend_ == Backend::Mono) return mono_array_addr_with_size_(array, int(element_size), index);
     if (il2cpp_array_addr_with_size_) return il2cpp_array_addr_with_size_(array, int(element_size), index);
-    // Il2CppArray x64 layout: Il2CppObject (16 bytes: klass, monitor), bounds (8), max_length (8), then the elements. The
-    // length is checked where the layout says it is: a layout that differs finds nothing, rather than wrong objects.
+    // Il2CppArray: Il2CppObject (klass, monitor), bounds, max_length (pointer-sized), then the elements. The length is
+    // checked where the layout says it is: a layout that differs finds nothing, rather than wrong objects.
     size_t stored = 0;
-    if (!mem::rd(reinterpret_cast<uintptr_t>(array) + 24, stored) || stored != array_length(array)) {
+    if (!mem::rd(reinterpret_cast<uintptr_t>(array) + kArrayLength, stored) || stored != array_length(array)) {
         static bool told = false;
         if (!told) log("unity: this IL2CPP build's array layout isn't the expected one: objects can't be listed");
         told = true;
         return nullptr;
     }
-    return static_cast<char*>(array) + 32 + element_size * index;
+    return static_cast<char*>(array) + kArrayElements + element_size * index;
 }
 
 void* Runtime::element_class(void* array_class) const {
@@ -397,8 +402,8 @@ void Runtime::free_handle(uintptr_t handle) {
 const wchar_t* Runtime::string_chars(const void* object, int& length) const {
     length = 0;
     if (!object) return nullptr;
-    // x64 MonoString and Il2CppString: the object header, an int32 length, then the characters (mono_string_chars is
-    // rcx+0x14 in the game's own runtime).
+    // MonoString and Il2CppString: the object header, an int32 length, then the characters (mono_string_chars is
+    // rcx+0x14 in an x64 game's own runtime; +0x0C on x86).
     constexpr int kChars = kObjectHeader + 4;
     const char* data = static_cast<const char*>(object);
     std::memcpy(&length, data + kObjectHeader, sizeof(length));

@@ -3,7 +3,11 @@
 #include "hooks.hpp"
 #include "log.hpp"
 #include "mem.hpp"
+#if defined(_M_X64)
 #include "ue_update_rotation_match.hpp"
+#else
+#include "ue_update_rotation_match_x86.hpp"
+#endif
 #include "util.hpp"
 
 #include <windows.h>
@@ -16,7 +20,19 @@
 namespace gyro4all::unreal::update_rotation {
 namespace {
 
+// A member function: __thiscall on x86 (this in ecx, delta_time on the stack, popped by the callee), which __fastcall
+// matches with an unused second (edx) argument.
+#if defined(_M_X64)
 using UpdateRotationFn = void (*)(void* controller, float delta_time);
+#define G4A_MEMBER
+#define G4A_THIS_EDX
+#define G4A_EDX
+#else
+using UpdateRotationFn = void(__fastcall*)(void* controller, void* edx, float delta_time);
+#define G4A_MEMBER __fastcall
+#define G4A_THIS_EDX , void* edx
+#define G4A_EDX edx,
+#endif
 
 // One hooked UpdateRotation per function (controller classes that share it share the hook). All on the game thread:
 // the gyro is queued from the PeekMessageW pump and taken in UpdateRotation (the player tick).
@@ -51,9 +67,9 @@ void take(void* controller) {
 }
 
 template <int N>
-void detour(void* controller, float delta_time) {
+void G4A_MEMBER detour(void* controller G4A_THIS_EDX, float delta_time) {
     take(controller);
-    g_slots[N].original(controller, delta_time);
+    g_slots[N].original(controller, G4A_EDX delta_time);
 }
 
 constexpr UpdateRotationFn kDetours[kSlots] = {detour<0>, detour<1>, detour<2>, detour<3>};
@@ -82,7 +98,7 @@ std::string where(uintptr_t p) {
 std::vector<std::pair<int, uintptr_t>> find(uintptr_t vtable, int32_t offset, int32_t size) {
     std::vector<std::pair<int, uintptr_t>> found;
     for (int i = 0; i < 2048; ++i) {
-        uintptr_t fn = mem::rdp(vtable + uintptr_t(i) * 8, 1);
+        uintptr_t fn = mem::rdp(vtable + uintptr_t(i) * sizeof(void*), 1);
         if (!executable_image(fn)) break;
         uint8_t code[0x140];
         if (!mem::guarded_copy(code, fn, sizeof(code))) continue;
@@ -90,7 +106,11 @@ std::vector<std::pair<int, uintptr_t>> find(uintptr_t vtable, int32_t offset, in
             fn += 5 + uintptr_t(intptr_t(*reinterpret_cast<int32_t*>(code + 1)));
             if (!executable_image(fn) || !mem::guarded_copy(code, fn, sizeof(code))) continue;
         }
+#if defined(_M_X64)
         if (!reads_this_field_first(code, sizeof(code), offset, size)) continue;
+#else
+        if (!reads_this_field_first_x86(code, sizeof(code), offset, size)) continue;
+#endif
         if (std::none_of(found.begin(), found.end(), [&](const auto& f) { return f.second == fn; })) found.push_back({i, fn});
     }
     return found;

@@ -483,7 +483,12 @@ public:
 
     bool detect(const std::wstring& exe_path) const override {
         const std::wstring dir = exe_path.substr(0, exe_path.find_last_of(L"\\/"));
-        return exists(dir + L"\\UnityPlayer.dll");
+        if (exists(dir + L"\\UnityPlayer.dll")) return true;
+        // Unity before 2017.2 links the player into the exe (most 32-bit Unity games): its <exe stem>_Data folder has the
+        // managed assemblies.
+        std::wstring stem = exe_path.substr(exe_path.find_last_of(L"\\/") + 1);
+        stem = stem.substr(0, stem.find_last_of(L'.'));
+        return exists(dir + L"\\" + stem + L"_Data\\Managed\\UnityEngine.dll");
     }
 
     std::wstring module_prefix(const std::wstring& /*exe_stem*/) const override { return L"Unity"; }

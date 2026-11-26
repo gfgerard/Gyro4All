@@ -5,6 +5,34 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-11-26 **x86 build: the Unreal Engine (UE4) and Unity modules, camera probes included, are linked into the
+  32-bit `winmm.dll`.** Built and unit-tested on x64 and x86 (1491 checks each); not yet run in a 32-bit game (none
+  installed here). What changed:
+  - Unreal (`ue.cpp`): every layout constant comes from the pointer size `P`. UObjectBase: Flags `P`, Index `P+4`,
+    Class `P+8`, Name `2P+8`, Outer `Name+8` (case-preserving 12-byte names: pointer-aligned after the name; x86
+    `+0x1C`); x86 values 0x04/0x08/0x0C/0x10/0x18, x64 unchanged. FChunkedFixedUObjectArray counts at `2P` (x86 +0x08),
+    FFixedUObjectArray at `P`, chunk and name-block pointers `P` apart, FUObjectItem strides tried on x86
+    0x10/0x14/0x18/0x20. FNamePool: CurrentBlock stays 8 bytes before `Blocks` (pointer-sized lock, then CurrentBlock and
+    the cursor). Reflection search ranges on x86: SuperStruct from 0x1C, ChildProperties from 0x24, FField Name
+    0x14/0x10/0x18/0x1C and Next 0x10/0x1C/0x20/0x0C/0x14 (FField: vtable, Class +4, Owner +8 (8 bytes), Next +0x10,
+    Name +0x14; UProperty: Name +0x10, UField::Next +0x1C), object property ElementSize `P`, sizeof(FProperty) from
+    Offset_Internal + 0x1C (0x50 in 32-bit UE 4.25+), FunctionFlags from +0x40, PropertiesSize at ChildProperties + `P`,
+    TArray Num at +`P`. The probe's raw scans start at sizeof(UObject) (x86 0x1C). The XOR-encoded FUObjectArray search
+    is x64 only (UE5, x64 code idiom). ProcessEvent and UpdateRotation are `__thiscall` on x86 (called and hooked as
+    `__fastcall` with an unused edx). ProcessEvent's FunctionFlags test reads the same in 32-bit code;
+    UpdateRotation's shape has its own x86 matcher (`ue_update_rotation_match_x86.hpp`, hde32), which follows `this`
+    copied out of ecx (`mov esi, ecx`, the usual 32-bit MSVC start). Detection also takes `<Project>-Win32-Shipping.exe`
+    on x86 (and `Binaries\Win32` next to `Content\Paks`, as before).
+  - Unity (`unity_runtime`): the managed object header is `2P` (x86 8 bytes), arrays keep the length at `3P` and the
+    elements at `4P` (x86 12 and 16), strings the characters at header + 4. Mono's and IL2CPP's exports and the
+    `Input.GetKey*` internal calls are cdecl on x86, the default of the function pointer types. Detection now also
+    takes Unity before 2017.2 (the player linked into the exe, no `UnityPlayer.dll`): `<exe stem>_Data\Managed\
+    UnityEngine.dll` (most 32-bit Unity games; x64 ones of that age too).
+  - Tests: `tests/update_rotation_x86_tests.cpp` (x86 UpdateRotation and ProcessEvent shapes on hand-assembled 32-bit
+    code), run by both builds (`tests/hde32_x64.c` compiles MinHook's hde32 into the x64 test exe).
+  - Next: a 32-bit Unity game (Mono) and, if one can be found, a 32-bit UE 4.25+ game: `Probe=1`, check the log's
+    `ue: layout` / `unity: ... runtime attached` lines and the probe's verdicts.
+
 - 2026-11-26 **The Gyro4All settings window is translated into GyroLib's six panel languages (en, fr, de, es, it,
   pt) and follows GyroLib's choice.** `settings_ui::draw` (owner thread, every renderer including DX12, where
   `api_frame` builds the frame and `dx12_present` only renders) reads `gl_get_language(ctx)` once per frame, so a switch

@@ -11,10 +11,10 @@ enum class Backend { Waiting, Mono, Il2Cpp, Failed };
 
 // CLR element types, the same numbers in Mono and IL2CPP.
 inline constexpr int kTypeR4 = 0x0c, kTypeValueType = 0x11, kTypeClass = 0x12, kTypeGeneric = 0x15, kTypeObject = 0x1c, kTypeArray = 0x1d;
-// The managed object header on x64 (class or vtable pointer, monitor), the same in Mono and IL2CPP. A field's offset
-// counts it, in a value type's fields too: inside another object, a value type's field is at
+// The managed object header (class or vtable pointer, monitor: 16 bytes on x64, 8 on x86), the same in Mono and IL2CPP.
+// A field's offset counts it, in a value type's fields too: inside another object, a value type's field is at
 // holder address + holder field's offset + field's offset - kObjectHeader.
-inline constexpr uint32_t kObjectHeader = 16;
+inline constexpr uint32_t kObjectHeader = 2 * sizeof(void*);
 
 class Runtime {
 public:

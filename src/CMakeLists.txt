@@ -38,8 +38,10 @@ if(GYRO4ALL_X86)
     add_subdirectory(engines/cathode)
     add_subdirectory(engines/generic)
     add_subdirectory(engines/mtFramework)
+    add_subdirectory(engines/unrealEngine)
     add_subdirectory(engines/unrealEngine2)
-    set(GYRO4ALL_ENGINES gyro_cathode gyro_generic gyro_mt gyro_unreal2)
+    add_subdirectory(engines/unity)
+    set(GYRO4ALL_ENGINES gyro_cathode gyro_generic gyro_mt gyro_unreal gyro_unreal2 gyro_unity)
     set(GYRO4ALL_REGISTRY engine_registry_x86.cpp)
 else()
     add_subdirectory(engines/unrealEngine)
@@ -90,10 +92,15 @@ target_link_options(Gyro4All PRIVATE /DEBUG /PDBALTPATH:$<TARGET_PDB_FILE_NAME:G
 
 # Unit tests of the parts that need no game (the Unreal profile's views, the core's Match=Camera choice):
 # tools/test-gyro4all.sh builds and runs them. Never shipped.
-add_executable(gyro4all_tests ../tests/profile_tests.cpp engines/unrealEngine/ue_profile.cpp engines/unity/unity_profile.cpp core/settings.cpp core/log.cpp core/stick_fallback.cpp core/stick_response.cpp core/stick_camera.cpp core/sensor_pacer.cpp)
-# The Unreal disassembly tests decode x64 code (hde64) whatever the build's own architecture.
+add_executable(gyro4all_tests ../tests/profile_tests.cpp ../tests/update_rotation_x86_tests.cpp engines/unrealEngine/ue_profile.cpp engines/unity/unity_profile.cpp core/settings.cpp core/log.cpp core/stick_fallback.cpp core/stick_response.cpp core/stick_camera.cpp core/sensor_pacer.cpp)
+# The Unreal disassembly tests decode x64 code (hde64) and x86 code (hde32) whatever the build's own architecture; MinHook
+# brings the build's own decoder.
 if(GYRO4ALL_X86)
     target_sources(gyro4all_tests PRIVATE ../tests/hde64_x86.c)
+else()
+    target_sources(gyro4all_tests PRIVATE ../tests/hde32_x64.c)
+    # MinHook's own code, unchanged: its C4701 (a variable /W4 can't prove set) isn't ours.
+    set_source_files_properties(../tests/hde32_x64.c PROPERTIES COMPILE_OPTIONS /wd4701)
 endif()
 target_include_directories(gyro4all_tests PRIVATE core engines/unrealEngine engines/unity "${MINHOOK_DIR}/src/hde")
 target_link_libraries(gyro4all_tests PRIVATE minhook)
