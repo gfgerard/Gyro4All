@@ -79,7 +79,8 @@ play.
   button in GyroLib's panel; click it or press L3+R3 to expand it in GyroLib's panel's place, which closes while it is
   expanded and comes back when it folds, so only one of them follows the controller): the XInput emulation mode, native flick stick, stick
   camera and the zoom-compensation FOV, edited live and saved to `Gyro4All.ini` (what needs a restart or a
-  save says so). The same window appears in the panel of non-DX12 games (drawn by `gyro4all.dll`). Gyro4All declares `GL_HOST_MENU_STATE` to GyroLib, plus native right-stick
+  save says so). It follows the language picked in GyroLib's panel (English, French, German, Spanish, Italian or
+  Portuguese), switching with it. The same window appears in the panel of non-DX12 games (drawn by `gyro4all.dll`). Gyro4All declares `GL_HOST_MENU_STATE` to GyroLib, plus native right-stick
   suppression while it translates the controller to XInput or while the game reads a PlayStation controller itself
   through a known HID or Raw Input report layout (`NativeFlickStick`, applied on save; the right stick is checked against SDL
   whenever it moves, and a mismatch withdraws it), and long-press blocking (`GL_HOST_LONG_PRESS_BLOCKING`)

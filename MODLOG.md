@@ -5,6 +5,18 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-11-26 **The Gyro4All settings window is translated into GyroLib's six panel languages (en, fr, de, es, it,
+  pt) and follows GyroLib's choice.** `settings_ui::draw` (owner thread, every renderer including DX12, where
+  `api_frame` builds the frame and `dx12_present` only renders) reads `gl_get_language(ctx)` once per frame, so a switch
+  in GyroLib's language combo shows on the next frame and the choice persists through `gyrolib.ini`; no setting of our
+  own, no ABI change. `gl_text` serves only GyroLib's keys, so the texts live in `src/panel/settings_text.hpp`: one row
+  per text with the six languages side by side, a `static_assert` refuses a missing row or an empty translation.
+  Terms follow GyroLib's `localization/*.json` ("Adapt to Zoom" = its `ZoomCompensation` name per language). INI keys
+  and values, button names (GyroLib doesn't translate them either) and the F10 tab names (`ADS`, `ALT_ADS`, `OTHER`,
+  `Exploration`: registered in English by Gyro4All) stay English. Widgets get language-independent IDs
+  (`"<text>###<key>"`). Only Latin-1 characters: ASCII quotes instead of curly German ones, which the panel's default
+  vector font may lack. Built x64 and x86; not yet checked in game (layout of the longer German/Portuguese rows).
+
 - 2026-11-26 **Alien: Isolation (`AI.exe`): Cathode engine detected; module `engines/cathode/` (x86), no camera hook
   yet.** Static triage: x86 (machine 0x14c), large-address-aware, PE timestamp 1424169373 (2015-02-17), plain sections
   `.text/.rdata/.data/.rsrc/.reloc` (no protector section), 1075 `...\BUILD\game\source\CATHODE\<file>.cpp` build-path

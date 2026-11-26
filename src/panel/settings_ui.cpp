@@ -11,8 +11,9 @@
 // only), so the shared ImGui context and GyroLib's panel are untouched. Edits are written to Gyro4All.ini as they
 // happen; each setting's help says whether it applies on save or needs a restart (host.cpp: the pacer, the stick
 // camera and zoom compensation reload live via the settings-file watcher; everything else is read in host_configure at
-// start).
+// start). Texts follow the language picked in GyroLib's panel (settings_text.hpp), read once per draw().
 #include "settings_ui.hpp"
+#include "settings_text.hpp"
 
 #include <gyrolib/gyrolib.h>
 #include <imgui.h>
@@ -38,6 +39,22 @@ bool g_focus_pending = false;    // a chord just unfolded the window: move gamep
 bool g_restore_pending = false;  // the window just folded: return nav focus to GyroLib's panel
 float g_dpi = 1.0f;
 float g_s = 1.0f;  // the current UI scale, for helpers that draw next to widgets
+int g_language = 0;  // settings_text column: GyroLib's language, refreshed each draw()
+
+using settings_text::Text;
+const char* tr(Text id) { return settings_text::text(id, g_language); }
+
+// "<shown text>###<id>": the widget keeps one ImGui ID in every language (an edit in progress survives a language
+// switch, and two texts translated alike never collide).
+std::string label_id(const char* shown, const char* id) { return std::string(shown) + "###" + id; }
+
+// A help or tooltip text that documents one INI key: the key (untranslated), then the translated text and, with
+// `restart`, the translated "Restart the game to apply." on its own line.
+std::string keyed(const char* key, Text text, bool restart = false) {
+    std::string out = key ? std::string(key) + ": " + tr(text) : std::string(tr(text));
+    if (restart) out += std::string("\n") + tr(Text::RestartToApply);
+    return out;
+}
 
 ImVec2 scaled(ImVec2 v, float s) { return ImVec2(v.x * s, v.y * s); }
 
@@ -144,9 +161,9 @@ void set(const char* key, const std::string& value) {
 // Defined below (after `section`): the undo-arrow reset button drawn next to non-default settings.
 bool reset_arrow(const char* key, bool dirty, const std::string& default_value);
 
-void checkbox(const char* label, const char* key, int fallback = 0) {
+void checkbox(Text label, const char* key, int fallback = 0) {
     bool value = get_int(key, fallback) != 0;
-    if (ImGui::Checkbox(label, &value)) set(key, value ? "1" : "0");
+    if (ImGui::Checkbox(label_id(tr(label), key).c_str(), &value)) set(key, value ? "1" : "0");
     reset_arrow(key, value != (fallback != 0), fallback ? "1" : "0");
 }
 
@@ -168,16 +185,17 @@ bool slider_commit(const char* key, float value) {
     return commit;
 }
 
+// `label`: the shown text ("" for none); the widget's ID is the key.
 void slider_int(const char* label, const char* key, int min, int max, int fallback) {
     int value = g_drag.key == key ? int(g_drag.value) : get_int(key, fallback);
-    ImGui::SliderInt(label, &value, min, max);
+    ImGui::SliderInt(label_id(label, key).c_str(), &value, min, max);
     if (slider_commit(key, float(value))) set(key, std::to_string(value));
     reset_arrow(key, value != fallback, std::to_string(fallback));
 }
 
 void slider_float(const char* label, const char* key, float min, float max, float fallback, const char* fmt = "%.2f") {
     float value = g_drag.key == key ? g_drag.value : get_float(key, fallback);
-    ImGui::SliderFloat(label, &value, min, max, fmt);
+    ImGui::SliderFloat(label_id(label, key).c_str(), &value, min, max, fmt);
     if (slider_commit(key, value)) {
         char text[32];
         std::snprintf(text, sizeof text, fmt, double(value));
@@ -188,10 +206,15 @@ void slider_float(const char* label, const char* key, float min, float max, floa
     reset_arrow(key, value != fallback, def);
 }
 
-void help(const char* text) {
+void help(const std::string& text) {
     ImGui::SameLine();
     ImGui::TextDisabled("(?)");
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text.c_str());
+}
+
+// The tooltip of the last item, while it is hovered.
+void tip(const std::string& text) {
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text.c_str());
 }
 
 // A section title with generous margins around it, so the blocks read apart: bold (the default font has no bold face:
@@ -252,7 +275,7 @@ bool reset_arrow(const char* key, bool dirty, const std::string& default_value) 
     draw->AddTriangleFilled(tip, ImVec2(tip.x - t.x * hl + n.x * hw, tip.y - t.y * hl + n.y * hw),
                             ImVec2(tip.x - t.x * hl - n.x * hw, tip.y - t.y * hl - n.y * hw), col);
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Reset to default (%s)", default_value.empty() ? "empty" : default_value.c_str());
+        ImGui::SetTooltip(tr(Text::ResetTo), default_value.empty() ? tr(Text::Empty) : default_value.c_str());
     if (clicked) set(key, default_value);
     return clicked;
 }
@@ -397,7 +420,7 @@ void button_combo(const char* key, float width) {
     const bool ps = playstation_pad();
     for (int i = 0; i < kButtonEntryCount; ++i) {
         values[i] = ps ? kButtonEntries[i].ps_value : kButtonEntries[i].xbox_value;
-        labels[size_t(i)] = kButtonEntries[i].ordinal < 0 ? "(activation button)" : values[i];
+        labels[size_t(i)] = kButtonEntries[i].ordinal < 0 ? tr(Text::ActivationButton) : values[i];
         label_ptrs[i] = labels[size_t(i)].c_str();
     }
     // Select by ordinal: an INI value written with the other naming set (LT on a PlayStation pad) still shows.
@@ -413,10 +436,10 @@ void button_combo(const char* key, float width) {
 }
 
 // A label and its help, then a button combo and a Hold/Toggle combo on one row.
-void button_mode_row(const char* id, const char* label, const char* help_text, const char* button_key,
+void button_mode_row(const char* id, const char* label, const std::string& help_text, const char* button_key,
                      const char* mode_key, float s) {
-    static const char* kModes[] = {"", "Hold", "Toggle"};
-    static const char* kModeLabels[] = {"(needs a button)", "Hold", "Toggle"};
+    static const char* kModes[] = {"", "Hold", "Toggle"};  // INI values: never translated
+    const char* mode_labels[] = {tr(Text::NeedsButton), tr(Text::Hold), tr(Text::Toggle)};
     ImGui::PushID(id);  // the rows share their visible labels: scope the IDs per row
     ImGui::AlignTextToFramePadding();
     ImGui::Text("%s", label);
@@ -427,15 +450,12 @@ void button_mode_row(const char* id, const char* label, const char* help_text, c
     // The mode combo leaves room for its reset arrow when the value is not the default (empty).
     const float reset_room = get(mode_key).empty() ? 0.0f : ImGui::GetFrameHeight() + 12.0f * s;
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - reset_room);
-    combo("##mode", mode_key, kModes, kModeLabels, IM_ARRAYSIZE(kModes));
+    combo("##mode", mode_key, kModes, mode_labels, IM_ARRAYSIZE(kModes));
     ImGui::PopID();
 }
 
 void profile_row(const char* id, const char* label, const char* button_key, const char* mode_key, float s) {
-    button_mode_row(id, label,
-                    "Extra sensitivity tab in the F10 panel (starts with the Exploration/ADS settings).\n"
-                    "A profile needs both its button and its mode. Restart the game to apply.",
-                    button_key, mode_key, s);
+    button_mode_row(id, label, keyed(nullptr, Text::ProfileHelp), button_key, mode_key, s);
 }
 
 // A free-text setting (comma lists), committed when the box loses focus or Enter is pressed. The buffer is read from
@@ -461,55 +481,43 @@ void text_setting(const char* key, const char* hint) {
 void widgets(float s) {
     // Defaults (the fallbacks) are StickCamera::Settings' own and the shipped Gyro4All.ini defaults, so a slider
     // shows exactly what the game runs with when the INI has no value.
-    section("Gyro off while held", s);
+    section(tr(Text::SecGyroOff), s);
     ImGui::AlignTextToFramePadding();
-    ImGui::Text("Buttons");
-    help("GyroOffButtons: held over 200 ms, the gyro stops turning the camera until they are released\n"
-         "(a weapon wheel the game opens on a held button). A short press (switching weapons) doesn't stop it.\n"
-         "Names: LT RT LB RB LS RS A B X Y (or L2 R2 L1 R1 L3 R3 Cross Circle Square Triangle), Back Start\n"
-         "Up Down Left Right Touchpad. Applies on save.");
+    ImGui::Text("%s", tr(Text::Buttons));
+    help(keyed("GyroOffButtons", Text::GyroOffHelp));
     ImGui::SameLine();
-    text_setting("GyroOffButtons", "Comma-separated (e.g. Triangle)");
+    text_setting("GyroOffButtons", tr(Text::GyroOffHint));
 
-    section("Controller emulation", s);
+    section(tr(Text::SecControllerEmulation), s);
     ImGui::AlignTextToFramePadding();
-    ImGui::Text("XInput controller emulation");
-    help("Show a non-Xbox pad to the game as an Xbox controller.\nOff / Auto (only when the game doesn't read the pad "
-         "itself) / Always.\nRestart the game to apply.");
-    const char* kXInput[] = {"Off", "Auto", "Always"};
+    ImGui::Text("%s", tr(Text::XInputLabel));
+    help(keyed(nullptr, Text::XInputHelp));
+    const char* xinput_labels[] = {tr(Text::Off), tr(Text::Auto), tr(Text::Always)};
     int xinput = get_int("XInput", 1);
-    if (ImGui::Combo("##XInput", &xinput, kXInput, 3)) set("XInput", std::to_string(xinput));
+    if (ImGui::Combo("##XInput", &xinput, xinput_labels, 3)) set("XInput", std::to_string(xinput));
     reset_arrow("XInput", xinput != 1, "1");
 
-    checkbox("Swap A/B and X/Y (Nintendo layout)", "XInputNintendoLabels");
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("XInputNintendoLabels: face buttons by label, not position (Nintendo A = Xbox A).\n"
-                          "Restart the game to apply.");
-    checkbox("Touchpad click also presses View (Back)", "XInputTouchpadBack", 1);
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("XInputTouchpadBack: the DualSense touchpad click acts as the Create/View button.\n"
-                          "Restart the game to apply.");
+    checkbox(Text::NintendoLabels, "XInputNintendoLabels");
+    tip(keyed("XInputNintendoLabels", Text::NintendoHelp, true));
+    checkbox(Text::TouchpadBack, "XInputTouchpadBack", 1);
+    tip(keyed("XInputTouchpadBack", Text::TouchpadBackHelp, true));
 
-    section("Flick stick", s);
-    checkbox("Flick stick with the game's own PlayStation support", "NativeFlickStick");
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("NativeFlickStick: flick stick (F10 panel) also in games with their own DualSense/DualShock\n"
-                          "support, keeping PlayStation prompts. Applies on save.");
+    section(tr(Text::SecFlickStick), s);
+    checkbox(Text::NativeFlick, "NativeFlickStick");
+    tip(keyed("NativeFlickStick", Text::NativeFlickHelp));
 
-    section("Stick camera", s);
-    checkbox("Stick camera (right stick turns the camera itself)", "StickCamera");
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("StickCamera: for games whose right-stick turn is too slow even at full deflection.\n"
-                          "Turning it on or off needs a restart; the values below apply on save.");
+    section(tr(Text::SecStickCamera), s);
+    checkbox(Text::StickCamera, "StickCamera");
+    tip(keyed("StickCamera", Text::StickCameraHelp));
     if (get_int("StickCamera", 0)) {
-        slider_int("Speed (yaw, deg/s)", "StickSpeed", 60, 1080, 360);
-        slider_int("Speed (pitch, deg/s)", "StickSpeedPitch", 60, 1080, 200);
-        slider_int("Deadzone (%)", "StickDeadzone", 0, 50, 10);
-        slider_float("Response curve", "StickCurve", 1.0f, 4.0f, 2.0f);
-        slider_int("Edge (%)", "StickEdge", 0, 100, 90);
-        slider_int("Edge speed (deg/s)", "StickEdgeSpeed", 60, 1080, 720);
-        slider_int("Edge ramp (ms)", "StickEdgeRamp", 0, 2000, 400);
-        checkbox("Invert Y", "StickInvertY");
+        slider_int(tr(Text::SpeedYaw), "StickSpeed", 60, 1080, 360);
+        slider_int(tr(Text::SpeedPitch), "StickSpeedPitch", 60, 1080, 200);
+        slider_int(tr(Text::Deadzone), "StickDeadzone", 0, 50, 10);
+        slider_float(tr(Text::ResponseCurve), "StickCurve", 1.0f, 4.0f, 2.0f);
+        slider_int(tr(Text::Edge), "StickEdge", 0, 100, 90);
+        slider_int(tr(Text::EdgeSpeed), "StickEdgeSpeed", 60, 1080, 720);
+        slider_int(tr(Text::EdgeRamp), "StickEdgeRamp", 0, 2000, 400);
+        checkbox(Text::InvertY, "StickInvertY");
         // Free-text list, committed when the box loses focus or Enter is pressed. The default width leaves room
         // for the reset arrow; resetting also clears the edit buffer (via the key resync below).
         static char pass[128] = "";
@@ -519,94 +527,67 @@ void widgets(float s) {
             const std::string saved = get(pass_key.c_str());
             std::snprintf(pass, sizeof pass, "%s", saved.c_str());
         }
-        const bool enter = ImGui::InputTextWithHint("##pass", "Pass buttons, comma-separated (e.g. RB,LB)", pass,
-                                                    sizeof pass, ImGuiInputTextFlags_EnterReturnsTrue);
+        const bool enter = ImGui::InputTextWithHint("##pass", tr(Text::PassHint), pass, sizeof pass,
+                                                    ImGuiInputTextFlags_EnterReturnsTrue);
         if (enter || ImGui::IsItemDeactivatedAfterEdit()) set("StickCameraPassButtons", pass);
         if (reset_arrow("StickCameraPassButtons", !get("StickCameraPassButtons").empty(), "")) pass_key.clear();
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("StickCameraPassButtons: held +200 ms, they give the right stick back to the game\n"
-                              "(weapon wheels). Applies on save.");
+        tip(keyed("StickCameraPassButtons", Text::PassHelp));
     }
 
-    section("Stick fallback", s);
-    checkbox("Stick fallback", "StickFallback", 1);
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("StickFallback: when the game undoes Gyro4All's camera writes (or its camera wasn't found),\n"
-                          "the gyro goes to the game as right-stick input. Off: the gyro may not turn the camera\n"
-                          "in those games. Restart the game to apply.");
+    section(tr(Text::SecStickFallback), s);
+    checkbox(Text::SecStickFallback, "StickFallback", 1);
+    tip(keyed("StickFallback", Text::StickFallbackHelp));
 
-    section("Zoom compensation", s);
-    ImGui::TextDisabled("Switch \"Adapt to Zoom\" on in the F10 panel's main tab (the ADS tabs inherit it).");
-    ImGui::Text("Unzoomed FOV (horizontal degrees)");
-    help("ZoomReferenceFOV: the game's field of view when not aiming, in horizontal degrees (as most games'\n"
-         "FOV setting). 0 = the game's own value where Gyro4All reads it; manual zoom then counts from 90.\n"
-         "Applies on save.");
-    slider_float("##ZoomReferenceFOV", "ZoomReferenceFOV", 0.0f, 150.0f, 0.0f, "%.0f");
+    section(tr(Text::SecZoom), s);
+    ImGui::TextDisabled("%s", tr(Text::ZoomAdaptNote));
+    ImGui::Text("%s", tr(Text::UnzoomedFov));
+    help(keyed("ZoomReferenceFOV", Text::UnzoomedFovHelp));
+    slider_float("", "ZoomReferenceFOV", 0.0f, 150.0f, 0.0f, "%.0f");
     ImGui::SameLine();
-    ImGui::TextDisabled("0 = auto");
-    slider_int("Strength (%)", "ZoomStrength", 0, 200, 100);
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("ZoomStrength: 100 = a zoom moves the view on screen as fast as unzoomed play; lower keeps\n"
-                          "zoomed views faster (75: a 4x scope turns 1.4x faster than at 100); 0 = no effect.\n"
-                          "Applies on save.");
-    static const char* kSources[] = {"", "Manual"};
-    static const char* kSourceLabels[] = {"Auto (the game's FOV where Gyro4All reads it)", "Manual (the levels below)"};
-    combo("FOV source##ZoomSource", "ZoomSource", kSources, kSourceLabels, IM_ARRAYSIZE(kSources));
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("ZoomSource: Auto uses the game's own field of view where the engine reports it, and the\n"
-                          "manual levels elsewhere. Manual: always the levels (a game whose reported FOV doesn't\n"
-                          "follow its scopes). Applies on save.");
-    button_mode_row("zoom_aim", "Aim button",
-                    "ZoomAimButton / ZoomAimMode: manual zoom, for games whose field of view Gyro4All can't read.\n"
-                    "Held (or toggled) it selects the first zoom level below. Applies on save.",
+    ImGui::TextDisabled("%s", tr(Text::ZeroAuto));
+    slider_int(tr(Text::Strength), "ZoomStrength", 0, 200, 100);
+    tip(keyed("ZoomStrength", Text::StrengthHelp));
+    static const char* kSources[] = {"", "Manual"};  // INI values: never translated
+    const char* source_labels[] = {tr(Text::SourceAuto), tr(Text::SourceManual)};
+    combo(label_id(tr(Text::FovSource), "ZoomSource").c_str(), "ZoomSource", kSources, source_labels,
+          IM_ARRAYSIZE(kSources));
+    tip(keyed("ZoomSource", Text::SourceHelp));
+    button_mode_row("zoom_aim", tr(Text::AimButton), keyed("ZoomAimButton / ZoomAimMode", Text::AimHelp),
                     "ZoomAimButton", "ZoomAimMode", s);
     if (!get("ZoomAimButton").empty()) {
         ImGui::AlignTextToFramePadding();
-        ImGui::Text("Next zoom level");
-        help("ZoomCycleButton: while aiming, each press goes to the next zoom level, back to the first after the\n"
-             "last. Gyro4All can't see the weapon: one with fewer levels than the list gets out of step until\n"
-             "the aim button is released or a reset button is pressed. Applies on save.");
+        ImGui::Text("%s", tr(Text::NextZoom));
+        help(keyed("ZoomCycleButton", Text::NextZoomHelp));
         ImGui::SameLine();
         button_combo("ZoomCycleButton", ImGui::GetContentRegionAvail().x * 0.5f);
-        ImGui::Text("Zoom levels (horizontal degrees, comma-separated)");
-        help("ZoomLevelsFOV: the field of view of each zoom level, the aim first (e.g. 55,30,15).\n"
-             "Compared with the unzoomed FOV above. Applies on save.");
-        text_setting("ZoomLevelsFOV", "e.g. 55,30,15");
-        checkbox("Remember the last zoom level", "ZoomRememberLevel");
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("ZoomRememberLevel: the next aim starts at the level used last (games that keep each\n"
-                              "weapon's zoom) instead of the first. Applies on save.");
-        ImGui::Text("Reset buttons (usually the weapon switch)");
-        help("ZoomResetButtons: pressing one brings the zoom back to the first level (comma-separated, e.g. Y\n"
-             "or Y,Left,Right). Applies on save.");
-        text_setting("ZoomResetButtons", "e.g. Y");
-        slider_int("Ramp (ms)", "ZoomRampMs", 0, 1000, 150);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("ZoomRampMs: the gyro eases to each level's speed over this time, like the game's zoom\n"
-                              "animation. Applies on save.");
+        ImGui::Text("%s", tr(Text::ZoomLevels));
+        help(keyed("ZoomLevelsFOV", Text::ZoomLevelsHelp));
+        text_setting("ZoomLevelsFOV", tr(Text::EgLevels));
+        checkbox(Text::RememberLevel, "ZoomRememberLevel");
+        tip(keyed("ZoomRememberLevel", Text::RememberHelp));
+        ImGui::Text("%s", tr(Text::ResetButtons));
+        help(keyed("ZoomResetButtons", Text::ResetButtonsHelp));
+        text_setting("ZoomResetButtons", tr(Text::EgY));
+        slider_int(tr(Text::Ramp), "ZoomRampMs", 0, 1000, 150);
+        tip(keyed("ZoomRampMs", Text::RampHelp));
     }
 
-    section("Sensitivity profiles (optional: other gyro settings while aiming)", s);
-    profile_row("ads", "ADS (aiming down sights)", "AdsProfileButton", "AdsProfileMode", s);
-    profile_row("alt_ads", "ALT_ADS (second aim)", "AltAdsProfileButton", "AltAdsProfileMode", s);
-    profile_row("other", "OTHER", "OtherProfileButton", "OtherProfileMode", s);
+    section(tr(Text::SecProfiles), s);
+    profile_row("ads", tr(Text::ProfileAds), "AdsProfileButton", "AdsProfileMode", s);
+    profile_row("alt_ads", tr(Text::ProfileAltAds), "AltAdsProfileButton", "AltAdsProfileMode", s);
+    profile_row("other", "OTHER", "OtherProfileButton", "OtherProfileMode", s);  // the F10 tab's own name
 
-    section("Sensor pacing", s);
-    checkbox("Play each frame's own sensor time (sensor pacing)", "SensorPacing", 1);
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("SensorPacing: turn by the motion over each frame's own length instead of the reports\n"
-                          "that happened to arrive in it (an even turn at a steady hand). Applies on save.");
+    section(tr(Text::SecPacing), s);
+    checkbox(Text::Pacing, "SensorPacing", 1);
+    tip(keyed("SensorPacing", Text::PacingHelp));
     if (get_int("SensorPacing", 1)) {
-        slider_int("Pacing delay (us, -1 = auto)", "SensorPacingDelayUs", -1, 5000, -1);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("SensorPacingDelayUs: how far behind the frame the motion is played.\n-1 = automatic, "
-                              "0 = none. Applies on save.");
+        slider_int(tr(Text::PacingDelay), "SensorPacingDelayUs", -1, 5000, -1);
+        tip(keyed("SensorPacingDelayUs", Text::PacingDelayHelp));
     }
 
-    section("Notices", s);
-    checkbox("On-screen notices", "Notices", 1);
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Notices=0 keeps Gyro4All's notices in the log only.\nRestart the game to apply.");
+    section(tr(Text::SecNotices), s);
+    checkbox(Text::OnScreenNotices, "Notices", 1);
+    tip(keyed("Notices=0", Text::NoticesHelp, true));
     end_sections(s);
 }
 
@@ -635,7 +616,7 @@ void expanded(const PanelBox& panel, const ImVec2& at) {
     if (!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
         ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
     ImGui::PushFont(nullptr, 17.0f * s);
-    if (!header("Gyro4All settings", s)) {
+    if (!header(tr(Text::Title), s)) {
         g_expanded = false;
         g_restore_pending = true;  // nav focus back to GyroLib's panel (shared context; see toggle())
         g_event = G4A_SETTINGS_FOLDED;
@@ -704,6 +685,8 @@ void focus_pending() {
 void draw(float dpi_scale, bool gyrolib_open) {
     if (!g_settings || (!g_expanded && !gyrolib_open)) return;  // the folded button belongs to GyroLib's panel
     g_dpi = dpi_scale;
+    // GyroLib's language (its panel's combo, saved in gyrolib.ini): a switch there shows here on the next frame.
+    g_language = settings_text::language_index(g_ctx ? gl_get_language(g_ctx) : nullptr);
     const PanelBox panel = panel_box(ImGui::GetMainViewport());
     g_s = panel.scale;  // helpers that draw next to widgets (the reset arrow) use this
     focus_pending();
@@ -733,7 +716,7 @@ void draw(float dpi_scale, bool gyrolib_open) {
             cog(ImGui::GetWindowDrawList(), ImVec2(pos.x + h * 0.5f, pos.y + h * 0.5f), h * 0.40f, 2.0f * s,
                 ImGui::GetColorU32(ImGuiCol_Text));
             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + h + 8.0f * s);
-            if (ImGui::Button("Gyro4All settings")) {
+            if (ImGui::Button(label_id(tr(Text::Title), "g4a_open").c_str())) {
                 g_expanded = true;
                 g_focus_pending = true;
                 g_event = G4A_SETTINGS_EXPANDED;
