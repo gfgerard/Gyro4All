@@ -5,6 +5,64 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-11-27 **Max Payne 3 (`MaxPayne3.exe` 1.0.0.272, PE32, RAGE, DX11): new x86 module `engines/rage/mp3_engine.cpp`
+  (`RAGE`, detected by `MaxPayne3.exe` + `pc.rpf`). Not yet confirmed in game.**
+  - Generic first: the proxy loads as `winmm.dll`; the D3D11 panel (system DXGI factory hook) and XInput (the game
+    resolves XInput itself, checks the pad through WMI) work; the gyro as right stick. Saves of this build:
+    `%APPDATA%\.1911\Max Payne 3\profile` (`MP3_PROGRESSION`, `MP3_PROG_BACKUP`...), not Documents. `.text` is plain
+    on disk (sections `.1911`, `.tbm`; no SteamStub).
+  - The camera, from issue #63's notes and MIT source (a sidecar mod for 1.0.0.276): every gameplay camera's
+    camControlHelper::Update(float) (272: exe+0x3B5030; 276: 0x3B5650) writes this frame's turn in radians at
+    helper+0x20 (yaw, left +) and +0x24 (pitch, up +), then the camera's orientation step adds it. Found by pattern
+    through camAim::Update (272: +0x3A8210), whose bytes `6A 00 E8 .. 8B C8 E8 .. 3B C6 75 1A 8B 06 D9 86 24 01 00 00
+    8B 50 10 51 8B CE D9 1C 24 FF D2 8B C8 E8 ..` also give GetCamManager (+0x4F6A0) and GetActiveCamera (+0x2D9680).
+    IsPauseMenuActive +0x4FA510 (`A1 [state] 83 F8 05 74 0B 83 F8 09 74 06 A0 [flag] C3 32 C0 C3`). Update runs on the
+    game thread (the PeekMessageW one), ~165 calls/s in play, all from camAim::Update in the first chapters.
+  - Hook on Update (MinHook): the gyro's turn added after it, put back before the next Update (it smooths from the old
+    value); each helper takes the turn made since its own last Update (a camera updated twice a frame gets it once).
+  - First test (DualSense): turning, but with the gyro alone "the game fights it, the character shakes"; it followed
+    only with a stick moved too. The stick also raises the look speed (helper+0x28, 0..1) and bit 0x80 of the flags at
+    helper+0x41 (issue #63 sets both): now raised while the gyro turns (speed: gyro rate, full at 45 deg/s), put back
+    before the next Update. Not yet tested.
+  - Crash after the first cutscene, `MaxPayne3.exe+0xD18075` (CRT `strncpy`, access violation), five times. First
+    suspect was the hook calling the active camera's vtable +0x10 on every Update (another camera class's slot): now
+    only IsOfType (+0x1C) on an unknown camera, and only when the gyro turns a non-camAim camera. Still crashed, and
+    still crashes with `Engine=Generic` (no camera hook): not the module. The user had loaded downloaded saves to jump
+    ahead in the story; saves backed up (`um backup` name `maxpayne3-saves`), folder renamed `profile.downloaded`:
+    with a new profile, no crash past the first cutscene (same build). The downloaded saves were the cause.
+  - New profile, DualSense: ~165 helper updates/s in play, nearly all with gyro. The gyro goes off for 1 to 10 s
+    every few seconds ("no gameplay view"); some status lines say paused while helpers update at full rate: the
+    reason is now logged (no Update for N ms, or the pause check's state and flag).
+  - With the look speed and flag: "shakes, more unplayable than the first try". The game thread pumps ~100 times a
+    second, the camera updates ~165: the gyro frame (end of the pump) reached only two updates in three, the third got
+    no turn and no look speed. New `Engine::extra_frames`: the module runs a gyro frame right before each helper
+    Update (game thread only; the PeekMessageW frames stay). Not yet tested. If it still shakes, next: issue #63's
+    subCam and sibling helpers (camAim::Update hook).
+  - Compared with issue #63's v1.3.2 (the user's latest, same sidecar): it puts the helpers back in the same frame
+    (end of camAim::Update, both exits of camFollowCamera::Update) and hooks ~camControlHelper, because on the
+    player's death camThirdPersonAim frees its 4 helpers and the pool reuses them (use-after-free when kept to the next
+    frame); turns the subCam and the 4 sibling helpers too; one turn per camera per frame; camFollowCamera negates the
+    helper's pitch when its vtable +0x48 != +0x44 (not +0x44 alone). Module rewritten that way (272:
+    camAim::Update +0x3A8210 and camFollowCamera::Update +0x804CF0 hooked by pattern, the latter's helper at
+    camera+0x144; 276: 0x3A8850, 0x805EB0): every camera's helpers get the turn its update takes, the game's values
+    back after that update, nothing kept across frames (no destructor hook needed). Not yet tested.
+  - Ported from v1.3.2 too (not yet tested): (1) zoom: camAim's orientation scales the turn by curFov `[cam+0x60]` /
+    base `[[cam+0x1B8]+0x44]` (camThirdPersonAimMaxPayne, told by its vtable +0x4C) or `[[cam+0x1B0]+0x44]`: the
+    gyro's turn divided by it, both FOVs reported to the core (ZoomStrength applies). The game has RTTI: vtables by
+    name (272: camThirdPersonAimMaxPayne +0xE0F7AC, its +0x4C +0x3B08D0; camThirdPersonAim +0xEC0324, camAim
+    +0xE0F51C, camFirstPersonAim +0xEC5BCC, camFirstPersonPedAim +0xEC050C). (2) Aim assist, always off (no setting, the user's choice):
+    in camThirdPersonAimMaxPayne's aim update (272 +0x3AE419) the AcquireLockOn call (+0x3A66C0) is skipped (to
+    +0x3AE442) and the `cmp byte [edi+0x1DEA], 0` keyboard-and-mouse check (+0x3AE454) reads true; `[cam+0x268]` (sticky
+    blend) zeroed and the slowdown factor (+0xFE69EC; 276: 0xFE99EC) kept at 1, as in issue #63. Not ported: their own
+    stick pipeline (UnifiedStick) and touchpad, and the CControl gamepad lock (only for mouse input from the pad).
+  - **User-confirmed: works well** (DualSense, Steam Input off; build 1.0.0.272, new profile): gyro alone, no shaking.
+    Log: ~150 aim updates/s plus subCam updates during blends (75-628 per 30 s), nearly all turned; free aim on every
+    aim update; follow (unarmed) not yet seen. Open: the zoom FOVs read 0 (camera_fovs fails: the metadata at
+    [cam+0x1B8]/+0x1B0 or its +0x44 don't hold a sane FOV in 272), so no zoom compensation yet; the pause flag reads 1
+    in the front end while cameras update (gyro off there, harmless).
+  - Not ported: the director's subCam during blends, the sibling helpers (+0x150/+0x158/+0x15C/+0x160: cover,
+    shootdodge, bullet time), aim-assist bypass, CControl gamepad lock (+0x1DEA), FOV factor cancel (curFov
+    `[cam+0x60]`, base `[meta+0x44]`). camAim's Update fov argument read 1.000 at 45 degrees.
 - 2026-11-26 **x86 build: the Unreal Engine (UE4) and Unity modules, camera probes included, are linked into the
   32-bit `winmm.dll`.** Built and unit-tested on x64 and x86 (1491 checks each); not yet run in a 32-bit game (none
   installed here). What changed:

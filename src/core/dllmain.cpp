@@ -52,6 +52,11 @@ void run_frame() {
     g_in_frame = false;
 }
 
+// Engine::extra_frames: a frame the engine asks for, run only on the game thread (another thread's call does nothing).
+void run_extra_frame() {
+    if (GetCurrentThreadId() == g_game_thread) run_frame();
+}
+
 // Diagnostics: every thread that pumps messages, once, with its caller, and every 10 s how often each pumped (a game
 // whose game thread stops pumping after startup shows here which thread took over: Dead Space, MODLOG 2026-10-18).
 struct Pumper {
@@ -462,6 +467,7 @@ void attach(HMODULE self) {
         !gyro4all::hooks::hook_function(create_w, reinterpret_cast<void*>(&hooked_create_w),
                                         reinterpret_cast<void**>(&g_real_create_w)))
         gyro4all::log("session: CreateProcess hook failed: a relaunched game exe won't run Gyro4All");
+    engine.extra_frames(&run_extra_frame);
     if (engine.frame_source(&run_frame)) {
         gyro4all::log("hook: the %s module runs the gyro frame on its game thread", engine.name());
         return;

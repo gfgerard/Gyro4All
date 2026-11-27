@@ -103,6 +103,11 @@ public:
     // thread, woken by the game's Present). Everything the "game thread" notes above say then holds for that thread.
     using FrameFn = void (*)();
     virtual bool frame_source(FrameFn /*frame*/) { return false; }
+    // DllMain: besides the core's PeekMessageW frames, the engine may run a gyro frame itself, on the game thread, right
+    // before the game's camera update, so each update takes the turn made up to that moment. For games whose camera
+    // updates more often than they pump window messages (Max Payne 3: ~165 updates a second, ~100 pumps): the updates
+    // with no gyro frame before them got no turn, and the view shook. A call from another thread does nothing.
+    virtual void extra_frames(FrameFn /*frame*/) {}
     // DllMain: the engine's DllMain thread may never pump window messages (DOOM 2016): until the first gyro frame, the
     // thread that gets the visible game window's messages becomes the game thread instead. Off by default (a splash
     // screen's thread could pump first).
