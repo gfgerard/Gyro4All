@@ -153,6 +153,9 @@ Key rules:
   `tools/reEngine/` (`tdbdump.py`, `camera_finder.lua`), `tools/unrealEngine/` and `tools/unity/` (the built-in camera probes),
   `tools/unrealEngine3/` (`ue3tool.py`: UE3 reflection, scene, snapshot diff and camera write test on a running game),
   `tools/unrealEngine2/` (`ue2tool.py`: the same for 32-bit UE2 / UE2.5 games).
+  `tools/genome/` (`shapes.py`: the Genome module's code shapes checked against a game build; `pe.py`: exports, named
+  disassembly, references, a dump of a running game; `heapstates.py`: cued state search in the camera admin and the
+  player's property sets; `phases.py` with `test-switches.patch`: synthetic-input tests).
   Engine-neutral: `tools/camtrace/` (`guided.py`: sound-cued read-only search for the view's copies and sources, the
   first step; `camtrace.py`: copies of the view at fixed addresses, write tests, one-hit
   hardware write breakpoints through cdb, code references and signatures).

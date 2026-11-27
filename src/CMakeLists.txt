@@ -64,11 +64,12 @@ else()
     add_subdirectory(engines/decima)
     add_subdirectory(engines/toylogic)
     add_subdirectory(engines/foundation)
+    add_subdirectory(engines/genome)
     add_subdirectory(engines/halo)
     add_subdirectory(engines/unity)
     set(GYRO4ALL_ENGINES gyro_unreal gyro_re gyro_frostbite gyro_idtech gyro_source gyro_unreal3 gyro_foura gyro_swarm
         gyro_cryengine gyro_glacier gyro_northlight gyro_asura gyro_rage gyro_red gyro_platinum gyro_dawn gyro_decima
-        gyro_toylogic gyro_foundation gyro_halo gyro_unity)
+        gyro_toylogic gyro_foundation gyro_genome gyro_halo gyro_unity)
     set(GYRO4ALL_REGISTRY engine_registry.cpp)
 endif()
 # panel/: gyro4all.dll, the settings panel for non-DX12 games (dynamic CRT, loaded by winmm.dll only when needed).
