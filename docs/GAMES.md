@@ -72,7 +72,7 @@
 | Mass Effect 2 (Legendary Edition) | ✅ Works (tested on the Steam version) | Unreal Engine 3 | Install in `Game\ME2\Binaries\Win64`. |
 | Mass Effect 3 (Legendary Edition) | ✅ Works (tested on the Steam version) | Unreal Engine 3 | Install in `Game\ME3\Binaries\Win64`. |
 | Mass Effect: Andromeda | ✅ Works | Frostbite 3 | |
-| Max Payne 3 | ✅ Works | RAGE | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install next to `MaxPayne3.exe` in the game's main folder. Story and Arcade only: never play multiplayer with it. The game's aim assist is turned off. |
+| Max Payne 3 | ✅ Works | RAGE | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install next to `MaxPayne3.exe` in the game's main folder. Story and Arcade only: never play multiplayer with it. The game's aim assist is turned off. Keep zoom compensation on: without it, the gyro doesn't slow down in scopes. |
 | Metal: Hellsinger | ✅ Works | Unity | Install next to `Metal.exe` in the game's main folder. |
 | Metro 2033 Redux | ✅ Works (tested on the Steam version) | 4A Engine | Install next to `metro.exe` in the game's main folder. |
 | Metro Exodus Enhanced Edition | ✅ Works (tested on the Steam version) | 4A Engine | Install next to `MetroExodus.exe` in the game's main folder. |

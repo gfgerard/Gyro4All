@@ -3,6 +3,7 @@
 #include "hooks.hpp"
 #include "log.hpp"
 #include "settings.hpp"
+#include "thread_value.hpp"
 #include "xinput.hpp"
 
 #include <windows.h>
@@ -646,7 +647,7 @@ bool opened_by_us(const void* return_address) {
     return false;
 }
 
-thread_local bool t_ansi_open = false;
+ThreadValue<bool> t_ansi_open;
 
 // Cheap prefix test first: this runs for every file the game opens.
 HANDLE WINAPI hk_create_file(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES sa, DWORD disposition,
@@ -737,15 +738,21 @@ BOOL bluetooth_read(int i, ReadFile_t real, HANDLE h, LPVOID buffer, DWORD size,
     Device& d = g_devices[i];
     const DWORD report = d.report_length ? d.report_length : 78;
     const DWORD count = std::max<DWORD>(1, size / 64);
-    thread_local std::vector<uint8_t> raw;
-    raw.assign(size_t(count) * report, 0);
+    // Per call, not thread_local: the game's threads may have no implicit TLS (thread_value.hpp).
+    std::vector<uint8_t> raw(size_t(count) * report, 0);
     DWORD got = 0;
     BOOL ok = FALSE;
     if (ol) {
-        thread_local HANDLE event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        struct Event {
+            HANDLE h = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+            ~Event() {
+                if (h) CloseHandle(h);
+            }
+        } owned;
+        const HANDLE event = owned.h;
+        if (!event) return FALSE;
         OVERLAPPED mine{};
         mine.hEvent = event;
-        ResetEvent(event);
         ok = real(h, raw.data(), DWORD(raw.size()), nullptr, &mine);
         if (!ok && GetLastError() == ERROR_IO_PENDING) {
             if (WaitForSingleObject(event, 1000) != WAIT_OBJECT_0) CancelIoEx(h, &mine);

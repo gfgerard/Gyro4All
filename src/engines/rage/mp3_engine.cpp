@@ -220,10 +220,30 @@ uintptr_t find_vtable(const char* mangled) {
 bool camera_fovs(uintptr_t camera, float& current, float& reference) {
     const uintptr_t vtable = mem::rdp(camera);
     const uintptr_t kind = vtable ? mem::rdp(vtable + kVtKind, 1) : 0;
-    const uintptr_t meta = mem::rdp(camera + (kind && kind == g_third_person_kind ? kMetaThirdPerson : kMetaOther));
+    // The metadata may sit unaligned (pointers such as 0x...3D6: the game reads its +0x44 with an unaligned divss).
+    const uintptr_t meta =
+        mem::rdp(camera + (kind && kind == g_third_person_kind ? kMetaThirdPerson : kMetaOther), 1);
     const auto sane = [](float f) { return std::isfinite(f) && f >= 1 && f <= 175; };
-    return meta && mem::rd(camera + kCameraFov, current) && mem::rd(meta + kMetaBaseFov, reference) && sane(current) &&
-           sane(reference);
+    current = reference = 0;
+    const bool ok = mem::rd(camera + kCameraFov, current) && meta && mem::rd(meta + kMetaBaseFov, reference) &&
+                    sane(current) && sane(reference);
+    // Logged when it changes (a camera's metadata may come after its first update), at most 40 times.
+    static uintptr_t last_camera = 0;
+    static bool last_ok = false;
+    static int lines = 0;
+    if ((camera != last_camera || ok != last_ok) && lines < 40) {
+        ++lines;
+        uintptr_t raw = 0;
+        mem::rd(camera + (kind && kind == g_third_person_kind ? kMetaThirdPerson : kMetaOther), raw);
+        log("rage: aiming camera %p (vtable %s): fov %.2f, metadata 0x%08X at +0x%X, unzoomed fov %.2f%s",
+            reinterpret_cast<void*>(camera), mem::module_offset(vtable).c_str(), current, unsigned(raw),
+            unsigned(kind && kind == g_third_person_kind ? kMetaThirdPerson : kMetaOther), reference,
+            ok ? "" : ": not used");
+    }
+    last_camera = camera;
+    last_ok = ok;
+    if (!ok) current = reference = 0;
+    return ok;
 }
 
 // The director's active camera (the game's own getters, guarded).
@@ -345,7 +365,10 @@ void add_to_aim_helpers(uintptr_t camera, uintptr_t main) {
 // The aim update's keyboard-and-mouse check (the patched `cmp byte [edi+0x1DEA], 0`): always true, the free-aim path;
 // the sticky blend and the slowdown factor reset too.
 uint8_t __stdcall free_aim(uintptr_t camera) {
-    if (g_third_person_vtable && mem::rdp(camera) == g_third_person_vtable) {
+    // Every third-person camera (camThirdPersonAimMaxPayne and the classes made from it, e.g. camThirdPersonPedAim, the
+    // player's on foot): its vtable +0x4C is camThirdPersonAimMaxPayne's.
+    const uintptr_t vtable = mem::rdp(camera);
+    if (g_third_person_kind && vtable && mem::rdp(vtable + kVtKind, 1) == g_third_person_kind) {
         const float none = 0;
         mem::guarded_store(camera + kStickyBlend, &none, sizeof none);
     }

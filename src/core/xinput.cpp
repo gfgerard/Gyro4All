@@ -1,4 +1,5 @@
 #include "xinput.hpp"
+#include "thread_value.hpp"
 #include "xinput_wmi.hpp"
 
 #include "dinputpad.hpp"
@@ -137,7 +138,7 @@ void add_stick(XINPUT_GAMEPAD& g) {
 // The watcher thread: its XInput calls always get the real controllers. Whatever chain the system XInput DLLs take
 // (one export calling another, each hooked), an answer with the translated controller would count it as a real one
 // and hide it again every other second (Mass Effect 3 LE on some systems).
-thread_local bool t_watcher = false;
+ThreadValue<bool> t_watcher;
 
 // A controller the game listed as XInput (its own device check), not shown yet: connected in the first free slot, where
 // it will be. Some games look for its slot right after the check, once (Battlefield 4: XInputGetCapabilities; NieR
@@ -195,7 +196,7 @@ DWORD real_state(DWORD result, XINPUT_STATE* state) {
 
 // A translated call is on this thread's stack: an XInput call nested in it (another hook on the same export calling
 // through, e.g. the Steam overlay's, or xinput9_1_0 forwarding to xinput1_4) passes straight on.
-thread_local bool t_inside = false;
+ThreadValue<bool> t_inside;
 struct Inside {
     bool was = t_inside;
     Inside() { t_inside = true; }

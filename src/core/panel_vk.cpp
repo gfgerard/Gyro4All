@@ -29,6 +29,7 @@
 #include "hooks.hpp"
 #include "log.hpp"
 #include "panel_host.hpp"
+#include "thread_value.hpp"
 
 #include <gyro4all_panel.h>
 
@@ -120,7 +121,7 @@ struct QueueLock {
 bool is_draw_queue(VkQueue queue) { return queue && queue == g_lock_queue.load(); }
 
 // Hooked calls this thread is inside of: a hook entered with one already running is nested.
-thread_local int t_depth = 0;
+ThreadValue<int> t_depth;
 struct Call {
     const bool nested = t_depth++ > 0;
     ~Call() { --t_depth; }

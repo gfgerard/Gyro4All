@@ -7,6 +7,7 @@
 #include "hooks.hpp"
 #include "log.hpp"
 #include "panel_host.hpp"
+#include "thread_value.hpp"
 
 #include <gyro4all_panel.h>
 
@@ -22,7 +23,7 @@ SwapBuffers_t g_wgl_swap_buffers = nullptr;  // opengl32.dll!wglSwapBuffers
 std::atomic<HWND> g_window{nullptr};
 // Inside one of these hooks: a swap nested in it (SwapBuffers calling wglSwapBuffers through a hooked module) draws
 // nothing, so the panel is drawn once per frame.
-thread_local int t_swapping = 0;
+ThreadValue<int> t_swapping;
 
 // The original, loading the DLL when a delay-load slot was patched before its first call.
 template <class T>

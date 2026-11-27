@@ -6,6 +6,7 @@
 #include "panel_gl.hpp"
 #include "panel_vk.hpp"
 #include "settings.hpp"
+#include "thread_value.hpp"
 
 #include <gyro4all_panel.h>
 
@@ -32,7 +33,7 @@ bool g_load_failed = false;  // game thread
 HWND g_panel_window = nullptr;  // game thread: the window the panel's input is on
 // Inside one of our D3D9 present hooks: a Present nested in it (the device's Present calling its swapchain's) draws
 // nothing, so the panel is drawn once per frame.
-thread_local int t_presenting = 0;
+ThreadValue<int> t_presenting;
 
 void log_line(const char* line) { log("panel: %s", line); }
 
@@ -115,8 +116,8 @@ ResetEx_t g_reset_ex = nullptr;
 SwapChainPresent_t g_swapchain_present = nullptr;
 std::atomic<bool> g_native_hooked{false};
 bool g_native_allowed = true;  // OverlayFactory=game: only the objects the game itself gets (diagnostic)
-thread_local int t_create_depth = 0;
-thread_local bool t_inner_device = false;
+ThreadValue<int> t_create_depth;
+ThreadValue<bool> t_inner_device;
 
 // The real export when the import hook had no original yet (a delay-load slot patched before its first call).
 template <class T>

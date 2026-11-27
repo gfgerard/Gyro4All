@@ -3,6 +3,7 @@
 #include "hooks.hpp"
 #include "log.hpp"
 #include "mem.hpp"
+#include "thread_value.hpp"
 #include "vtable_hook.hpp"
 
 #define DIRECTINPUT_VERSION 0x0800
@@ -399,7 +400,7 @@ HRESULT STDMETHODCALLTYPE hk_create_device(void* input, REFGUID guid, void** out
 // slot to patch. Its trampoline; an import hook that lands later calls the hooked export, so a nested call goes straight
 // through.
 Create_t g_create_inline = nullptr;
-thread_local bool t_in_create = false;
+ThreadValue<bool> t_in_create;
 
 HRESULT WINAPI hk_create(HINSTANCE instance, DWORD version, REFIID iid, LPVOID* out, LPUNKNOWN outer) {
     if (t_in_create && g_create_inline) return g_create_inline(instance, version, iid, out, outer);

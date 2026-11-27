@@ -18,6 +18,7 @@
 #include "perf.hpp"
 #include "sensor_pacer.hpp"
 #include "settings.hpp"
+#include "thread_value.hpp"
 #include "util.hpp"
 #include "writewatch.hpp"
 #include "xinput.hpp"
@@ -1194,7 +1195,7 @@ bool g_nav_seen = false;
 // game calls Steam Input through the interface object (C++ virtuals), not the flat functions Gyro4All calls, so the
 // object gets a private vtable (com::make_private) with these two slots replaced; Gyro4All's own reads (t_ours) pass.
 std::atomic<bool> g_block_game{false};
-thread_local bool t_ours = false;
+ThreadValue<bool> t_ours;
 // The virtuals return their struct through a hidden pointer (ret), as MSVC does for member functions. x64: one calling
 // convention (__fastcall is it). x86: __thiscall (this in ecx, the rest on the stack, popped by the callee), which a free
 // function can't declare: __fastcall with an unused second parameter (edx) passes and pops exactly the same.

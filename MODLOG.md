@@ -60,6 +60,27 @@ or gyro to stick.
     aim update; follow (unarmed) not yet seen. Open: the zoom FOVs read 0 (camera_fovs fails: the metadata at
     [cam+0x1B8]/+0x1B0 or its +0x44 don't hold a sane FOV in 272), so no zoom compensation yet; the pause flag reads 1
     in the front end while cameras update (gyro off there, harmless).
+  - Steam build 1.0.0.276 (`.tbm` and `.rkstr` sections, Rockstar launcher): all five module patterns match once
+    (camAim::Update +0x3A8850, camFollowCamera::Update +0x805B30, assist site +0x3AEA29, slowdown +0x3AE91C,
+    IsPauseMenuActive +0x4FAC70). First start crashed at once in `nativepad::hk_create_file` (access violation on
+    `mov eax,[fs:0x2C + tls_index*4]`): a game thread with no implicit TLS array (created skipping the loader's thread
+    attach) opened a file, and the hook's `thread_local` read faulted. Fix in core: every hook-side `thread_local`
+    flag/depth is now `ThreadValue<T>` (`core/thread_value.hpp`, a TlsAlloc slot, keeps GetLastError), and
+    `bluetooth_read`'s buffer and event are per call. Then no crash; gyro turns 100% of camera updates (~236/s).
+  - Zoom FOV 0 explained: the player's camThirdPersonPedAim (276 vtable +0xE8C794) holds fov 45 at +0x60 and its
+    metadata pointer at +0x1B8 is only 2-aligned (0x1C10F3D6, 0x1C10D036...: packed parser data), so `mem::rdp`'s
+    alignment check dropped it. The game reads it unaligned: 276 +0x3AF9E7 `mov eax,[esi+0x1B8]; movss xmm0,
+    [esi+0x60]; divss xmm0,[eax+0x44]`, then scales helper +0x20/+0x24 by it. Fixed with `rdp(..., 1)`. Then read
+    in game (276): on foot 45 of 45 (x1.000), some cameras 45 of 60 (x0.717) and 43.1 of 40 (x1.084), the sniper scope
+    7.5 of 45 (x0.158). The game's own cur/base scale is cancelled before the turn, so GyroLib's zoom is the only one.
+    **User-confirmed** (DualSense, Steam Input off): the scope slows the gyro; with zoom compensation off it doesn't
+    slow at all (very high sensitivity in the scope), as expected since the game's own scaling is cancelled.
+  - Crash after alt-tab (exclusive fullscreen 3840x2160, `Fullscreen 1` in graphics.xml): about 4 minutes in the pause
+    menu, out of focus (no presents), then back: two ResizeBuffers (3840x2108, then 3840x2160, both S_OK). 3 s later,
+    an access violation in d3d11.dll+0x11647B (read of 0x58: a null object) on the game thread. The minidump's stack
+    holds only d3d11.dll and MaxPayne3.exe frames (game renderer around +0xB0F21A): no winmm.dll, gyro4all.dll or
+    gyrolib.dll. The panel was closed. The same resize pair at start-up did not crash. Not shown to be ours; not
+    tried vanilla. Next: try borderless/windowed, or the same alt-tab without Gyro4All.
   - Not ported: the director's subCam during blends, the sibling helpers (+0x150/+0x158/+0x15C/+0x160: cover,
     shootdodge, bullet time), aim-assist bypass, CControl gamepad lock (+0x1DEA), FOV factor cancel (curFov
     `[cam+0x60]`, base `[meta+0x44]`). camAim's Update fov argument read 1.000 at 45 degrees.

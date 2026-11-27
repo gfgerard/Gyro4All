@@ -7,6 +7,7 @@
 #include "panel_host.hpp"
 #include "perf.hpp"
 #include "settings.hpp"
+#include "thread_value.hpp"
 
 #include <intrin.h>
 #include <windows.h>
@@ -311,7 +312,7 @@ bool is_captured(IDXGISwapChain* sc) {
 
 // A Present nested in one of our Present hooks (a wrapper's Present calling the real one through a hooked vtable) draws
 // nothing more: the non-DX12 panel is drawn once per frame.
-thread_local int t_presenting = 0;
+ThreadValue<int> t_presenting;
 std::atomic<PresentFn> g_on_present{nullptr};
 
 void note_present() {
@@ -554,7 +555,7 @@ Release_t g_release = nullptr;
 bool g_release_with_game = false;
 bool g_off_worker = false;  // release_job called without the worker: GyroLib's renderer is left alone
 const char* g_release_reason = "";
-thread_local bool t_releasing = false;
+ThreadValue<bool> t_releasing;
 ULONG STDMETHODCALLTYPE hk_release(IUnknown* self);
 
 std::string module_of(const void* address) {
@@ -766,8 +767,8 @@ void on_swapchain(IUnknown* device, HWND hwnd, IUnknown* created) {
 // too (ensure_native_factory), and a swapchain created inside another hooked creation (a wrapper creating the real one)
 // wins over the proxy around it. DX12 keeps its own rules: lazily hooked native factories are ignored for it.
 
-thread_local int t_create_depth = 0;     // hooked swapchain creations on this thread's stack
-thread_local bool t_inner_other = false;  // a D3D10/D3D11 swapchain was captured inside the current outer creation
+ThreadValue<int> t_create_depth;  // hooked swapchain creations on this thread's stack
+ThreadValue<bool> t_inner_other;  // a D3D10/D3D11 swapchain was captured inside the current outer creation
 std::atomic<bool> g_native_lazy{false};   // the System32 factory was hooked for D3D10/D3D11, not as the DX12 path
 std::mutex g_factory_mutex;
 std::vector<void*> g_game_factory_vtables;  // vtables of the factories the DX12 path hooked (the game's, Streamline's)
