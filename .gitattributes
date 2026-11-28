@@ -4,6 +4,8 @@
 * text=auto
 # Shell scripts keep LF everywhere: a CRLF checkout (Windows runners, core.autocrlf=true) breaks bash.
 *.sh text eol=lf
+# Patches keep LF: they apply to GyroLib's LF sources (tools/gyrolib-x86/*.patch); CRLF context lines don't match.
+*.patch text eol=lf
 
 ###############################################################################
 # Set default behavior for command prompt diff.
