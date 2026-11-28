@@ -18,6 +18,7 @@
 #include "perf.hpp"
 #include "sensor_pacer.hpp"
 #include "settings.hpp"
+#include "settings_text.hpp"
 #include "thread_value.hpp"
 #include "util.hpp"
 #include "writewatch.hpp"
@@ -146,7 +147,7 @@ void GL_CALL on_recenter_step(void*, double fraction) {
 // Only in the default view (id 1): other camera views (vehicles) keep their own tab. The engine still turns the default
 // view. A Toggle profile turns off when gameplay is interrupted (no default view, pause, cursor, panel, focus), since
 // Gyro4All can't read the game's own aim state. All are off by default: a profile needs both its button and its mode in
-// Gyro4All.ini; until then its tab is labelled "<label> - disabled" and says how to enable it.
+// Gyro4All.ini; until then its tab is labelled "<label> - disabled" (in the panel's language) and says how to enable it.
 struct Profile {
     uint32_t id = 0;
     const char* key;  // Gyro4All.ini prefix: <key>ProfileButton, <key>ProfileMode
@@ -211,6 +212,32 @@ void load_sensitivity_profiles() {
     }
 }
 
+int g_profiles_language = -1;  // settings_text column of the profile tabs' texts; -1 = not written yet
+
+// The profile tabs' labels and descriptions in the language of GyroLib's panel: written once GyroLib's settings are read,
+// and again when the player picks another language (GyroLib keeps a view's settings when it is registered again).
+void localize_sensitivity_profiles(gl_context* ctx) {
+    const int language = g4a::settings_text::language_index(gl_get_language(ctx));
+    if (language == g_profiles_language) return;
+    g_profiles_language = language;
+    namespace text = g4a::settings_text;
+    for (const Profile& p : g_profiles) {
+        if (!p.registered) continue;
+        char label[64], description[256];
+        if (p.button < 0) {
+            std::snprintf(label, sizeof label, text::text(text::Text::ProfileTabLabelDisabled, language), p.label);
+            std::snprintf(description, sizeof description, "%s", text::text(text::Text::ProfileTabDisabled, language));
+        } else {
+            std::snprintf(label, sizeof label, "%s", p.label);
+            std::snprintf(description, sizeof description,
+                          text::text(p.toggle ? text::Text::ProfileTabToggle : text::Text::ProfileTabHold, language),
+                          p.button_name.c_str());
+        }
+        const gl_gameplay_context view{p.id, label, description, 0};
+        if (gl_register_gameplay_context(ctx, &view) != GL_OK) log("profile: cannot update the '%s' tab's texts", p.label);
+    }
+}
+
 // Every profile gets its tab, so the player sees it exists; a disabled one says how to enable it.
 void register_sensitivity_profiles(gl_context* ctx, const std::vector<ViewInfo>& views) {
     for (Profile& p : g_profiles) {
@@ -219,18 +246,13 @@ void register_sensitivity_profiles(gl_context* ctx, const std::vector<ViewInfo>&
             p.button = -1;
             continue;
         }
-        const std::string label = p.button < 0 ? std::string(p.label) + " - disabled" : p.label;
-        const std::string description =
-            p.button < 0 ? std::format("Disabled. To use it, set {0}ProfileButton= (e.g. LT) and {0}ProfileMode= (Hold or "
-                                       "Toggle) in Gyro4All\\Gyro4All.ini, then restart the game.", p.key)
-            : p.toggle   ? std::format("Pressing {} turns these settings on, pressing it again turns them off.", p.button_name)
-                         : std::format("These settings are used while {} is held.", p.button_name);
-        g_gyro->register_view(p.id, label.c_str(), GL_OUTPUT_CAMERA, 0, description.c_str());
+        g_gyro->register_view(p.id, p.label, GL_OUTPUT_CAMERA, 0);  // texts: localize_sensitivity_profiles
         p.registered = true;
         const bool parent_registered = std::any_of(std::begin(g_profiles), std::end(g_profiles),
                                                    [&](const Profile& o) { return o.id == p.parent && o.registered; });
         gl_set_context_parent(ctx, p.id, parent_registered ? p.parent : 1);
     }
+    g_profiles_language = -1;
 }
 
 bool profile_button_down(SDL_Gamepad* pad, int button) {
@@ -1653,6 +1675,7 @@ void frame() {
     }
     const bool aim_gameplay = default_view && host.camera_allowed && host.focused && !f.paused && !neutral;
     update_sensitivity_profiles(pad, aim_gameplay);
+    localize_sensitivity_profiles(g_gyro->get());
     // Manual zoom levels, like the profiles: read after gl_update, reported on the next frame.
     if (manual_zoom()) {
         const auto down = [&](int b) { return pad && b >= 0 && profile_button_down(pad, b); };
