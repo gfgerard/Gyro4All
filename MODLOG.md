@@ -75,6 +75,12 @@ or gyro to stick.
     7.5 of 45 (x0.158). The game's own cur/base scale is cancelled before the turn, so GyroLib's zoom is the only one.
     **User-confirmed** (DualSense, Steam Input off): the scope slows the gyro; with zoom compensation off it doesn't
     slow at all (very high sensitivity in the scope), as expected since the game's own scaling is cancelled.
+  - Jump on gyro activation (user, L2 as gyro activation, Steam Input on and off): sometimes the aim jumped far (up
+    right) the moment the gyro came on. Cause: each camera slot takes "the gyro's turn since its own last update"; the
+    game alternates several camThirdPersonPedAim objects (two addresses taking turns in the log) and reuses freed
+    cameras' addresses, so a camera idle for seconds got all the gyro turn made meanwhile in one update. Fix: a slot
+    not updated for over 0.1 s (`kStaleCamera`) restarts from now, like a new camera. **User-confirmed**: no more
+    jumps (DualSense, L2 activation).
   - Crash after alt-tab (exclusive fullscreen 3840x2160, `Fullscreen 1` in graphics.xml): about 4 minutes in the pause
     menu, out of focus (no presents), then back: two ResizeBuffers (3840x2108, then 3840x2160, both S_OK). 3 s later,
     an access violation in d3d11.dll+0x11647B (read of 0x58: a null object) on the game thread. The minidump's stack

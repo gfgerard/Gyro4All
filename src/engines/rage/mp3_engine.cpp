@@ -97,6 +97,8 @@ constexpr uintptr_t kCameraFov = 0x60, kMetaThirdPerson = 0x1B8, kMetaOther = 0x
 constexpr double kFullLookRate = 45.0, kMinLookSpeed = 0.02;
 // No camera update for this long: no gameplay camera (menus, cutscenes, loading).
 constexpr ULONGLONG kIdleMs = 100;
+// A camera not updated for this long (seconds) gets no turn made meanwhile: it starts again from now.
+constexpr double kStaleCamera = 0.1;
 constexpr double kRadians = std::numbers::pi / 180.0;
 
 using CameraUpdate_t = uint8_t(__fastcall*)(void* camera, void* edx);
@@ -293,8 +295,13 @@ void begin(uintptr_t camera, bool follow) {
         }
         if (c.counter < oldest->counter) oldest = &c;
     }
-    if (!slot) {  // a new camera starts from now: no turn made before it existed
+    // A new camera starts from now: no turn made before it existed. So does one not updated for a while (the game
+    // alternates several aiming cameras, and a freed camera's address comes back for a new one): the gyro's turn
+    // since then went to the other cameras, and giving it all at once made the view jump on the next aim.
+    if (!slot) {
         slot = oldest;
+        *slot = Camera{camera, g_yaw, g_pitch, 0};
+    } else if (double(now.QuadPart - slot->counter) / double(g_frequency) > kStaleCamera) {
         *slot = Camera{camera, g_yaw, g_pitch, 0};
     }
     const double yaw = g_yaw - slot->taken_yaw, pitch = g_pitch - slot->taken_pitch;
