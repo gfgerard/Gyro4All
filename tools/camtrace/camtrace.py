@@ -429,6 +429,21 @@ def cmd_refs(p, a):
     import numpy as np, capstone
     pe, img, ib = load_pe(a.exe)
     lo, hi = int(a.lo, 16), int(a.hi, 16)
+    if pe.FILE_HEADER.Machine == 0x14C:  # 32-bit exe: no RIP-relative addressing, the code holds absolute addresses
+        md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32)
+        for s in pe.sections:
+            if not s.Characteristics & 0x20000000: continue
+            tva = s.VirtualAddress; b = img[tva:tva + s.Misc_VirtualSize]
+            u = np.frombuffer(b + b"\0" * 4, np.uint8).astype(np.int64)
+            v = u[:-3] | (u[1:-2] << 8) | (u[2:-1] << 16) | (u[3:] << 24); seen = set()
+            for i in np.nonzero((v >= ib + lo) & (v < ib + hi))[0]:
+                for back in range(7, 0, -1):  # the instruction that holds this address as its displacement or immediate
+                    st = int(i) - back
+                    if st < 0: continue
+                    ins = next(md.disasm(b[st:st + 16], ib + tva + st), None)
+                    if ins and back + 4 <= ins.size <= back + 8 and f"{int(v[i]):#x}" in ins.op_str and tva + st not in seen:
+                        seen.add(tva + st); print(f"{tva + st:#x}: {ins.mnemonic} {ins.op_str}  -> {int(v[i]) - ib:#x}"); break
+        return
     md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_64)
     for s in pe.sections:
         if not s.Characteristics & 0x20000000: continue
