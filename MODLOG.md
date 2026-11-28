@@ -4742,3 +4742,81 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
 - **Verified in game (user):** walking, sprinting and aiming with the gyro, no cuts, zoom compensation at its default
   (`ZoomStrength` 100). Pad, connection and Steam Input state not stated. Not tested: vehicles/skylines, cutscenes, other
   32-bit UE3 games.
+- 2026-11-28 **Vanquish (PlatinumGames engine, 2017 PC port, `Vanquish.exe`, x86, D3D9, fixed image base 0x400000,
+  `.text` plain, no anti-debugging seen): the view's source found and write-tested** (plan in `games/Vanquish/`; no
+  engine module yet, the x86 build's generic module turns the gyro into right-stick input).
+  - The exe carried a `RUNASADMIN` compatibility flag (HKCU AppCompatFlags Layers), as NieR's did: camtrace got error 5.
+    Removed with the user's OK.
+  - `guided.py` (DualSense, third-person gameplay): static view matrices only (`exe+0xa7e7e0`, `exe+0xbd9520`,
+    `exe+0xdb2b00`, `exe+0xe47390`), no angle kept through every move (the view drifted during the comparison).
+  - `camtrace refs` now handles 32-bit exes (absolute addresses instead of RIP-relative ones).
+  - Chain (one-hit cdb write breakpoints, no reaction from the game): `exe+0xa7e7e0` <- `rep movsd` at `exe+0x6035` from
+    the render camera's view matrix `exe+0xbd9520`. The render camera is a static object at `exe+0xbd93f0` (vtable
+    `exe+0x98706c`, no RTTI): view matrix +0x130, eye +0x230, look-at +0x240, up +0x250, aspect +0x110, FOV +0x114 (0.7854
+    rad, 45 deg, near +0x118, far +0x11c); `exe+0x1b14e0` builds the matrix (lookAt `exe+0x79bff0`). Its eye/look-at are
+    set (`exe+0x7ac610` / `exe+0x7ac6e0`) by `exe+0x1bd66d`/`exe+0x1bd707` from cam+0x2ab0 (eye) / +0x2ac0 (look-at) plus
+    a shake offset; those ease toward the goals +0x2b50 / +0x2b60 at `exe+0x1bb27d..` (rates +0x2dd8, +0x2de0); the goals
+    come from the followed node `[cam+0x2c94]` (+0x40/+0x50) plus offsets (+0x2d10, smoothed) at `exe+0x1bda38..0x1be051`,
+    rotated by the angles at +0x2be0 (`exe+0xb9b5d0`, with `[cam+0x270]`).
+  - Angles (float radians, x pitch, y yaw, z 0): **+0x2bd0 = `exe+0xbdbfc0` (pitch) / `exe+0xbdbfc4` (yaw) is the source:
+    write-tested, kept, the view followed** (yaw +0.35, pitch +0.15). +0x2be0 (`exe+0xbdbfd0`) eases toward it (a write
+    there is undone in 0.3 s); +0x2bf0 is a third copy. +0x2bd0 is written by about ten code sites by absolute address
+    (`exe+0x99536`, `exe+0xdae57`, `exe+0xe4dff`, ...: likely scripted camera sets). Signs seen on screen (user): yaw
+    +0.35 turned the view left, pitch +0.15 turned it up. Not yet checked: pitch limits, whether the game recentres the
+    angles, other cameras (cover, aim, Augmented Reaction Mode).
+  - FOV candidates (not tested): render camera +0x114 `exe+0xbd9504` (written at `exe+0x5aae2b`), `exe+0xbdbee4`
+    (cam+0x2af4, 0.7854, also 2.5 at +0x2af0) and cam+0x2b94 `exe+0xbdbf84` (0.7854; 1.8 at +0x2b90).
+- 2026-11-28 **Vanquish: module `engines/platinum/vanquish_engine.cpp` (x86 build only; x64 keeps NieR's
+  `platinum_engine.cpp`), tested in game by the user** (DualSense; connection and Steam Input state not stated).
+  - Detection: `Vanquish*.exe` with `data\data000.cpk`; offsets only for the build with PE timestamp `0x591EF281`.
+  - The gyro adds its turn to the angles (cam+0x2bd0) and to their eased copy (cam+0x2be0), so the easing adds no lag.
+    Senses as seen on screen: yaw grows turning left, pitch grows looking up. User: works.
+  - FOV (found live with the gun that zooms): cam+0x2af4 `exe+0xbdbee4`, float radians, vertical (the projection's y
+    scale is cot(fov/2): 2.414 at 45 degrees), 45 degrees unzoomed, about 25 zoomed; the render camera's +0x114 copies
+    it. Reported for zoom compensation against 45 degrees (or `ZoomReferenceFOV=`). It also rises to about 87 degrees
+    for moments (boosting or sliding, probably): compensation makes the gyro faster then; not judged yet.
+  - Aiming with L2: for under half a second the gyro's turn was lost. WriteWatch on the yaw (`exe+0xbdbfc4`) showed,
+    besides the camera update's own writer `exe+0x1ba26e` and Gyro4All's, the player state method `exe+0x13c980`
+    (thiscall, four stack arguments, `ret 0x10`; called from about 20 sites, e.g. `exe+0x156498`) writing the angles
+    at `exe+0x13daea`/`0x13db12` and `exe+0x13dd75`/`0x13dd9d`: atan2 of an aim point minus an origin, the point at
+    [this+0x110] in one branch and [this+0x15b0] in the other (logged in game: the first branch, the point easing toward
+    a target that follows the camera; the player's position [[this+0x40]+0x50]). Tried and dropped: adding the gyro's
+    accumulated turn after each of the method's writes (turned too far: the target already followed it) and adding
+    each turn once (frozen: the easing point pulled it back). Fix: the method is hooked (prologue checked); while it
+    sets the angles (a NaN sentinel in the yaw shows whether it wrote), the gyro's turn is turned into both points about
+    the view's origin right before it runs; a turn the method didn't take goes into the angles. A transition that
+    starts more than 100 ms after the last write starts with no leftover turn (Max Payne 3's jump, same day).
+    **User-confirmed: aiming with L2 follows the gyro.**
+  - Camera mode: cam+0x2c20 (`exe+0xbdc010`, int, copied to +0x2c24): 0 = the orbit camera (also aiming), 2 = the
+    mounted machine-gun turret (the character turns the turret; the camera follows a node's world matrix,
+    `[node+0x10]`, node from `exe+0x635270`, plus the offset cam+0x2d10 (0, 1, -1.5), at `exe+0x1b47e3..0x1b47fa`); the
+    code also compares it with 4 (`exe+0x1ab950`). The gyro turns the angles in mode 0 only; in other modes it goes to
+    the game as right-stick input (stick fallback) until the turret's angles are found. Turret dead ends: `guided.py`
+    twice (yaw moves up to 136 degrees) found only view-matrix copies and heap bone matrices (write-tested: kept, the
+    view didn't move); the bone matrix is written by a generic skeleton `memcpy` (from `exe+0x232edd`); the right
+    stick (slot 0's XINPUT_STATE at `exe+0xe24428`, stride 0x30 per slot; WriteWatch's `xi` is the last slot polled,
+    slot 3) is read only by the input layer's copy at `exe+0x7a1a59`. Next: follow that copy forward, or the turret
+    bone's local rotation.
+  - Turret found by following the right stick forward with WriteWatch read watches (`r:`), with the game focused (out
+    of focus the game zeroes its pad object every frame, `exe+0x2709`, so nothing reads the stick): XInput slot 0 ->
+    pad array `exe+0xd334b0` (0x30 per pad: +0x10/+0x14 left stick, +0x18/+0x1c right stick, floats scaled to +-1000 at
+    `exe+0x7a1adc..0x7a1bac`; slot 8 `exe+0xd33630` is the max of pads 0/1 and nothing reads its sticks) -> frame copy
+    slot 4 `exe+0xd33570` -> game-thread pad object `exe+0xbd8078` (copied at `exe+0x2670`; +0x60/+0x64 stick
+    magnitudes, +0x68/+0x6c stick angles) -> copied into the render camera (cam+0x2c60, `exe+0x1be5fd`) and into the
+    player's controller object (+0x10, `exe+0x14ef0d`) -> read by the player's turret input `exe+0x152f65` (RX/RY of the
+    controller's copy, dead zone, divided by 1000, times a speed) -> two thiscall methods with one float, `ret 4`:
+    `exe+0x4a1580` adds to the turret object's +0x6d84 (pitch) and `exe+0x4a1650` to +0x6d88 (yaw), each scaled by
+    [obj+0x440] * [`exe+0xb0015c`], wrapped by `exe+0x7993f0` and clamped (yaw at 1.2217 rad = 70 degrees each side).
+    Write tests on both: kept, the turret turned (yaw + = left, user). The turret object is on the heap with no static
+    pointer (`ptrs`, depth 2: none).
+  - Fix: both methods hooked (prologues checked); when called from the player's turret input (return addresses
+    `exe+0x1530f9` pitch, `exe+0x15310c` yaw) the gyro's pending turn is added to the angle right before the method adds
+    the stick and applies the game's limits. In mode 2 the gyro turns the turret while those calls ran in the last 100
+    ms, else right-stick input. **User-confirmed: the gyro turns the turret.**
+  - Cover (against a wall or behind objects): aiming with L2 and firing with R2 from cover slowed the gyro, like the
+    first L2 fix. WriteWatch on the yaw showed a second player state method writing the angles: `exe+0x13ddc0` (the
+    cover one; prologue as the free one's but `sub esp,84h`; `ret 0x10`; called from `exe+0x1569bf` and `exe+0x156b93`),
+    with the same aim points and branches (writes at `exe+0x13e788`/`0x13e7b0` from [this+0x110],
+    `exe+0x13ea13`/`0x13ea3b` from [this+0x15b0], and one more at `exe+0x13e407`/`0x13e466`). Its B branch runs on a
+    timer [this+0x15c0] (set at the trigger, minus the frame time each frame), here 1 to 3 s. It got the same hook as
+    the free method. **User-confirmed: fixed** (cover L2 and R2).
