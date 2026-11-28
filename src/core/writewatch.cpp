@@ -100,6 +100,7 @@ void save_registers(const CONTEXT& c, uint64_t (&regs)[17], float (&xmm)[4]) {
 struct Sample {
     int64_t time = 0;  // QueryPerformanceCounter
     uint64_t rcx = 0;
+    uint64_t ret = 0;  // the return address on top of the stack at the function's entry: its caller
     DWORD thread = 0;
     float values[6] = {};
 };
@@ -216,6 +217,11 @@ LONG CALLBACK on_exception(EXCEPTION_POINTERS* info) {
             QueryPerformanceCounter(&now);
             s.time = now.QuadPart;
             s.rcx = this_of(c);
+#if defined(_M_X64)
+            mem::guarded_copy(&s.ret, uintptr_t(c.Rsp), 8);
+#else
+            mem::guarded_copy(&s.ret, uintptr_t(c.Esp), 4);
+#endif
             s.thread = GetCurrentThreadId();
             for (int f = 0; f < g_field_count; ++f) mem::guarded_copy(&s.values[f], this_of(c) + g_fields[f], 4);
         }
@@ -325,8 +331,24 @@ void sample_summary() {
                 ++counts[k];
                 break;
             }
-    for (int k = 0; k < 16 && seen[k]; ++k)
-        log("writewatch:   this 0x%llX: %u calls", (unsigned long long)seen[k], counts[k]);
+    for (int k = 0; k < 16 && seen[k]; ++k) {
+        // Its callers (return addresses), the 8 most frequent.
+        uint64_t rets[8] = {};
+        uint32_t rcounts[8] = {};
+        for (uint32_t i = 0; i < n; ++i) {
+            if (g_samples[i].rcx != seen[k]) continue;
+            for (int j = 0; j < 8; ++j)
+                if (!rets[j] || rets[j] == g_samples[i].ret) {
+                    rets[j] = g_samples[i].ret;
+                    ++rcounts[j];
+                    break;
+                }
+        }
+        std::string callers;
+        for (int j = 0; j < 8 && rets[j]; ++j)
+            callers += " " + mem::module_offset(uintptr_t(rets[j])) + " x" + std::to_string(rcounts[j]);
+        log("writewatch:   this 0x%llX: %u calls, from%s", (unsigned long long)seen[k], counts[k], callers.c_str());
+    }
     if (!g_field_count) return;
     const int64_t start = g_samples[0].time, window = freq.QuadPart / 5;
     int64_t next = start;

@@ -6,7 +6,7 @@
 // The view (MODLOG 2026-10-22, Mass Effect LE 1): the local player's controller's Actor.Rotation, an int32 rotator (65536
 // units per turn; pitch positive up, stored 0..65535; yaw unwrapped), the UE3 counterpart of UE4's ControlRotation: the
 // camera follows it (Dishonored too, MODLOG 2026-10-26). Everything is found at run time, nothing per build:
-// - GObjects: a TArray<UObject*> in the exe's writable sections whose first objects hold their own index at kIndex.
+// - GObjects: a TArray<UObject*> in the exe's writable sections whose first objects hold their own index (UObject.Index).
 // - UObject's Class: the field where the class Class points to itself, Name and Outer before it (Mass Effect LE +0x50,
 //   +0x48, +0x40; Dishonored packs UObject to 4 bytes: +0x4C, +0x44, +0x3C).
 // - Names, whichever reads "Class" for the class Class and identifiers for other objects:
@@ -55,8 +55,11 @@
 namespace gyro4all::unreal3 {
 namespace {
 
-// UObject: Index (Mass Effect LE, Dishonored); the others are found (find_class_field, find_super_field).
-constexpr uintptr_t kIndex = 0x08;
+// Pointer size: 8 in x64 games, 4 in 32-bit ones (the x86 build: BioShock Infinite). TArray: Data, then Num and Max.
+constexpr uintptr_t P = sizeof(void*);
+// UObject's Index (x64: +0x08 in Mass Effect LE and Dishonored; x86: found by find_objects); the others are found
+// (find_class_field, find_super_field).
+uintptr_t g_index = 0;
 uintptr_t g_outer = 0, g_name = 0, g_class = 0;
 uintptr_t g_super_field = 0;  // UStruct.SuperField
 constexpr double kUnitsPerDegree = 65536.0 / 360.0;
@@ -97,10 +100,13 @@ uintptr_t g_name_text = 12;   // the text's offset in a name entry
 uintptr_t g_prop_offset = 0;  // UProperty field holding the property's offset in its struct
 
 struct Offsets {
-    uint32_t game_players = 0, player_actor = 0, rotation = 0, pawn = 0, world_info = 0, pauser = 0;
+    uint32_t game_players = 0, player_actor = 0, rotation = 0, local_rotation = 0, pawn = 0, world_info = 0, pauser = 0;
     // Zoom compensation, all optional: PlayerController.PlayerCamera -> the Camera object; Camera.CameraCache (a TPOV
     // struct) + TPOV.FOV inside it = the displayed FOV; PlayerController.DefaultFOV = the unzoomed reference.
     uint32_t player_camera = 0, camera_cache = 0, tpov_fov = 0, default_fov = 0;
+    // When CameraCache's FOV isn't set (BioShock Infinite: always 0): Camera.FrameDelayedFOV, the displayed FOV (75, 82.5
+    // sprinting, 55 aiming), against Camera.DefaultFOV (75; PlayerController.DefaultFOV reads 50 there).
+    uint32_t camera_frame_fov = 0, camera_default_fov = 0;
 } g_off;
 // UBoolProperty's bitmask field (Mass Effect LE +0xD0, Dishonored +0xA4); a WorldInfo bool: offset and mask (0 = not
 // found).
@@ -116,25 +122,25 @@ uintptr_t g_engine = 0;  // the GameEngine object
 
 uintptr_t object_at(int32_t i) {
     const uintptr_t data = mem::rdp(g_objects);
-    return data ? mem::rdp(data + uintptr_t(i) * 8) : 0;
+    return data ? mem::rdp(data + uintptr_t(i) * P) : 0;
 }
 
 int32_t object_count() {
     int32_t n = 0;
-    return mem::rd(g_objects + 8, n) ? n : 0;
+    return mem::rd(g_objects + P, n) ? n : 0;
 }
 
 // A name entry's text through the table at names, read as kind ("" if unreadable).
 std::string name_text(uintptr_t names, Names kind, uintptr_t text_at, uint32_t value) {
     uintptr_t entry = 0;
     if (kind == Names::Chunks) {
-        const uintptr_t chunk = mem::rdp(names + ((value >> 29) & 7) * 8, 1);
+        const uintptr_t chunk = mem::rdp(names + ((value >> 29) & 7) * P, 1);
         entry = chunk ? chunk + (value & 0x1FFFFFFF) : 0;
     } else {
         const uintptr_t data = mem::rdp(names);
         int32_t num = 0;
         // Entries at any byte (Dishonored packs them back to back).
-        entry = data && mem::rd(names + 8, num) && value < uint32_t(num) ? mem::rdp(data + uintptr_t(value) * 8, 1) : 0;
+        entry = data && mem::rd(names + P, num) && value < uint32_t(num) ? mem::rdp(data + uintptr_t(value) * P, 1) : 0;
     }
     char text[64] = {};
     if (!entry || !mem::guarded_copy(text, entry + text_at, sizeof text - 1)) return {};
@@ -160,24 +166,29 @@ bool is_a(uintptr_t object, const char* base_name) {
     return false;
 }
 
-// GObjects by shape: plausible counts, and the first objects hold their own index.
+// GObjects by shape: plausible counts, and the first objects hold their own index (x64 at +0x08; x86 at the first
+// field that does, e.g. +0x20 in stock 32-bit UE3).
 bool find_objects() {
+    constexpr uintptr_t first_index = P == 8 ? 0x08 : 0x04, last_index = P == 8 ? 0x08 : 0x40;
     for (const mem::Range& r : mem::writable_sections()) {
-        for (uintptr_t a = (r.begin + 7) & ~uintptr_t(7); a + 16 <= r.end; a += 8) {
+        for (uintptr_t a = (r.begin + P - 1) & ~(P - 1); a + P + 8 <= r.end; a += P) {
             const uintptr_t data = mem::rdp(a);
             int32_t num = 0, max = 0;
-            if (!data || !mem::rd(a + 8, num) || !mem::rd(a + 12, max) || num < 20000 || num > 5000000 || max < num ||
+            if (!data || !mem::rd(a + P, num) || !mem::rd(a + P + 4, max) || num < 20000 || num > 5000000 || max < num ||
                 max > num * 4)
                 continue;
-            int good = 0;
-            for (int32_t i = 1; i <= 16; ++i) {
-                int32_t index = -1;
-                const uintptr_t o = mem::rdp(data + uintptr_t(i) * 8);
-                if (o && mem::rd(o + kIndex, index) && index == i) ++good;
-            }
-            if (good >= 14) {
-                g_objects = a;
-                return true;
+            for (uintptr_t f = first_index; f <= last_index; f += 4) {
+                int good = 0;
+                for (int32_t i = 1; i <= 16; ++i) {
+                    int32_t index = -1;
+                    const uintptr_t o = mem::rdp(data + uintptr_t(i) * P);
+                    if (o && mem::rd(o + f, index) && index == i) ++good;
+                }
+                if (good >= 14) {
+                    g_objects = a, g_index = f;
+                    log("ue3: GObjects at %s, UObject Index +0x%llx", mem::module_offset(a).c_str(), (unsigned long long)f);
+                    return true;
+                }
             }
         }
     }
@@ -185,10 +196,10 @@ bool find_objects() {
 }
 
 // UObject's Class field (4-byte steps: Dishonored packs UObject): the class Class points to itself there, and the
-// first objects' classes are objects whose class is that one. Name and Outer are the two 8-byte fields before it.
+// first objects' classes are objects whose class is that one. Before it: Name (an 8-byte FName) and Outer (a pointer).
 bool find_class_field() {
     const int32_t n = std::min(object_count(), 20000);
-    for (uintptr_t f = kIndex + 4; f < 0x100; f += 4) {
+    for (uintptr_t f = g_index + 4; f < 0x100; f += 4) {
         uintptr_t class_class = 0;
         for (int32_t i = 0; i < n && !class_class; ++i)
             if (const uintptr_t o = object_at(i); o && mem::rdp(o + f) == o) class_class = o;
@@ -200,7 +211,7 @@ bool find_class_field() {
             good += c && mem::rdp(c + f) == class_class;
         }
         if (good >= 56) {
-            g_class = f, g_name = f - 8, g_outer = f - 16;
+            g_class = f, g_name = f - 8, g_outer = f - 8 - P;
             log("ue3: UObject Class +0x%llx, Name +0x%llx, Outer +0x%llx (%d of the first 64 objects' classes are classes)",
                 (unsigned long long)g_class, (unsigned long long)g_name, (unsigned long long)g_outer, good);
             return true;
@@ -249,7 +260,7 @@ bool find_names() {
             // LE 3), and what it reads there are fragments of other names, which still look like identifiers.
             uintptr_t seen[8] = {};
             for (uint32_t v : samples) {
-                const uintptr_t slot = (v >> 29) & 7, chunk = mem::rdp(a + slot * 8);
+                const uintptr_t slot = (v >> 29) & 7, chunk = mem::rdp(a + slot * P);
                 if (!chunk || (std::find(seen, seen + 8, chunk) != seen + 8 && seen[slot] != chunk)) return false;
                 seen[slot] = chunk;
             }
@@ -264,15 +275,15 @@ bool find_names() {
         g_names = a, g_names_kind = kind, g_name_text = text_at;
         return true;
     };
-    const uintptr_t chunk_slot = ((value >> 29) & 7) * 8;
+    const uintptr_t chunk_slot = ((value >> 29) & 7) * P;
     for (const mem::Range& r : mem::writable_sections()) {
-        for (uintptr_t a = (r.begin + 7) & ~uintptr_t(7); a + 64 <= r.end; a += 8) {
+        for (uintptr_t a = (r.begin + P - 1) & ~(P - 1); a + 64 <= r.end; a += P) {
             // Cheap filters first: a pointer where the chunk would be, or a TArray holding the class Class's index.
             if (mem::rdp(a + chunk_slot, 1) && fits(a, Names::Chunks, 12)) return true;
             int32_t num = 0, max = 0;
-            if (mem::rdp(a) && mem::rd(a + 8, num) && mem::rd(a + 12, max) && value < uint32_t(num) && num <= max &&
+            if (mem::rdp(a) && mem::rd(a + P, num) && mem::rd(a + P + 4, max) && value < uint32_t(num) && num <= max &&
                 max <= num * 4)
-                for (uintptr_t text_at : {0x10, 0x14, 0x18, 0x0C})
+                for (uintptr_t text_at : {0x10, 0x14, 0x18, 0x0C, 0x08})
                     if (fits(a, Names::Array, text_at)) return true;
         }
     }
@@ -327,12 +338,17 @@ bool find_members() {
         uint32_t* out;
         bool needed;
     } wants[] = {{"Engine", "GamePlayers", &g_off.game_players, true}, {"Player", "Actor", &g_off.player_actor, true},
-                 {"Actor", "Rotation", &g_off.rotation, true},         {"Controller", "Pawn", &g_off.pawn, true},
+                 {"Actor", "Rotation", &g_off.rotation, false},
+                 // BioShock Infinite: Irrational's floating sections renamed Actor.Location/Rotation.
+                 {"Actor", "XPrivateLocalRotation", &g_off.local_rotation, false},
+                 {"Controller", "Pawn", &g_off.pawn, true},
                  {"Actor", "WorldInfo", &g_off.world_info, true},      {"WorldInfo", "Pauser", &g_off.pauser, false},
                  {"PlayerController", "PlayerCamera", &g_off.player_camera, false},
                  {"Camera", "CameraCache", &g_off.camera_cache, false},
                  {"TPOV", "FOV", &g_off.tpov_fov, false},
-                 {"PlayerController", "DefaultFOV", &g_off.default_fov, false}};
+                 {"PlayerController", "DefaultFOV", &g_off.default_fov, false},
+                 {"Camera", "FrameDelayedFOV", &g_off.camera_frame_fov, false},
+                 {"Camera", "DefaultFOV", &g_off.camera_default_fov, false}};
     uintptr_t planes[4] = {};  // Core.Object.Matrix.XPlane..WPlane
     std::vector<std::pair<uintptr_t, uint32_t*>> props;
     uintptr_t players_only = 0, players_only_pending = 0, menu_level = 0, paused = 0, player_controller = 0;
@@ -362,7 +378,8 @@ bool find_members() {
     }
     // UProperty's offset field: FMatrix's planes are at 0, 0x10, 0x20, 0x30.
     g_prop_offset = 0;
-    for (uintptr_t field = 0x60; field < 0x100 && !g_prop_offset && planes[3]; field += 4) {
+    // x86: UProperty is smaller (pointers of 4 bytes), its offset field earlier.
+    for (uintptr_t field = P == 8 ? 0x60 : 0x20; field < 0x100 && !g_prop_offset && planes[3]; field += 4) {
         bool all = true;
         for (int k = 0; k < 4 && all; ++k) {
             int32_t v = -1;
@@ -396,9 +413,28 @@ bool find_members() {
         int32_t v = 0;
         if (mem::rd(prop + g_prop_offset, v) && v > 0) *out = uint32_t(v);
     }
+    if (!g_off.rotation) g_off.rotation = g_off.local_rotation;
+    if (!g_off.rotation) {
+        log("ue3: property Actor.Rotation (or XPrivateLocalRotation) not found");
+        return false;
+    }
     for (const Want& w : wants)
         if (!*w.out && w.needed) {
-            log("ue3: property %s.%s not found", w.owner, w.name);
+            // Once per property: the owner's own properties, to see what this game calls it.
+            static std::vector<const char*> logged;
+            if (std::find(logged.begin(), logged.end(), w.name) == logged.end()) {
+                logged.push_back(w.name);
+                std::string names;
+                for (int32_t i = 0; i < n; ++i) {
+                    const uintptr_t o = object_at(i);
+                    if (o && name_of(outer_of(o)) == w.owner && name_of(class_of(o)).ends_with("Property")) {
+                        int32_t at = 0;
+                        mem::rd(o + g_prop_offset, at);
+                        names += std::format(" {}:{}@0x{:x}", name_of(o), name_of(class_of(o)), at);
+                    }
+                }
+                log("ue3: property %s.%s not found; %s's properties:%s", w.owner, w.name, w.owner, names.c_str());
+            }
             return false;
         }
     // Optional: without them pauses or menus just aren't seen.
@@ -476,7 +512,7 @@ public:
         if (stage_ != Stage::Ready) return f;
         const uintptr_t players = mem::rdp(g_engine + g_off.game_players);
         int32_t count = 0;
-        const uintptr_t player = players && mem::rd(g_engine + g_off.game_players + 8, count) && count > 0 ? mem::rdp(players) : 0;
+        const uintptr_t player = players && mem::rd(g_engine + g_off.game_players + P, count) && count > 0 ? mem::rdp(players) : 0;
         const uintptr_t pc = player ? mem::rdp(player + g_off.player_actor) : 0;
         if (pc != pc_) {
             pc_ = pc;
@@ -579,9 +615,13 @@ private:
                 g_off.game_players, g_off.player_actor, g_off.rotation, g_off.pawn, g_off.world_info, g_off.pauser,
                 g_paused.offset, g_paused.mask, g_players_only.offset, g_players_only.mask, g_menu_level.offset,
                 g_menu_level.mask, mem::module_offset(g_engine).c_str());
-            log("ue3: zoom compensation %s: PlayerCamera +0x%x, CameraCache +0x%x, TPOV.FOV +0x%x, DefaultFOV +0x%x",
-                g_off.player_camera && g_off.camera_cache && g_off.tpov_fov ? "available" : "not available (no Camera.CameraCache.FOV)",
-                g_off.player_camera, g_off.camera_cache, g_off.tpov_fov, g_off.default_fov);
+            log("ue3: zoom compensation %s: PlayerCamera +0x%x, CameraCache +0x%x, TPOV.FOV +0x%x, DefaultFOV +0x%x; while "
+                "CameraCache.FOV is unset: Camera.FrameDelayedFOV +0x%x against Camera.DefaultFOV +0x%x",
+                g_off.player_camera && ((g_off.camera_cache && g_off.tpov_fov) || g_off.camera_frame_fov)
+                    ? "available"
+                    : "not available (no Camera.CameraCache.FOV or FrameDelayedFOV)",
+                g_off.player_camera, g_off.camera_cache, g_off.tpov_fov, g_off.default_fov, g_off.camera_frame_fov,
+                g_off.camera_default_fov);
         } else if (now - first_try_ > kGiveUpMs) {
             stage_ = Stage::Failed;
             log("ue3: engine not found (GObjects %s, names %s, property offset field %s): %s", g_objects ? "found" : "missing",
@@ -591,17 +631,25 @@ private:
         }
     }
 
-    // The displayed FOV (Camera.CameraCache's TPOV.FOV) and the unzoomed reference, both vertical degrees for GyroLib.
+    // The displayed FOV (Camera.CameraCache's TPOV.FOV, else Camera.FrameDelayedFOV) and the unzoomed reference, both
+    // vertical degrees for GyroLib.
     // False: the properties weren't found in this game or the values aren't plausible (bypasses this update).
     bool zoom_fov(uintptr_t pc, double& current_vertical, double& reference_vertical) {
-        if (!g_off.player_camera || !g_off.camera_cache || !g_off.tpov_fov) return false;
-        const uintptr_t camera = mem::rdp(pc + g_off.player_camera);
-        float current = 0;
-        if (!camera || !mem::rd(camera + g_off.camera_cache + g_off.tpov_fov, current)) return false;
-        float reference = float(zoom_reference_fov_);
-        if (!fov::is_valid(reference) &&
-            (!g_off.default_fov || !mem::rd(pc + g_off.default_fov, reference)))
-            return false;
+        const uintptr_t camera = g_off.player_camera ? mem::rdp(pc + g_off.player_camera) : 0;
+        if (!camera) return false;
+        float current = 0, reference = float(zoom_reference_fov_);
+        // CameraCache's FOV from 5 degrees up: BioShock Infinite leaves 0 or a tiny value there now and then, which
+        // against the reference scaled the gyro to almost nothing (the cuts, MODLOG 2026-11-28).
+        constexpr float kMinCacheFov = 5;
+        if (g_off.camera_cache && g_off.tpov_fov && mem::rd(camera + g_off.camera_cache + g_off.tpov_fov, current) &&
+            fov::is_valid(current) && current >= kMinCacheFov) {
+            if (!fov::is_valid(reference) && (!g_off.default_fov || !mem::rd(pc + g_off.default_fov, reference))) return false;
+        } else {
+            if (!g_off.camera_frame_fov || !mem::rd(camera + g_off.camera_frame_fov, current)) return false;
+            if (!fov::is_valid(reference) &&
+                (!g_off.camera_default_fov || !mem::rd(camera + g_off.camera_default_fov, reference)))
+                return false;
+        }
         const double aspect = fov::game_window_aspect();
         current_vertical = fov::vertical_from_horizontal(current, aspect);
         reference_vertical = fov::vertical_from_horizontal(reference, aspect);

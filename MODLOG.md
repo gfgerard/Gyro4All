@@ -4699,3 +4699,40 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
   view on `FakeBigSister` (`the view is FakeBigSister's (not the player's)`) turned the gyro off for 30 s, then the
   player's view came back. Zoom was not seen in the log (FOV 75 horizontal throughout).
   User report: works with a DualSense over USB, Steam Input off and on.
+
+## 2026-11-28 BioShock Infinite (Steam, 32-bit UE3): `Unreal3` module ported to x86
+
+- `Unreal3` now builds in the x86 build (`engine_registry_x86.cpp`, after `Unreal2`). Reflection layouts come from the
+  pointer size: TArray Num at +P, GObjects/GNames entries P apart, UObject Outer at Class - 8 - P. On x86,
+  `UObject.Index` is searched (+0x04..+0x40); x64 keeps +0x08. The `UProperty` offset field search starts at +0x20 on x86.
+  The controller re-enumeration (`ue3_xinput.cpp`) reads x64 code: on x86 it is a no-op that logs once.
+- Detected by `XGame\CookedPCConsole_FR`. Found in 0.9 s: GObjects `BioShockInfinite.exe+0xF8C15C` (54256 objects), UObject
+  Index +0x4, Outer +0x14, Name +0x18, Class +0x20, GNames `+0xF9DFEC` (text +0x10), property offset field +0x48,
+  SuperField +0x34, bool mask +0x58.
+- Infinite has no `Actor.Rotation`: Irrational's floating sections renamed it `Actor.XPrivateLocalRotation` (+0x50;
+  location `XPrivateLocalLocation` +0x44). It is now the fallback when `Actor.Rotation` is missing. When a needed property is
+  missing, the log lists the owner's properties (name, type, offset).
+- Offsets: GamePlayers +0x1b0, Player.Actor +0x2c, Controller.Pawn +0x1fc, Actor.WorldInfo +0xa4, WorldInfo.Pauser +0x3c0,
+  bPlayersOnly +0x204/0x80, bIsMenuLevel +0x204/0x1000 (no WorldInfo.Paused). Controller `XPlayerController`, pawn
+  `XHuman`. Zoom: PlayerCamera +0x240, CameraCache +0x3b4, TPOV.FOV +0x18, DefaultFOV +0x28c.
+- Log in game: the main menu is seen as a menu level, gameplay as a game level, gyro writes applied, pitch stop learnt at
+  89 degrees up and down.
+- Cuts in the gyro while walking or sprinting (L3) were zoom compensation, not the writes: Infinite's
+  `Camera.CameraCache` TPOV.FOV reads 0 at all times and `PlayerController.DefaultFOV` reads 50. The displayed FOV is
+  `Camera.FrameDelayedFOV` (camera +0x214: 75, 82.5 while sprinting, 55 aiming) and the reference `Camera.DefaultFOV`
+  (+0x208, 75); other FOV floats don't move (`XCamera.CurrentFOV` +0x528 stays 75, `PlayerController.FOVAngle`/`DesiredFOV`
+  85). The module now uses those two while CameraCache's FOV isn't valid. With `ZoomStrength=0` the cuts were gone.
+- Dead ends while looking for the cuts (the rotation diagnostics): the game does rewrite the controller's rotation now
+  and then while moving. WriteWatch: `exe+0x10D9CD` (SetRotation's store), called from `MoveActor` (`exe+0x2206E0`), from
+  `exe+0x2421C0` (SetRotation through MoveActor with zero delta), from the UnrealScript native thunk `exe+0x11E5B0`
+  (Actor.SetRotation, native 299), every frame, from the stock `PlayerController.UpdateRotation` (ViewRotation = Rotation,
+  ProcessViewRotation, SetRotation). A frame dump showed the local yaw sometimes swinging about 165 degrees in 0.35 s with
+  nothing visible. Writing the turn also to CachedPlayerViewpointRotation, the pawn's rotation and DesiredRotation, or the
+  camera cache changed nothing; none of it was the cut. All of these diagnostics were removed.
+- WriteWatch's execute mode (`x:`) now logs each `this`'s callers (return addresses at the function's entry).
+- Infinite's CameraCache FOV is not always exactly 0: now and then a tiny positive value passed the FOV check and, against
+  PlayerController.DefaultFOV (50), reported "field of view 0.0, unzoomed 29.4, gyro x0.000" in play. The module now trusts
+  CameraCache's FOV only from 5 degrees up; below that it uses the camera's FrameDelayedFOV/DefaultFOV.
+- **Verified in game (user):** walking, sprinting and aiming with the gyro, no cuts, zoom compensation at its default
+  (`ZoomStrength` 100). Pad, connection and Steam Input state not stated. Not tested: vehicles/skylines, cutscenes, other
+  32-bit UE3 games.

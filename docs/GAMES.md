@@ -32,6 +32,7 @@
 | Battlefield Hardline | ✅ Works (tested on the EA app version, Game Pass) | Frostbite 3 | Install next to `bfh.exe` in the game's main folder. Move the right stick once in game to start the gyro (again after cutscenes). Off in vehicles. Campaign only: never play multiplayer with it (PunkBuster). |
 | BioShock Remastered | ✅ Works (tested on the Steam version) | Unreal Engine 2.5 (modified) | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install in `Build\Final`, next to `BioshockHD.exe`. |
 | BioShock 2 Remastered | ✅ Works (tested on the Steam version) | Unreal Engine 2.5 (modified) | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install in `Build\Final`, next to `Bioshock2HD.exe`. |
+| BioShock Infinite | ✅ Works (tested on the Steam version) | Unreal Engine 3 (modified) | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install in `Binaries\Win32`, next to `BioShockInfinite.exe`. |
 | Borderlands 4 | ✅ Works | Unreal Engine 5 | Install in `OakGame\Binaries\Win64`, next to `Borderlands4.exe`. Single-player only: never play online co-op with it. |
 | Control (2019, Ultimate Edition) | ✅ Works (tested on the Steam version, DX12) | Northlight | Install next to `Control_DX12.exe` in the game's main folder. DX11 (`Control_DX11.exe`) not tested. |
 | Cronos: The New Dawn | ✅ Works | Unreal Engine 5.5.4 | |
@@ -144,4 +145,3 @@ Engine versions from [PCGamingWiki](https://www.pcgamingwiki.com/). Not supporte
 | Far Cry 6 | Dunia 2 | 2021 | |
 | Far Cry 3 | Dunia 2 | 2012 | 32bit |
 | Resident Evil Revelations / Revelations 2 | MT Framework | 2012 / 2015 | 32bit |
-| BioShock Infinite | Unreal Engine 3 | 2013 | 32bit | 

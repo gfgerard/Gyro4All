@@ -22,6 +22,18 @@
 #include <vector>
 
 namespace gyro4all::unreal3 {
+
+#ifndef _WIN64
+// x86 (32-bit UE3 games): the search reads x64 code (rip-relative calls, unwind tables), not ported yet; the game is
+// left to find controllers itself.
+void recheck_controllers() {
+    static bool logged = false;
+    if (!logged) {
+        logged = true;
+        log("ue3: controller list: not looked for in 32-bit games; the game is left to look for controllers itself");
+    }
+}
+#else
 namespace {
 
 using Enumerate_t = void (*)(void*);
@@ -162,5 +174,6 @@ void recheck_controllers() {
         g_enumerate = nullptr;
     }
 }
+#endif
 
 }  // namespace gyro4all::unreal3

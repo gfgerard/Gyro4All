@@ -3,7 +3,8 @@
 // other 32-bit game gets the generic module (the gyro as right-stick input). mtFramework: Resident Evil 5 and 6.
 // unrealEngine2: BioShock Remastered (Unreal Engine 2.5). cathode: Alien: Isolation. rage: Max Payne 3. unrealEngine
 // (32-bit UE4) and unity (32-bit Mono and IL2CPP players): ported with their camera probes, reflection layouts from the
-// pointer size; not yet tested in a 32-bit game.
+// pointer size; not yet tested in a 32-bit game. unrealEngine3: BioShock Infinite (reflection layouts from the pointer
+// size).
 #include "cathode.hpp"
 #include "engine.hpp"
 #include "generic.hpp"
@@ -12,11 +13,12 @@
 #include "unity.hpp"
 #include "unreal.hpp"
 #include "unreal2.hpp"
+#include "unreal3.hpp"
 
 namespace gyro4all {
 
 std::span<Engine* const> all_engines() {
-    static Engine* const engines[] = {&mt::engine(),      &mt::re6_engine(),   &unreal2::engine(),
+    static Engine* const engines[] = {&mt::engine(),      &mt::re6_engine(),   &unreal2::engine(),  &unreal3::engine(),
                                         &cathode::engine(), &rage::mp3_engine(), &unreal::engine(),
                                         &unity::engine(),   &generic::engine()};
     return engines;
