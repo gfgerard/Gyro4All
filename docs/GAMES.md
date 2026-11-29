@@ -20,6 +20,9 @@
 >
 > In both engines, **play windowed or borderless**: the probe's on-screen messages don't show in exclusive fullscreen.
 
+<br/>
+<br/>
+
 | Game | Status | Engine | What to know |
 |---|---|---|---|
 | 007 First Light | ✅ Works (tested on the Steam version) | Glacier 2 | Install in `Retail`, next to `007FirstLight.exe`. |
