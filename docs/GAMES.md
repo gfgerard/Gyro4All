@@ -23,118 +23,119 @@
 <br/>
 <br/>
 
-| Game | Status | Engine | What to know |
-|---|---|---|---|
-| 007 First Light | ✅ Works (tested on the Steam version) | Glacier 2 | Install in `Retail`, next to `007FirstLight.exe`. |
-| Alan Wake 2 | ✅ Works | Northlight | Install next to `AlanWake2.exe` in the game's main folder. Rename `msvcp140.dll` and `msvcp140_2.dll` in that folder (e.g. to `.bak`: incompatible old VC++ runtime shipped). |
-| Alan Wake Remastered | ✅ Works (tested on the Epic version) | Northlight | Install next to `Game_f_x64_EOS.exe` in the game's main folder. |
-| Alien: Isolation | ✅ Works | Cathode | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install next to `AI.exe` in the game's main folder. |
-| AMID EVIL | ✅ Works | Unreal Engine 4 | Install next to `AmidEvil-Win64-Shipping.exe`, in the game's `Binaries\Win64` folder. |
-| Battle Shapers | ✅ Works | Unity (Mono) | Install next to `BattleShapers.exe` in the game's main folder. Needs the profile provided. |
-| Battlefield 4 | ✅ Works (tested on the EA app version, Game Pass) | Frostbite 3 | Install next to `bf4.exe` in the game's main folder. Turn off the EA app's in-game overlay for the game (it freezes on start otherwise). Move the right stick once in game to start the gyro. On foot only so far (vehicles not tested). Campaign only: never play multiplayer with it (PunkBuster). |
-| Battlefield Hardline | ✅ Works (tested on the EA app version, Game Pass) | Frostbite 3 | Install next to `bfh.exe` in the game's main folder. Move the right stick once in game to start the gyro (again after cutscenes). Off in vehicles. Campaign only: never play multiplayer with it (PunkBuster). |
-| BioShock Remastered | ✅ Works (tested on the Steam version) | Unreal Engine 2.5 (modified) | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install in `Build\Final`, next to `BioshockHD.exe`. |
-| BioShock 2 Remastered | ✅ Works (tested on the Steam version) | Unreal Engine 2.5 (modified) | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install in `Build\Final`, next to `Bioshock2HD.exe`. |
-| BioShock Infinite | ✅ Works (tested on the Steam version) | Unreal Engine 3 (modified) | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install in `Binaries\Win32`, next to `BioShockInfinite.exe`. |
-| Borderlands 4 | ✅ Works | Unreal Engine 5 | Install in `OakGame\Binaries\Win64`, next to `Borderlands4.exe`. Single-player only: never play online co-op with it. |
-| Control (2019, Ultimate Edition) | ✅ Works (tested on the Steam version, DX12) | Northlight | Install next to `Control_DX12.exe` in the game's main folder. DX11 (`Control_DX11.exe`) not tested. |
-| Cronos: The New Dawn | ✅ Works | Unreal Engine 5.5.4 | |
-| Crysis (2007) | ✅ Works (tested on the EA app version, 1.2.1, 64-bit) | CryEngine 2 | Install in `Bin64`, next to `Crysis64.exe`. 64-bit only. |
-| Crysis 2 Remastered | ✅ Works | CryEngine | Install in `Bin64`, next to `Crysis2Remastered.exe`. Rename `MSVCP140.dll`.|
-| Crysis Remastered | ✅ Works | CryEngine | Install in `Bin64`, next to `CrysisRemastered.exe`. Rename `MSVCP140.dll`.|
-| Cyberpunk 2077 | ✅ Works (tested on the GOG version, patch 2.50) | REDengine 4 | Install in `bin\x64`, next to `Cyberpunk2077.exe`. With RED4ext installed (it uses `winmm.dll`), install Gyro4All **as `version.dll`** (rename `winmm.dll`). Gyro on foot and when aiming from a car seat with a weapon drawn; off while driving. Single-player only. |
-| Days Gone | ✅ Works (tested on the Steam version) | Unreal Engine 4 | Install in `BendGame\Binaries\Win64`, next to `DaysGone.exe`. Aim has its own view in settings. Bike has its own `Vehicle` view in the `F10` panel: set its Activation to Off to keep the gyro off on the bike. |
-| Dead Island 2 | ✅ Works (tested on the Epic version) | Unreal Engine 4 | Install in `DeadIsland\Binaries\Win64`. Single-player only: never play online co-op with it. |
-| Dead Space (2023) | ✅ Works (tested on the Steam version) | Frostbite | Install next to `Dead Space.exe` in the game's main folder.|
-| Death Stranding Director's Cut | ✅ Works (tested on the Epic version) | Decima | Install next to `DeathStranding.exe` in the game's main folder.|
-| Death Stranding 2: On the Beach | ✅ Works (tested on the Steam version) | Decima | Install next to `DS2.exe` in the game's main folder. |
-| Deus Ex: Mankind Divided | ✅ Works (tested on the GOG version, 1.19) | Dawn | Install in `retail`, next to `DXMD.exe`. |
-| Dishonored (Definitive Edition) | ✅ Works (tested on the Epic version) | Unreal Engine 3 | Install in `Binaries\Win64`, next to `Dishonored.exe`. |
-| DOOM (2016) | ✅ Works (tested on the Steam version, Vulkan and OpenGL) | id Tech 6 | Install in the game's main folder, next to `DOOMx64vk.exe` and `DOOMx64.exe`. Gyro turns off in the pause menu, the map and during glory kills. Campaign only: never play multiplayer or SnapMap online with it. |
-| DOOM Eternal | ✅ Works (tested on the Steam version) | id Tech 7 | Install next to `DOOMEternalx64vk.exe` in the game's main folder. Turn Steam Input off for the game. Campaign only: never play BattleMode online with it. |
-| DOOM: The Dark Ages | ✅ Works (tested on the Steam version) | id Tech 8 | Install next to `DOOMTheDarkAges.exe` in the game's main folder. Turn Steam Input off for the game. |
-| DUSK | ✅ Works (tested on the Steam version) | Unity | Install next to `DUSK.exe` in the game's main folder. For the controller, set `controllermode = ds4` in the game's `mappings\*.ini` files (they ship as `xbox360`: with a PlayStation pad the camera looks up and spins). |
-| ELEX | ✅ Works (tested on the Steam version) | Genome | Install in `system`, next to `ELEX.exe`, renamed to `version.dll` (tested that way; the default `winmm.dll` should load too, untested). *Ranged aim* view in the panel. Gyro only while aiming: *Default* tab's Activation Mode Off, *Ranged aim* Always on (tested).|
-| ELEX II | ✅ Works (tested on the Steam version) | Genome | Install in `system`, next to `ELEX2.exe`, renamed to `version.dll` (tested that way). Steam's DirectX 11 mode starts a separate copy of the game: install there too, in `ELEX2DX11\system` (tested). *Ranged aim* view in the panel while the game is in aim mode, e.g. holding LB; gyro only while aiming: *Default* tab's Activation Mode Off, *Ranged aim* Always on |
-| EVERSPACE | ✅ Works | Unreal Engine | Install next to `RSG-Win64-Shipping.exe`. |
-| EVERSPACE 2 | ✅ Works | Unreal Engine 5 | Install in `ES2\Binaries\Win64`, next to `ES2-Win64-Shipping.exe`. |
-| The Forest | ✅ Works | Unity (Mono) | Install next to `TheForest.exe` in the game's main folder. Single-player only: never play multiplayer with it. |
-| Gears of War: E-Day (Game Pass) | ⚠️ Campaign only, **with EasyAntiCheat disabled**. Only usable with "snap" aim assist | Unreal Engine 5.6.1 | Install in `Binaries\WinGDK`. The gyro starts a few seconds after the main menu appears. Never play online with it. |
-| Ghostrunner | ✅ Works | Unreal Engine 4.26.2 | |
-| Ghostrunner II | ✅ Works | Unreal Engine 4.27.2 | |
-| Ghostwire: Tokyo | ✅ Works | Unreal Engine 4.27.2 | |
-| Halo: The Master Chief Collection | ✅ Works (tested on the Xbox app / Game Pass version) | Blam! | Install in `Content\mcc\binaries\win64`, next to `MCCWinStore-Win64-Shipping.exe`. Start MCC without anti-cheat. Gyro tested in Halo CE, Halo 2 (campaign and multiplayer) and Halo 2: Anniversary multiplayer; Halo 3, ODST, Reach and Halo 4. Zoom compensation (*Adapt to Zoom*) in all seven games, following MCC's FOV settings |
-| Hitman 3 (World of Assassination) | ✅ Works (tested on the Epic version) | Glacier 2 | Install in `Retail`, next to `HITMAN3.exe`. Offline / single-player only: never play the online modes with it. |
-| Hogwarts Legacy | ✅ Works | Unreal Engine 4 | Needs custom profile |
-| Horizon Zero Dawn (2020 PC version) | ✅ Works (Steam version Steam Input enabled) | Decima | Install next to `HorizonZeroDawn.exe` in the game's main folder. The game reads controllers only through Steam Input: keep it on, with Steam's official layout for the game. Turn Steam's own gyro off, or set Block in the panel. |
-| Horizon Forbidden West (Complete Edition) | ✅ Works (tested on the Steam version) | Decima | Install next to `HorizonForbiddenWest.exe` in the game's main folder. |
-| Indiana Jones and the Great Circle | ✅ Works (tested on the Game Pass / Microsoft Store version) | Motor (id Tech 7 based) | Install next to `TheGreatCircle.exe` |
-| Kena: Bridge of Spirits | ✅ Works | Unreal Engine 4 | DX12 tested |
-| Kingdom Come: Deliverance | ✅ Works (tested on the Epic version, 1.9.7) | CryEngine (Warhorse's) | Install in `bin\Win64MasterMasterEpicPGO`, next to `KingdomCome.exe`, **as `version.dll`** (rename `winmm.dll`). Gyro4All shows your controller to the game as an Xbox one. `F10` panel works (DX11). |
-| Life is Strange Remastered | ✅ Works | Unreal Engine 4.23.1 | DX11: the `F10` panel isn't verified in this game yet; you can always change settings in `gyrolib.ini` (see [Using it](../README.md#using-it)). |
-| Luto | ✅ Works | Unreal Engine 5.5.4 | |
-| Marvel's Guardians of the Galaxy | ✅ Works (tested on the Epic version) | Dawn | Install in `retail`, next to `gotg.exe`. Needs renaming `msvcp140.dll` to `msvcp140.dll.bak`|
-| Mass Effect (Legendary Edition) | ✅ Works (tested on the Steam version) | Unreal Engine 3 | Install in `Game\ME1\Binaries\Win64`. |
-| Mass Effect 2 (Legendary Edition) | ✅ Works (tested on the Steam version) | Unreal Engine 3 | Install in `Game\ME2\Binaries\Win64`. |
-| Mass Effect 3 (Legendary Edition) | ✅ Works (tested on the Steam version) | Unreal Engine 3 | Install in `Game\ME3\Binaries\Win64`. |
-| Mass Effect: Andromeda | ✅ Works | Frostbite 3 | |
-| Max Payne 3 | ✅ Works | RAGE | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install next to `MaxPayne3.exe` in the game's main folder. Story and Arcade only: never play multiplayer with it. The game's aim assist is turned off. Keep zoom compensation on: without it, the gyro doesn't slow down in scopes. |
-| Metal: Hellsinger | ✅ Works | Unity | Install next to `Metal.exe` in the game's main folder. |
-| Metro 2033 Redux | ✅ Works (tested on the Steam version) | 4A Engine | Install next to `metro.exe` in the game's main folder. |
-| Metro Exodus Enhanced Edition | ✅ Works (tested on the Steam version) | 4A Engine | Install next to `MetroExodus.exe` in the game's main folder. |
-| Metro: Last Light Redux | ✅ Works (tested on the Epic Games Store version) | 4A Engine | Install next to `metro.exe` in the game's main folder. |
-| MOUSE: P.I. For Hire | ✅ Works | Unity 6 (Mono) | Install next to `MOUSE.exe` in the game's main folder. Gyro off in menus, dialogue and cutscenes; not in the boss cannon sequence. |
-| Mortal Shell | ✅ Works | Unreal Engine 4.25.0 | `F10` panel works (DX11). The game's own PlayStation support only knows the DualShock 4: its profile makes Gyro4All show your DualSense (USB or Bluetooth) to it as one, with PlayStation icons, rumble and light bar. |
-| Neon White | ✅ Works | Unity (Mono) | Install next to `Neon White.exe` in the game's main folder.|
-| NieR:Automata | ✅ Works | PlatinumGames engine | Install next to `NieRAutomata.exe` in the game's main folder. Set the game's camera **Pursuit Speed** to the maximum, otherwise the camera's smoothing makes the gyro feel laggy. Gyro off in some camera modes (mostly 2D sections). |
-| NieR Replicant ver.1.22474487139 | ✅ Works (tested on the Steam version) | Toylogic | Install next to `NieR Replicant ver.1.22474487139.exe` in the game's main folder. |
-| Onimusha: Way of the Sword | ✅ Works (tested on the demo) | RE Engine | Install next to the game's exe in its main folder. The gyro turns off during lock-on. Needs REFramework installed.|
-| Out of sight | ✅ Works | Unreal Engine 5.5.4 | |
-| Firewatch | ✅ Works | Unity (Mono) | Install next to `Firewatch.exe` in the game's main folder. |
-| Outer Wilds | ✅ Works (tested on the Steam version) | Unity 2019 (Mono) | Install next to `OuterWilds.exe` in the game's main folder. Gyro off at the ship's flight console (the right stick turns the ship there); ship free look not covered. |
-| The Outer Worlds: Spacer's Choice Edition | ✅ Works | Unreal Engine 4.27.2 | Native DualSense support: Gyro4All leaves the controller to the game. |
-| Pacific Drive | ✅ Works | Unreal Engine 4.27 | Gyro on foot **and** in the car. |
-| PAYDAY 3 | ✅ Works | Unreal Engine 5.5.4 | ✅⚠️ **Always-online co-op game: use at your own risk**, in private or solo lobbies only. Its profile lets the gyro follow the camera during actions that take it over. |
-| The Planet Crafter | ✅ Works (tested on the demo) | Unity (Mono) | Install next to `Planet Crafter.exe` in the game's main folder. |
-| PowerWash Simulator | ✅ Works | Unity (IL2CPP) | Install next to `PowerWashSimulator.exe` in the game's main folder. |
-| PowerWash Simulator 2 | ✅ Works | Unity (IL2CPP) | Install next to `PowerWashSimulator 2.exe` in the game's main folder. |
-| Pragmata | ✅ Works, **with [REFramework](https://github.com/praydog/REFramework)** | RE Engine | Install next to `PRAGMATA.exe` in the game's main folder, **together with a recent REFramework**: the game has Capcom's anti-tamper, which crashes the game about 30 s after start without it (an older REFramework build crashed it too). **Turn off the game's own gyro option** (it works while aiming with L2): Gyro4All's gyro also works while aiming, and the two would add up. |
-| Queen's Domain | ✅ Works | Unreal Engine | Install next to the game's `*-Win64-Shipping.exe`, in its `Binaries\Win64` folder. |
-| RAGE (2011) | ✅ Works (tested on the Steam version) | id Tech 5 | Install next to `Rage64.exe` in the game's main folder. 64-bit only (`Rage.exe` not supported). Gyro off in vehicles. |
-| Red Dead Redemption 2 | ✅ Works (tested on the Rockstar launcher version) | RAGE | Install next to `RDR2.exe` in the game's main folder. Story mode only: never play Red Dead Online with it. Binoculars turn through the right stick (less precise). |
-| Remnant 2 | ✅ Works | Unreal Engine 5 | Needs the profile provided |
-| Remnant: From the Ashes | ✅ Works (tested on the Steam version) | Unreal Engine 4 | Needs the profile provided |
-| Resident Evil 2 (remake) | ✅ Works (tested on the Game Pass & Steam versions) | RE Engine | Install next to `re2.exe` in the game's main folder **as `version.dll`** (rename `winmm.dll`): this version never loads a `winmm.dll` from its folder. Gyro in free look and while aiming; off in the inventory, the pause menu, cutscenes and fixed or puzzle cameras. REFramework is not needed. The game reads the DualSense through DirectInput; Gyro4All can't show a controller as an Xbox one in this version. |
-| Resident Evil 3 (remake) | ✅ Works (tested on the Game Pass version) | RE Engine | Install next to `re3.exe` in the game's main folder **as `version.dll`** (rename `winmm.dll`), as for RE2. Gyro in free look and while aiming; off in the inventory, the pause menu, cutscenes and fixed cameras. REFramework is not needed. The game reads the DualSense through DirectInput; Gyro4All can't show a controller as an Xbox one in this version. |
-| Resident Evil 4 (remake) | ✅ Works | RE Engine | Install next to `re4.exe` in the game's main folder. Gyro with the player's own camera (on foot and the boat); other cameras (inventory, merchant, cutscenes) are left to the game. Tested with REFramework installed (not known to be needed). |
-| Resident Evil 5 | ✅ Works (tested on the Steam version) | MT Framework | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install next to `re5dx9.exe` in the game's main folder. Gyro in free look, aiming and scopes, with zoom compensation. In split screen only the player on the gyro controller gets it. |
-| Resident Evil 6 | ✅ Works (tested on the Steam version) | MT Framework | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install next to `BH6.exe` in the game's main folder. Gyro in free look, aiming, scopes and the helicopter, with zoom compensation. Split screen not tested. |
-| Resident Evil 7 biohazard | ✅ Works | RE Engine | Install next to `re7.exe` in the game's main folder. Gyro in free look; off in cutscenes and scripted camera moments. The game has no DualSense support: its profile always shows your controller as an Xbox one (Xbox icons). Tested with Steam Input off. |
-| Resident Evil 8 Village | ✅ Works | RE Engine | Install next to `re8.exe` in the game's main folder. Gyro in free look; off in the pause menu, the inventory, cutscenes and scripted camera moments. The game doesn't read the DualSense: Gyro4All shows it as an Xbox controller (Xbox icons). Tested with REFramework installed (not known to be needed). The third-person mode (Gold Edition) is not supported yet. |
-| Resident Evil 9 Requiem | ✅ Works, **with [REFramework](https://github.com/praydog/REFramework)** | RE Engine | Install next to `re9.exe` in the game's main folder, **together with REFramework**: the game has Capcom's anti-tamper, which crashes the game when a mod changes it. Gyro in first and third person and while aiming (scopes, laser sights), with zoom compensation. Turn the game's own gyro option off, or aiming turns twice. |
-| Returnal | ✅ Works | Unreal Engine 4.25.1 | Tip: in the settings panel, set the gyro to work only while L2/R2 is held. |
-| Rise of the Tomb Raider | ✅ Works (tested on the Epic version) | Foundation | Install next to `ROTTR.exe` in the game's main folder. Rename `msvcp140.dll` to disable it |
-| Risen | ✅ Works (Steam version, 2023 64-bit release) | Genome | Install in `bin`, next to `Risen.exe`, renamed to `version.dll` (tested that way). Tested with Steam Input off: Gyro4All then shows the DualSense to the game as an Xbox controller. Gyro in third person and with weapons drawn (own *Ranged weapon* view in the panel while the bow or crossbow is out, and *Magic*, which follows it, while a spell is out: for gyro only then, set *Default*'s Activation Mode to Off and *Ranged weapon*'s to Always on); off in the menu (inventory, map, log, character), dialogs, trading, looting, the pause menu and loading screens. The original 32-bit release can't load Gyro4All. |
-| Risen 3: Titan Lords | ✅ Works (tested on the Steam version, 64-bit Enhanced Edition) | Genome | Install in `system`, next to `Risen3.exe`, renamed to `version.dll` (tested that way; the default `winmm.dll` should load too, untested). Turn the gamepad on in the game's options. Gyro in third person and while aiming ranged weapons (own *Ranged aim* view in the panel); |
-| Risk of Rain 2 | ✅ Works | Unity (Mono) | Install next to `Risk of Rain 2.exe`. |
-| Robocop: Rogue city | ✅ Works | Unreal Engine 5.2.0 | |
-| Routine | ✅ Works | Unreal Engine | Install in `Routine\Binaries\Win64`, next to `Routine-Win64-Shipping.exe`. Needs the profile provided. |
-| Severed Steel | ✅ Works (tested on the demo) | Unreal Engine 4 | DX11: the `F10` panel isn't verified in this game yet. Rename `MSVCP140.dll` and `MSVCP140_2.dll` in its `Binaries\Win64` folder (e.g. to `.bak`): it ships an old VC++ runtime that GyroLib can't use. Until you do, Gyro4All leaves the gyro off and tells you so on screen. |
-| Shadow of the Tomb Raider | ✅ Works (tested on the Epic version) | Foundation | Install next to `SOTTR.exe` in the game's main folder. Rename `msvcp140.dll` to disable it |
-| Silent Hill 2 (remake) | ✅ Works (tested on the Steam version) | Unreal Engine 5 | Install in `SHProto\Binaries\Win64`. Needs the custom profile in `Gyro4All\profiles` dir |
-| Star Wars Jedi: Fallen Order | ✅ Works | Unreal Engine 4 | |
-| Stellar Blade | ✅ Works | Unreal Engine 4 | Install next to the `*-shipping.exe` |
-| Subnautica | ✅ Works | Unity (Mono) | Install next to `Subnautica.exe` in the game's main folder. |
-| Terminator: resistance | ✅ Works | Unreal Engine 4 | DX11: the `F10` panel isn't verified in this game yet |
-| Titanfall 2 | ✅ Works (tested on the EA app and Steam versions) | Source (Respawn) | EA app version: install in `bin\x64_retail`, **not** next to `Titanfall2.exe` (it never loads a `winmm.dll` from the main folder). Steam version: install next to `Titanfall2.exe` in the game's main folder (Steam's overlay, loaded even when it's turned off, takes Windows' own `winmm.dll` before the game would load the one in `bin\x64_retail`). Campaign only: never play multiplayer with it. |
-| Tomb Raider (2013) | ✅ Works (tested on the GOG version) | Foundation | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Needs win32 [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader): Next to `TombRaider.exe`: the ASI Loader's DLL named `xinput9_1_0.dll`, Gyro4All's `winmm.dll` renamed to `gyro4all.asi`. |
-| Valor Mortis | ✅ Works | Unreal Engine 5.7.3 | |
-| Viewfinder | ✅ Works (tested on the Epic version) | Unity (IL2CPP) | Install next to `Viewfinder.exe` in the game's main folder. |
-| Visage | ✅ Works | Unreal Engine 4.24.3 | DX11: the `F10` panel isn't verified in this game yet (or change settings in `gyrolib.ini`). |
-| Warhammer 40,000: Space Marine 2 | ✅⚠️ Solo / private lobbies only, **with EasyAntiCheat disabled** (tested on the Steam version) | Swarm Engine | Install in `client_pc\root\bin\pc`, next to `Warhammer 40000 Space Marine 2 - Retail.exe`. Rename `msvcp140.dll` in that folder (e.g. to `.bak` incompatible VC++ old runtime shipped). |
-| Wolfenstein II: The New Colossus | ✅ Works (tested on the Game Pass / Microsoft Store version) | id Tech 6.5 | Install next to `NewColossus_x64vk.exe`  | 
-| Wolfenstein: The New Order | ✅ Works (tested on the Game Pass / Microsoft Store and GOG versions) | id Tech 5 | Install next to `WolfNewOrder_x64.exe` in the game's main folder |
-| Zombie Army 4: Dead War | ✅ Works (tested on the Epic version) | Asura | Install in `bin`, next to `ZA4_vulkan.exe` and `ZA4_dx12.exe`. Denuvo: if the game shows error `88500006` after installing or updating Gyro4All, wait 24 hours. Single-player only: never play online co-op with it. |
+| Game | Status | Engine | Arch | What to know |
+|---|---|---|---|---|
+| 007 First Light | ✅ Works (tested on the Steam version) | Glacier 2 | x64 | Install in `Retail`, next to `007FirstLight.exe`. |
+| Alan Wake 2 | ✅ Works | Northlight | x64 | Install next to `AlanWake2.exe` in the game's main folder. Rename `msvcp140.dll` and `msvcp140_2.dll` in that folder (e.g. to `.bak`: incompatible old VC++ runtime shipped). |
+| Alan Wake Remastered | ✅ Works (tested on the Epic version) | Northlight | x64 | Install next to `Game_f_x64_EOS.exe` in the game's main folder. |
+| Alien: Isolation | ✅ Works | Cathode | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install next to `AI.exe` in the game's main folder. |
+| AMID EVIL | ✅ Works | Unreal Engine 4 | x64 | Install next to `AmidEvil-Win64-Shipping.exe`, in the game's `Binaries\Win64` folder. |
+| Battle Shapers | ✅ Works | Unity (Mono) | x64 | Install next to `BattleShapers.exe` in the game's main folder. Needs the profile provided. |
+| Battlefield 4 | ✅ Works (tested on the EA app version, Game Pass) | Frostbite 3 | x64 | Install next to `bf4.exe` in the game's main folder. Turn off the EA app's in-game overlay for the game (it freezes on start otherwise). Move the right stick once in game to start the gyro. On foot only so far (vehicles not tested). Campaign only: never play multiplayer with it (PunkBuster). |
+| Battlefield Hardline | ✅ Works (tested on the EA app version, Game Pass) | Frostbite 3 | x64 | Install next to `bfh.exe` in the game's main folder. Move the right stick once in game to start the gyro (again after cutscenes). Off in vehicles. Campaign only: never play multiplayer with it (PunkBuster). |
+| BioShock Remastered | ✅ Works (tested on the Steam version) | Unreal Engine 2.5 (modified) | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install in `Build\Final`, next to `BioshockHD.exe`. |
+| BioShock 2 Remastered | ✅ Works (tested on the Steam version) | Unreal Engine 2.5 (modified) | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install in `Build\Final`, next to `Bioshock2HD.exe`. |
+| BioShock Infinite | ✅ Works (tested on the Steam version) | Unreal Engine 3 (modified) | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install in `Binaries\Win32`, next to `BioShockInfinite.exe`. |
+| Borderlands 4 | ✅ Works | Unreal Engine 5 | x64 | Install in `OakGame\Binaries\Win64`, next to `Borderlands4.exe`. Single-player only: never play online co-op with it. |
+| Control (2019, Ultimate Edition) | ✅ Works (tested on the Steam version, DX12) | Northlight | x64 | Install next to `Control_DX12.exe` in the game's main folder. DX11 (`Control_DX11.exe`) not tested. |
+| Cronos: The New Dawn | ✅ Works | Unreal Engine 5.5.4 | x64 | |
+| Crysis (2007) | ✅ Works (tested on the EA app version, 1.2.1, 64-bit) | CryEngine 2 | x64 | Install in `Bin64`, next to `Crysis64.exe`. 64-bit only. |
+| Crysis 2 Remastered | ✅ Works | CryEngine | x64 | Install in `Bin64`, next to `Crysis2Remastered.exe`. Rename `MSVCP140.dll`.|
+| Crysis Remastered | ✅ Works | CryEngine | x64 | Install in `Bin64`, next to `CrysisRemastered.exe`. Rename `MSVCP140.dll`.|
+| Cyberpunk 2077 | ✅ Works (tested on the GOG version, patch 2.50) | REDengine 4 | x64 | Install in `bin\x64`, next to `Cyberpunk2077.exe`. With RED4ext installed (it uses `winmm.dll`), install Gyro4All **as `version.dll`** (rename `winmm.dll`). Gyro on foot and when aiming from a car seat with a weapon drawn; off while driving. Single-player only. |
+| Days Gone | ✅ Works (tested on the Steam version) | Unreal Engine 4 | x64 | Install in `BendGame\Binaries\Win64`, next to `DaysGone.exe`. Aim has its own view in settings. Bike has its own `Vehicle` view in the `F10` panel: set its Activation to Off to keep the gyro off on the bike. |
+| Dead Island 2 | ✅ Works (tested on the Epic version) | Unreal Engine 4 | x64 | Install in `DeadIsland\Binaries\Win64`. Single-player only: never play online co-op with it. |
+| Dead Space (2023) | ✅ Works (tested on the Steam version) | Frostbite | x64 | Install next to `Dead Space.exe` in the game's main folder.|
+| Death Stranding Director's Cut | ✅ Works (tested on the Epic version) | Decima | x64 | Install next to `DeathStranding.exe` in the game's main folder.|
+| Death Stranding 2: On the Beach | ✅ Works (tested on the Steam version) | Decima | x64 | Install next to `DS2.exe` in the game's main folder. |
+| Deus Ex: Mankind Divided | ✅ Works (tested on the GOG version, 1.19) | Dawn | x64 | Install in `retail`, next to `DXMD.exe`. |
+| Dishonored (Definitive Edition) | ✅ Works (tested on the Epic version) | Unreal Engine 3 | x64 | Install in `Binaries\Win64`, next to `Dishonored.exe`. |
+| DOOM (2016) | ✅ Works (tested on the Steam version, Vulkan and OpenGL) | id Tech 6 | x64 | Install in the game's main folder, next to `DOOMx64vk.exe` and `DOOMx64.exe`. Gyro turns off in the pause menu, the map and during glory kills. Campaign only: never play multiplayer or SnapMap online with it. |
+| DOOM Eternal | ✅ Works (tested on the Steam version) | id Tech 7 | x64 | Install next to `DOOMEternalx64vk.exe` in the game's main folder. Turn Steam Input off for the game. Campaign only: never play BattleMode online with it. |
+| DOOM: The Dark Ages | ✅ Works (tested on the Steam version) | id Tech 8 | x64 | Install next to `DOOMTheDarkAges.exe` in the game's main folder. Turn Steam Input off for the game. |
+| DUSK | ✅ Works (tested on the Steam version) | Unity | x64 | Install next to `DUSK.exe` in the game's main folder. For the controller, set `controllermode = ds4` in the game's `mappings\*.ini` files (they ship as `xbox360`: with a PlayStation pad the camera looks up and spins). |
+| ELEX | ✅ Works (tested on the Steam version) | Genome | x64 | Install in `system`, next to `ELEX.exe`, renamed to `version.dll` (tested that way; the default `winmm.dll` should load too, untested). *Ranged aim* view in the panel. Gyro only while aiming: *Default* tab's Activation Mode Off, *Ranged aim* Always on (tested).|
+| ELEX II | ✅ Works (tested on the Steam version) | Genome | x64 | Install in `system`, next to `ELEX2.exe`, renamed to `version.dll` (tested that way). Steam's DirectX 11 mode starts a separate copy of the game: install there too, in `ELEX2DX11\system` (tested). *Ranged aim* view in the panel while the game is in aim mode, e.g. holding LB; gyro only while aiming: *Default* tab's Activation Mode Off, *Ranged aim* Always on |
+| EVERSPACE | ✅ Works | Unreal Engine | x64 | Install next to `RSG-Win64-Shipping.exe`. |
+| EVERSPACE 2 | ✅ Works | Unreal Engine 5 | x64 | Install in `ES2\Binaries\Win64`, next to `ES2-Win64-Shipping.exe`. |
+| The Forest | ✅ Works | Unity (Mono) | x64 | Install next to `TheForest.exe` in the game's main folder. Single-player only: never play multiplayer with it. |
+| Gears of War: E-Day (Game Pass) | ⚠️ Campaign only, **with EasyAntiCheat disabled**. Only usable with "snap" aim assist | Unreal Engine 5.6.1 | x64 | Install in `Binaries\WinGDK`. The gyro starts a few seconds after the main menu appears. Never play online with it. |
+| Ghostrunner | ✅ Works | Unreal Engine 4.26.2 | x64 | |
+| Ghostrunner II | ✅ Works | Unreal Engine 4.27.2 | x64 | |
+| Ghostwire: Tokyo | ✅ Works | Unreal Engine 4.27.2 | x64 | |
+| Halo: The Master Chief Collection | ✅ Works (tested on the Xbox app / Game Pass version) | Blam! | x64 | Install in `Content\mcc\binaries\win64`, next to `MCCWinStore-Win64-Shipping.exe`. Start MCC without anti-cheat. Gyro tested in Halo CE, Halo 2 (campaign and multiplayer) and Halo 2: Anniversary multiplayer; Halo 3, ODST, Reach and Halo 4. Zoom compensation (*Adapt to Zoom*) in all seven games, following MCC's FOV settings |
+| Hitman 3 (World of Assassination) | ✅ Works (tested on the Epic version) | Glacier 2 | x64 | Install in `Retail`, next to `HITMAN3.exe`. Offline / single-player only: never play the online modes with it. |
+| Hogwarts Legacy | ✅ Works | Unreal Engine 4 | x64 | Needs custom profile |
+| Horizon Zero Dawn (2020 PC version) | ✅ Works (Steam version Steam Input enabled) | Decima | x64 | Install next to `HorizonZeroDawn.exe` in the game's main folder. The game reads controllers only through Steam Input: keep it on, with Steam's official layout for the game. Turn Steam's own gyro off, or set Block in the panel. |
+| Horizon Forbidden West (Complete Edition) | ✅ Works (tested on the Steam version) | Decima | x64 | Install next to `HorizonForbiddenWest.exe` in the game's main folder. |
+| Indiana Jones and the Great Circle | ✅ Works (tested on the Game Pass / Microsoft Store version) | Motor (id Tech 7 based) | x64 | Install next to `TheGreatCircle.exe` |
+| Kena: Bridge of Spirits | ✅ Works | Unreal Engine 4 | x64 | DX12 tested |
+| Kingdom Come: Deliverance | ✅ Works (tested on the Epic version, 1.9.7) | CryEngine (Warhorse's) | x64 | Install in `bin\Win64MasterMasterEpicPGO`, next to `KingdomCome.exe`, **as `version.dll`** (rename `winmm.dll`). Gyro4All shows your controller to the game as an Xbox one. `F10` panel works (DX11). |
+| Life is Strange Remastered | ✅ Works | Unreal Engine 4.23.1 | x64 | DX11: the `F10` panel isn't verified in this game yet; you can always change settings in `gyrolib.ini` (see [Using it](../README.md#using-it)). |
+| Luto | ✅ Works | Unreal Engine 5.5.4 | x64 | |
+| Marvel's Guardians of the Galaxy | ✅ Works (tested on the Epic version) | Dawn | x64 | Install in `retail`, next to `gotg.exe`. Needs renaming `msvcp140.dll` to `msvcp140.dll.bak`|
+| Mass Effect (Legendary Edition) | ✅ Works (tested on the Steam version) | Unreal Engine 3 | x64 | Install in `Game\ME1\Binaries\Win64`. |
+| Mass Effect 2 (Legendary Edition) | ✅ Works (tested on the Steam version) | Unreal Engine 3 | x64 | Install in `Game\ME2\Binaries\Win64`. |
+| Mass Effect 3 (Legendary Edition) | ✅ Works (tested on the Steam version) | Unreal Engine 3 | x64 | Install in `Game\ME3\Binaries\Win64`. |
+| Mass Effect: Andromeda | ✅ Works | Frostbite 3 | x64 | |
+| Max Payne 3 | ✅ Works | RAGE | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install next to `MaxPayne3.exe` in the game's main folder. Story and Arcade only: never play multiplayer with it. The game's aim assist is turned off. Keep zoom compensation on: without it, the gyro doesn't slow down in scopes. |
+| Metal: Hellsinger | ✅ Works | Unity | x64 | Install next to `Metal.exe` in the game's main folder. |
+| Metro 2033 Redux | ✅ Works (tested on the Steam version) | 4A Engine | x64 | Install next to `metro.exe` in the game's main folder. |
+| Metro Exodus Enhanced Edition | ✅ Works (tested on the Steam version) | 4A Engine | x64 | Install next to `MetroExodus.exe` in the game's main folder. |
+| Metro: Last Light Redux | ✅ Works (tested on the Epic Games Store version) | 4A Engine | x64 | Install next to `metro.exe` in the game's main folder. |
+| MOUSE: P.I. For Hire | ✅ Works | Unity 6 (Mono) | x64 | Install next to `MOUSE.exe` in the game's main folder. Gyro off in menus, dialogue and cutscenes; not in the boss cannon sequence. |
+| Mortal Shell | ✅ Works | Unreal Engine 4.25.0 | x64 | `F10` panel works (DX11). The game's own PlayStation support only knows the DualShock 4: its profile makes Gyro4All show your DualSense (USB or Bluetooth) to it as one, with PlayStation icons, rumble and light bar. |
+| Neon White | ✅ Works | Unity (Mono) | x64 | Install next to `Neon White.exe` in the game's main folder.|
+| NieR:Automata | ✅ Works | PlatinumGames engine | x64 | Install next to `NieRAutomata.exe` in the game's main folder. Set the game's camera **Pursuit Speed** to the maximum, otherwise the camera's smoothing makes the gyro feel laggy. Gyro off in some camera modes (mostly 2D sections). |
+| NieR Replicant ver.1.22474487139 | ✅ Works (tested on the Steam version) | Toylogic | x64 | Install next to `NieR Replicant ver.1.22474487139.exe` in the game's main folder. |
+| Onimusha: Way of the Sword | ✅ Works (tested on the demo) | RE Engine | x64 | Install next to the game's exe in its main folder. The gyro turns off during lock-on. Needs REFramework installed.|
+| Out of sight | ✅ Works | Unreal Engine 5.5.4 | x64 | |
+| Firewatch | ✅ Works | Unity (Mono) | x64 | Install next to `Firewatch.exe` in the game's main folder. |
+| Outer Wilds | ✅ Works (tested on the Steam version) | Unity 2019 (Mono) | x64 | Install next to `OuterWilds.exe` in the game's main folder. Gyro off at the ship's flight console (the right stick turns the ship there); ship free look not covered. |
+| The Outer Worlds: Spacer's Choice Edition | ✅ Works | Unreal Engine 4.27.2 | x64 | Native DualSense support: Gyro4All leaves the controller to the game. |
+| Pacific Drive | ✅ Works | Unreal Engine 4.27 | x64 | Gyro on foot **and** in the car. |
+| PAYDAY 3 | ✅ Works | Unreal Engine 5.5.4 | x64 | ✅⚠️ **Always-online co-op game: use at your own risk**, in private or solo lobbies only. Its profile lets the gyro follow the camera during actions that take it over. |
+| The Planet Crafter | ✅ Works (tested on the demo) | Unity (Mono) | x64 | Install next to `Planet Crafter.exe` in the game's main folder. |
+| PowerWash Simulator | ✅ Works | Unity (IL2CPP) | x64 | Install next to `PowerWashSimulator.exe` in the game's main folder. |
+| PowerWash Simulator 2 | ✅ Works | Unity (IL2CPP) | x64 | Install next to `PowerWashSimulator 2.exe` in the game's main folder. |
+| Pragmata | ✅ Works, **with [REFramework](https://github.com/praydog/REFramework)** | RE Engine | x64 | Install next to `PRAGMATA.exe` in the game's main folder, **together with a recent REFramework**: the game has Capcom's anti-tamper, which crashes the game about 30 s after start without it (an older REFramework build crashed it too). **Turn off the game's own gyro option** (it works while aiming with L2): Gyro4All's gyro also works while aiming, and the two would add up. |
+| Queen's Domain | ✅ Works | Unreal Engine | x64 | Install next to the game's `*-Win64-Shipping.exe`, in its `Binaries\Win64` folder. |
+| RAGE (2011) | ✅ Works (tested on the Steam version) | id Tech 5 | x64 | Install next to `Rage64.exe` in the game's main folder. 64-bit only (`Rage.exe` not supported). Gyro off in vehicles. |
+| Red Dead Redemption 2 | ✅ Works (tested on the Rockstar launcher version) | RAGE | x64 | Install next to `RDR2.exe` in the game's main folder. Story mode only: never play Red Dead Online with it. Binoculars turn through the right stick (less precise). |
+| Remnant 2 | ✅ Works | Unreal Engine 5 | x64 | Needs the profile provided |
+| Remnant: From the Ashes | ✅ Works (tested on the Steam version) | Unreal Engine 4 | x64 | Needs the profile provided |
+| Resident Evil 2 (remake) | ✅ Works (tested on the Game Pass & Steam versions) | RE Engine | x64 | Install next to `re2.exe` in the game's main folder **as `version.dll`** (rename `winmm.dll`): this version never loads a `winmm.dll` from its folder. Gyro in free look and while aiming; off in the inventory, the pause menu, cutscenes and fixed or puzzle cameras. REFramework is not needed. The game reads the DualSense through DirectInput; Gyro4All can't show a controller as an Xbox one in this version. |
+| Resident Evil 3 (remake) | ✅ Works (tested on the Game Pass version) | RE Engine | x64 | Install next to `re3.exe` in the game's main folder **as `version.dll`** (rename `winmm.dll`), as for RE2. Gyro in free look and while aiming; off in the inventory, the pause menu, cutscenes and fixed cameras. REFramework is not needed. The game reads the DualSense through DirectInput; Gyro4All can't show a controller as an Xbox one in this version. |
+| Resident Evil 4 (remake) | ✅ Works | RE Engine | x64 | Install next to `re4.exe` in the game's main folder. Gyro with the player's own camera (on foot and the boat); other cameras (inventory, merchant, cutscenes) are left to the game. Tested with REFramework installed (not known to be needed). |
+| Resident Evil 5 | ✅ Works (tested on the Steam version) | MT Framework | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install next to `re5dx9.exe` in the game's main folder. Gyro in free look, aiming and scopes, with zoom compensation. In split screen only the player on the gyro controller gets it. |
+| Resident Evil 6 | ✅ Works (tested on the Steam version) | MT Framework | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install next to `BH6.exe` in the game's main folder. Gyro in free look, aiming, scopes and the helicopter, with zoom compensation. Split screen not tested. |
+| Resident Evil 7 biohazard | ✅ Works | RE Engine | x64 | Install next to `re7.exe` in the game's main folder. Gyro in free look; off in cutscenes and scripted camera moments. The game has no DualSense support: its profile always shows your controller as an Xbox one (Xbox icons). Tested with Steam Input off. |
+| Resident Evil 8 Village | ✅ Works | RE Engine | x64 | Install next to `re8.exe` in the game's main folder. Gyro in free look; off in the pause menu, the inventory, cutscenes and scripted camera moments. The game doesn't read the DualSense: Gyro4All shows it as an Xbox controller (Xbox icons). Tested with REFramework installed (not known to be needed). The third-person mode (Gold Edition) is not supported yet. |
+| Resident Evil 9 Requiem | ✅ Works, **with [REFramework](https://github.com/praydog/REFramework)** | RE Engine | x64 | Install next to `re9.exe` in the game's main folder, **together with REFramework**: the game has Capcom's anti-tamper, which crashes the game when a mod changes it. Gyro in first and third person and while aiming (scopes, laser sights), with zoom compensation. Turn the game's own gyro option off, or aiming turns twice. |
+| Returnal | ✅ Works | Unreal Engine 4.25.1 | x64 | Tip: in the settings panel, set the gyro to work only while L2/R2 is held. |
+| Rise of the Tomb Raider | ✅ Works (tested on the Epic version) | Foundation | x64 | Install next to `ROTTR.exe` in the game's main folder. Rename `msvcp140.dll` to disable it |
+| Risen | ✅ Works (Steam version, 2023 64-bit release) | Genome | x64 | Install in `bin`, next to `Risen.exe`, renamed to `version.dll` (tested that way). Tested with Steam Input off: Gyro4All then shows the DualSense to the game as an Xbox controller. Gyro in third person and with weapons drawn (own *Ranged weapon* view in the panel while the bow or crossbow is out, and *Magic*, which follows it, while a spell is out: for gyro only then, set *Default*'s Activation Mode to Off and *Ranged weapon*'s to Always on); off in the menu (inventory, map, log, character), dialogs, trading, looting, the pause menu and loading screens. The original 32-bit release can't load Gyro4All. |
+| Risen 3: Titan Lords | ✅ Works (tested on the Steam version, 64-bit Enhanced Edition) | Genome | x64 | Install in `system`, next to `Risen3.exe`, renamed to `version.dll` (tested that way; the default `winmm.dll` should load too, untested). Turn the gamepad on in the game's options. Gyro in third person and while aiming ranged weapons (own *Ranged aim* view in the panel); |
+| Risk of Rain 2 | ✅ Works | Unity (Mono) | x64 | Install next to `Risk of Rain 2.exe`. |
+| Robocop: Rogue city | ✅ Works | Unreal Engine 5.2.0 | x64 | |
+| Routine | ✅ Works | Unreal Engine | x64 | Install in `Routine\Binaries\Win64`, next to `Routine-Win64-Shipping.exe`. Needs the profile provided. |
+| Severed Steel | ✅ Works (tested on the demo) | Unreal Engine 4 | x64 | DX11: the `F10` panel isn't verified in this game yet. Rename `MSVCP140.dll` and `MSVCP140_2.dll` in its `Binaries\Win64` folder (e.g. to `.bak`): it ships an old VC++ runtime that GyroLib can't use. Until you do, Gyro4All leaves the gyro off and tells you so on screen. |
+| Shadow of the Tomb Raider | ✅ Works (tested on the Epic version) | Foundation | x64 | Install next to `SOTTR.exe` in the game's main folder. Rename `msvcp140.dll` to disable it |
+| Silent Hill 2 (remake) | ✅ Works (tested on the Steam version) | Unreal Engine 5 | x64 | Install in `SHProto\Binaries\Win64`. Needs the custom profile in `Gyro4All\profiles` dir |
+| Star Wars Jedi: Fallen Order | ✅ Works | Unreal Engine 4 | x64 | |
+| Stellar Blade | ✅ Works | Unreal Engine 4 | x64 | Install next to the `*-shipping.exe` |
+| Subnautica | ✅ Works | Unity (Mono) | x64 | Install next to `Subnautica.exe` in the game's main folder. |
+| Terminator: resistance | ✅ Works | Unreal Engine 4 | x64 | DX11: the `F10` panel isn't verified in this game yet |
+| Titanfall 2 | ✅ Works (tested on the EA app and Steam versions) | Source (Respawn) | x64 | EA app version: install in `bin\x64_retail`, **not** next to `Titanfall2.exe` (it never loads a `winmm.dll` from the main folder). Steam version: install next to `Titanfall2.exe` in the game's main folder (Steam's overlay, loaded even when it's turned off, takes Windows' own `winmm.dll` before the game would load the one in `bin\x64_retail`). Campaign only: never play multiplayer with it. |
+| Tomb Raider (2013) | ✅ Works (tested on the GOG version) | Foundation | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Needs win32 [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader): Next to `TombRaider.exe`: the ASI Loader's DLL named `xinput9_1_0.dll`, Gyro4All's `winmm.dll` renamed to `gyro4all.asi`. |
+| Valor Mortis | ✅ Works | Unreal Engine 5.7.3 | x64 | |
+| Vanquish | ✅ Works | PlatinumGames engine | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install next to `Vanquish.exe` in the game's main folder. Gyro on foot, aiming, in cover and on mounted turrets, with zoom compensation. Other game builds than the tested one get the gyro as right-stick input only. |
+| Viewfinder | ✅ Works (tested on the Epic version) | Unity (IL2CPP) | x64 | Install next to `Viewfinder.exe` in the game's main folder. |
+| Visage | ✅ Works | Unreal Engine 4.24.3 | x64 | DX11: the `F10` panel isn't verified in this game yet (or change settings in `gyrolib.ini`). |
+| Warhammer 40,000: Space Marine 2 | ✅⚠️ Solo / private lobbies only, **with EasyAntiCheat disabled** (tested on the Steam version) | Swarm Engine | x64 | Install in `client_pc\root\bin\pc`, next to `Warhammer 40000 Space Marine 2 - Retail.exe`. Rename `msvcp140.dll` in that folder (e.g. to `.bak` incompatible VC++ old runtime shipped). |
+| Wolfenstein II: The New Colossus | ✅ Works (tested on the Game Pass / Microsoft Store version) | id Tech 6.5 | x64 | Install next to `NewColossus_x64vk.exe`  | 
+| Wolfenstein: The New Order | ✅ Works (tested on the Game Pass / Microsoft Store and GOG versions) | id Tech 5 | x64 | Install next to `WolfNewOrder_x64.exe` in the game's main folder |
+| Zombie Army 4: Dead War | ✅ Works (tested on the Epic version) | Asura | x64 | Install in `bin`, next to `ZA4_vulkan.exe` and `ZA4_dx12.exe`. Denuvo: if the game shows error `88500006` after installing or updating Gyro4All, wait 24 hours. Single-player only: never play online co-op with it. |
 
 ## Games and engines to be tested next
 
@@ -142,14 +143,14 @@ Engine versions from [PCGamingWiki](https://www.pcgamingwiki.com/). Not supporte
 
 Apart from the list below, games with [open requests](https://github.com/gfgerard/Gyro4All/issues) will be also addressed:
 
-| Game | Engine | Year | Notes |
-|---|---|---|---|
-| Halo: Campaign Evolved | Unreal Engine 5 | 2026 |
-| Borderlands 3 | Unreal Engine 4 | 2019 |
-| Kingdom come deliverance II | CryEngine V | 2025 |
-| SOMA | HPL Engine | 2015 | |
-| Far Cry 4 | Dunia 2 | 2014 | |
-| Far Cry 5 | Dunia 2 | 2018 | |
-| Far Cry 6 | Dunia 2 | 2021 | |
-| Far Cry 3 | Dunia 2 | 2012 | 32bit |
-| Resident Evil Revelations / Revelations 2 | MT Framework | 2012 / 2015 | 32bit |
+| Game | Engine | Arch | Year | Notes |
+|---|---|---|---|---|
+| Halo: Campaign Evolved | Unreal Engine 5 | x64 | 2026 |
+| Borderlands 3 | Unreal Engine 4 | x64 | 2019 |
+| Kingdom come deliverance II | CryEngine V | x64 | 2025 |
+| SOMA | HPL Engine | x64 | 2015 | |
+| Far Cry 4 | Dunia 2 | x64 | 2014 | |
+| Far Cry 5 | Dunia 2 | x64 | 2018 | |
+| Far Cry 6 | Dunia 2 | x64 | 2021 | |
+| Far Cry 3 | Dunia 2 | x86 | 2012 | |
+| Resident Evil Revelations / Revelations 2 | MT Framework | x86 | 2012 / 2015 | |
