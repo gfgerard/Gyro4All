@@ -2,21 +2,52 @@
      the release zip:
      - GitHub alerts (> [!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION]): Jekyll's kramdown leaves them as plain
        blockquotes with the marker as text; turned here into callouts like github.com's.
-     - a search box above every table whose first column is "Game" (GAMES.md). -->
+     - a search box above every table whose first column is "Game" (GAMES.md).
+     - a dark look (github.com's dark colors) over the Primer theme's light stylesheet; Primer's wide layout is kept
+       because the official dark themes (Midnight, Hacker) are too narrow for the games table. -->
 <style>
-  .g4a-alert { padding: 0.5em 1em; margin-bottom: 16px; color: inherit; border-left: 0.25em solid var(--g4a-c); }
+  /* Dark colors, overriding the Primer theme's assets/css/style.css. */
+  :root { color-scheme: dark; }
+  body { color: #e6edf3; background-color: #0d1117; }
+  a { color: #4493f8; }
+  .markdown-body h1, .markdown-body h2 { border-bottom-color: #30363d; }
+  .markdown-body h6, .markdown-body blockquote { color: #9198a1; }
+  .text-gray { color: #9198a1 !important; }
+  .markdown-body blockquote { border-left-color: #3d444d; }
+  .markdown-body hr { background-color: #30363d; }
+  .markdown-body table th, .markdown-body table td { border-color: #3d444d; }
+  .markdown-body table tr { background-color: #0d1117; border-top-color: #3d444d; }
+  .markdown-body table tr:nth-child(2n) { background-color: #151b23; }
+  .markdown-body img { background-color: transparent; }
+  .markdown-body code, .markdown-body tt { background-color: rgba(101, 108, 118, 0.2); }
+  .markdown-body pre, .markdown-body .highlight pre, .markdown-body .highlight { background-color: #151b23; }
+  .markdown-body kbd { color: #e6edf3; background-color: #151b23; border-color: #3d444d; box-shadow: inset 0 -1px 0 #3d444d; }
+  .border-gray-light { border-color: #30363d !important; }
+  /* Code highlighting (Rouge classes; ini, bash and text blocks in the docs). */
+  .highlight .c, .highlight .c1, .highlight .cm, .highlight .cd { color: #9198a1; }
+  .highlight .nn, .highlight .nt, .highlight .kt, .highlight .nc { color: #7ee787; }
+  .highlight .na, .highlight .nv, .highlight .py, .highlight .no, .highlight .nb { color: #79c0ff; }
+  .highlight .s, .highlight .s1, .highlight .s2, .highlight .sb, .highlight .se, .highlight .sh, .highlight .si { color: #a5d6ff; }
+  .highlight .mi, .highlight .mf, .highlight .mh, .highlight .il { color: #79c0ff; }
+  .highlight .k, .highlight .kc, .highlight .kd, .highlight .kn, .highlight .kp, .highlight .kr, .highlight .kv,
+  .highlight .o, .highlight .ow { color: #ff7b72; }
+  .highlight .p, .highlight .w { color: #e6edf3; }
+  .highlight .nf, .highlight .ne, .highlight .nl { color: #d2a8ff; }
+  .highlight .err { color: #f85149; background-color: transparent; }
+
+  .markdown-body .g4a-alert { padding: 0.5em 1em; margin-bottom: 16px; color: inherit; border-left: 0.25em solid var(--g4a-c); }
   .g4a-alert > :first-child { margin-top: 0; }
   .g4a-alert > :last-child { margin-bottom: 0; }
   .g4a-alert-title { font-weight: 600; color: var(--g4a-c); margin-bottom: 4px; }
-  .g4a-alert-note { --g4a-c: #0969da; }
-  .g4a-alert-tip { --g4a-c: #1a7f37; }
-  .g4a-alert-important { --g4a-c: #8250df; }
-  .g4a-alert-warning { --g4a-c: #9a6700; }
-  .g4a-alert-caution { --g4a-c: #d1242f; }
+  .g4a-alert-note { --g4a-c: #4493f8; }
+  .g4a-alert-tip { --g4a-c: #3fb950; }
+  .g4a-alert-important { --g4a-c: #ab7df8; }
+  .g4a-alert-warning { --g4a-c: #d29922; }
+  .g4a-alert-caution { --g4a-c: #f85149; }
   .g4a-search { display: flex; align-items: center; gap: 0.75em; margin: 0 0 0.75em; }
   .g4a-search input { flex: 1; max-width: 28em; padding: 5px 10px; font-size: 14px; line-height: 20px;
-    border: 1px solid #d0d7de; border-radius: 6px; }
-  .g4a-search span { color: #57606a; font-size: 13px; }
+    color: #e6edf3; background-color: #0d1117; border: 1px solid #3d444d; border-radius: 6px; }
+  .g4a-search span { color: #9198a1; font-size: 13px; }
 </style>
 <script>
   document.addEventListener("DOMContentLoaded", function () {

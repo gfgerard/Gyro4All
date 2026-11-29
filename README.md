@@ -7,7 +7,7 @@ The purpose of this project is to provide a mod that natively enables gyro in ga
 (almost) any engine.
 
 > [!NOTE]
-> Tested on the [list of supported games](docs/GAMES.md); other games often work too (especially Unreal Engine ones).
+> Tested on the [list of supported games](https://gfgerard.github.io/Gyro4All/GAMES.html); other games often work too (especially Unreal Engine ones).
 > Feel free to [suggest other games](https://github.com/gfgerard/Gyro4All/issues/new?template=game_support.md) to be supported (or add support yourself and make a pull request).
 > Bugs and crashes are possible. **Offline single-player games only**: never use it in online, anti-cheat protected
 > games.
@@ -33,7 +33,7 @@ The purpose of this project is to provide a mod that natively enables gyro in ga
 - [Installation / uninstall / update](#installation--uninstall--update)
 - [Using it](#using-it)
 - [Controllers the game doesn't support (universal controller support)](#controllers-the-game-doesnt-support)
-- [Supported games](docs/GAMES.md): tested games and the ones we want to support next
+- [Supported games](https://gfgerard.github.io/Gyro4All/GAMES.html): tested games and the ones we want to support next
 - [Current scope](#current-scope): what Gyro4All does and doesn't do (yet)
 
 More:
@@ -161,7 +161,7 @@ Gyro4All can **show your controller to the game as an Xbox controller**: buttons
 ## Supported games
 
 The list of tested games, and of the games and engines we want to support next, is in
-[docs/GAMES.md](docs/GAMES.md).
+[GAMES](https://gfgerard.github.io/Gyro4All/GAMES.html).
 
 > [!TIP]
 > **Your game isn't listed?** Many games made with the tested engines work without any setup: just try it. If the camera

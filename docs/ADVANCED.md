@@ -9,7 +9,7 @@ play.
   (UE4SS etc.) required.
 - **Engine modules:** an engine-neutral core plus one module per engine, picked at startup (`engine:` in the log,
   `Engine=Unreal` / `Engine=RE` in `Gyro4All.ini` to force one). Unreal Engine 4/5 and, since 1.0, Capcom's RE Engine;
-  more engines since (see [GAMES](GAMES.md)), among them Piranha Bytes' Genome (ELEX, ELEX II, Risen 3, Risen).
+  more engines since (see [GAMES](https://gfgerard.github.io/Gyro4All/GAMES.html)), among them Piranha Bytes' Genome (ELEX, ELEX II, Risen 3, Risen).
 - **Signature-free engine access:** Unreal: GUObjectArray, FNamePool and the UStruct/FProperty layout are found at
   runtime by shape and verified against known engine classes, so no per-game byte patterns are needed.
   Works on monolithic and modular (one DLL per engine module) builds. RE Engine: the type database (TDB) is found

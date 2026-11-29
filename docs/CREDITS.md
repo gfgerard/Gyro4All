@@ -63,7 +63,7 @@ there. It does not replace or touch a game's own SDL.
 
 The RE Engine module reads the engine's type database, `via.Application`'s per-frame steps and the static singleton
 slots with the data layouts documented by **[REFramework](https://github.com/praydog/REFramework)** by praydog
-(MIT License). No REFramework code or binary is included. Games with Capcom's anti-tamper (see [Games](GAMES.md)) need REFramework
+(MIT License). No REFramework code or binary is included. Games with Capcom's anti-tamper (see [Games](https://gfgerard.github.io/Gyro4All/GAMES.html)) need REFramework
 installed next to Gyro4All.
 
 ## Frostbite reference: Frosty Tool Suite
