@@ -140,11 +140,14 @@
 
 Engine versions from [PCGamingWiki](https://www.pcgamingwiki.com/). Not supported yet. A game moves up to [Supported games](#supported-games) once it is confirmed working.
 
+Apart from the list below, games with [open requests](https://github.com/gfgerard/Gyro4All/issues) will be also addressed:
+
 | Game | Engine | Year | Notes |
 |---|---|---|---|
 | Halo: Campaign Evolved | Unreal Engine 5 | 2026 |
 | Borderlands 3 | Unreal Engine 4 | 2019 |
 | Kingdom come deliverance II | CryEngine V | 2025 |
+| SOMA | HPL Engine | 2015 | |
 | Far Cry 4 | Dunia 2 | 2014 | |
 | Far Cry 5 | Dunia 2 | 2018 | |
 | Far Cry 6 | Dunia 2 | 2021 | |
