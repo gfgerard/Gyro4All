@@ -1,6 +1,8 @@
 // Foundation (Crystal Dynamics / Eidos Montreal, `cdc::` classes): Shadow of the Tomb Raider and Rise of the Tomb Raider
 // (MODLOG 2026-11-19/20). Native
-// x64, MSVC RTTI kept, Z up, DX11/DX12 loaded at run time, data in bigfile.*.tiger next to the exe.
+// x64, MSVC RTTI kept, Z up, DX11/DX12 loaded at run time, data in bigfile.*.tiger next to the exe. Also in the x86 build,
+// for Tomb Raider (2013) (32-bit, DX11): the same controllers, the FOV from a render camera global (its layout below),
+// the turn written from the controllers' update (MODLOG 2026-11-29).
 //
 // The gyro frame: the game's window is pumped by a thread of its own with a blocking GetMessageW loop (SOTTR.exe RVA
 // 0xfd2950); its only PeekMessageW call (RVA 0xfb5dd5) is a loop that runs only while a state flag is set. So the core's
@@ -54,8 +56,10 @@
 #include <cmath>
 #include <cstring>
 #include <cwctype>
+#include <mutex>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -79,18 +83,60 @@ Engine::FrameFn g_frame = nullptr;
 HANDLE g_present_event = nullptr;
 std::atomic<ULONGLONG> g_last_present{0};
 
+// Layout::update_slot: while the controllers update (an update within kUpdatingMs), the frame runs once per game frame,
+// asked for by the first controller update of each game frame (sync_frame), which waits for it: each update then gets the
+// gyro's motion since the previous one. Woken by Present instead, a frame ran out of step with the game's update and
+// some game frames got two gyro steps, others none (Tomb Raider (2013): panning juddered; 116 gyro frames a second for
+// about 139 Presents).
+constexpr ULONGLONG kUpdatingMs = 200;
+std::atomic<ULONGLONG> g_last_update{0};
+HANDLE g_update_event = nullptr;  // auto-reset: a controller update asks for a frame
+HANDLE g_frame_done = nullptr;    // auto-reset: that frame ran
+bool updating() { return GetTickCount64() - g_last_update.load(std::memory_order_relaxed) < kUpdatingMs; }
+
 void on_present() {
     g_last_present.store(GetTickCount64(), std::memory_order_relaxed);
-    SetEvent(g_present_event);
+    if (!updating()) SetEvent(g_present_event);
 }
 
 DWORD WINAPI frame_thread(void*) {
-    log("foundation: gyro frame thread %lu, woken by the game's Present (8 ms timer without it)", GetCurrentThreadId());
+    log("foundation: gyro frame thread %lu, woken by the game's Present (8 ms timer without it)%s", GetCurrentThreadId(),
+        g_update_event ? ", or by the controllers' update while they update" : "");
+    const HANDLE events[] = {g_update_event, g_present_event};
+    const DWORD count = g_update_event ? 2 : 1;
+    const HANDLE* wait = g_update_event ? events : events + 1;
     for (;;) {
         const bool presenting = GetTickCount64() - g_last_present.load(std::memory_order_relaxed) < 1000;
-        WaitForSingleObject(g_present_event, presenting ? 50 : 8);
+        const DWORD r = WaitForMultipleObjects(count, wait, FALSE, presenting ? 50 : 8);
+        const bool asked = g_update_event && r == WAIT_OBJECT_0;
+        if (!asked && updating()) continue;  // the controllers' update asks for each frame
         g_frame();
+        if (asked) SetEvent(g_frame_done);
     }
+}
+
+// Game thread, in a controller's update: the first one of a game frame runs the gyro frame (on the frame thread, waited
+// for: 4 ms at most), so the turns it queues are taken by this game frame's updates. A game frame's controllers update
+// within about 0.2 ms of each other, and frames are 3 ms or more apart, so an update kNewFrameUs after the previous one
+// starts a new frame. Not counted by Presents: they run on the render thread, whose phase drifts against the game's
+// update; a frame keyed on them missed about one game frame in five in some scenes (no step, then a double one: jitter,
+// MODLOG 2026-11-29).
+constexpr int64_t kNewFrameUs = 1000;
+int64_t g_last_update_us = 0;  // game thread
+int64_t now_us() {
+    static const int64_t f = [] { LARGE_INTEGER x; QueryPerformanceFrequency(&x); return x.QuadPart; }();
+    LARGE_INTEGER x;
+    QueryPerformanceCounter(&x);
+    return x.QuadPart * 1000000 / f;
+}
+void sync_frame() {
+    g_last_update.store(GetTickCount64(), std::memory_order_relaxed);
+    const int64_t now = now_us(), last = g_last_update_us;
+    g_last_update_us = now;
+    if (!g_update_event || now - last < kNewFrameUs) return;
+    ResetEvent(g_frame_done);  // a frame that finished after an earlier wait timed out
+    SetEvent(g_update_event);
+    WaitForSingleObject(g_frame_done, 4);
 }
 
 // --- the camera controllers --------------------------------------------------------------------------------------
@@ -109,9 +155,16 @@ Controller g_controllers[] = {
 };
 constexpr int kControllers = int(std::size(g_controllers));
 
+#if defined(_WIN64)
 // Eight arguments: the four in registers and four stack slots copied through unchanged, so a slot 7 that takes more
 // than four (or floats, which no code here touches) gets what its caller passed.
 using ActivateFn = void* (*)(void*, void*, void*, void*, void*, void*, void*, void*);
+#else
+// x86 (Tomb Raider (2013), slot 6): __thiscall with two stack arguments (both controllers' functions end in ret 8), the
+// first the previous camera ([arg+0x2c] yaw, [arg+0x30] pitch). Hooked as __fastcall: ecx = this, edx unused, the same
+// two stack arguments, cleaned by the callee.
+using ActivateFn = void*(__thiscall*)(void*, void*, void*);
+#endif
 ActivateFn g_activate_orig[kControllers] = {};
 
 // The cameras the gyro turns.
@@ -129,16 +182,36 @@ struct Layout {
     const wchar_t* exe;
     Kind kinds[kKindCount];
     int activate_slot;   // the controllers' start function in their vtables
-    uintptr_t base_fov;  // Exploration controller: its configured (unzoomed) vertical FOV, radians; 0: not known
+    uintptr_t base_fov;  // Exploration controller: its configured (unzoomed) vertical FOV, radians; 0: base_fov_degrees
+    double base_fov_degrees;  // the unzoomed vertical FOV when no controller field holds it (0: not known)
     // The render camera struct, a global in the exe (0: found through the render camera function instead).
     uintptr_t render_camera;
+    // The Exploration and Aim controllers' per-frame update in their vtables (0: none known). The gyro's turn is written
+    // from it, on the game's thread just before the update, in step with the camera; without it, from the frame thread.
+    int update_slot;
 };
-constexpr Layout kLayouts[] = {
+// The x64 games, and in the x86 build Tomb Raider (2013) (TombRaider.exe, 32-bit; MODLOG 2026-11-29): the same controller
+// classes, its slot 6 sets the angles like ROTTR's. Exploration yaw +0xD38 (radians, wrapped to [0, 2pi), decreasing to
+// the right, as in SOTTR), pitch +0xD50 (+ down), copies +0xD34 / +0xD4C; Aim yaw +0x7F8, pitch +0x810, copies +0x7F4 / +0x80C (from
+// its slot 6's writes). The render camera is a global, as in ROTTR: FOV exe+0x112EE10 (radians; 55 degrees on foot, a
+// little more looking up, 35 with the bow drawn), quaternion 0x10 before it. Unzoomed: 55 degrees, every on-foot FOV
+// setting of the Exploration controller (0.9599 radians). Slot 4 is the controllers' update (__thiscall (float dt, ptr),
+// ret 8; it reads and rebuilds the angle pairs): written from the frame thread out of step with it, panning juddered.
+// GOG build. Its window thread blocks in GetMessageW too.
+#if defined(_WIN64)
+constexpr Layout kLayoutList[] = {
     {L"sottr.exe", {{"exploration", 0, 1, 0x12D8, 0x12F0, 0x12D4, 0x12EC}, {"aim", 1, 2, 0x908, 0x920, 0x904, 0x91C}}, 7,
-     0x324, 0},
+     0x324, 0, 0, 0},
     {L"rottr.exe", {{"exploration", 0, 1, 0x1020, 0x1038, 0x101C, 0x1034}, {"aim", 1, 2, 0x8E8, 0x900, 0x8E4, 0x8FC}}, 6,
-     0x330, 0x145CAB0},
+     0x330, 0, 0x145CAB0, 0},
 };
+#else
+constexpr Layout kLayoutList[] = {
+    {L"tombraider.exe", {{"exploration", 0, 1, 0xD38, 0xD50, 0xD34, 0xD4C}, {"aim", 1, 2, 0x7F8, 0x810, 0x7F4, 0x80C}}, 6,
+     0, 55, 0x112ED60, 4},
+};
+#endif
+constexpr std::span<const Layout> kLayouts{kLayoutList};
 const Layout* g_layout = nullptr;  // set in configure(), before any hook
 const Kind* kKinds = nullptr;      // g_layout->kinds
 
@@ -174,17 +247,30 @@ void note_candidate(uintptr_t obj) {
     }
 }
 
-template <int K>
-void* hooked_activate(void* self, void* a, void* b, void* c, void* d, void* e, void* f, void* g) {
-    for (void* obj : {self, a, b, c}) note_candidate(reinterpret_cast<uintptr_t>(obj));
+void note_activation(int controller, void* self) {
     for (int k = 0; k < kKindCount; ++k)
-        if (kKinds[k].controller == K) {
+        if (kKinds[k].controller == controller) {
             g_activated[k].store(reinterpret_cast<uintptr_t>(self), std::memory_order_release);
             g_activated_at[k].store(GetTickCount64(), std::memory_order_release);
             g_activated_kind.store(k, std::memory_order_release);
         }
+}
+
+#if defined(_WIN64)
+template <int K>
+void* hooked_activate(void* self, void* a, void* b, void* c, void* d, void* e, void* f, void* g) {
+    for (void* obj : {self, a, b, c}) note_candidate(reinterpret_cast<uintptr_t>(obj));
+    note_activation(K, self);
     return g_activate_orig[K](self, a, b, c, d, e, f, g);
 }
+#else
+template <int K>
+void* __fastcall hooked_activate(void* self, void* /*edx*/, void* a, void* b) {
+    for (void* obj : {self, a, b}) note_candidate(reinterpret_cast<uintptr_t>(obj));
+    note_activation(K, self);
+    return g_activate_orig[K](self, a, b);
+}
+#endif
 
 template <int... K>
 constexpr void* hook_of(int k, std::integer_sequence<int, K...>) {
@@ -232,6 +318,9 @@ void hook_render_camera() {
         log("foundation: render camera %s (the FOV for zoom compensation)", mem::module_offset(camera).c_str());
         return;
     }
+#if !defined(_WIN64)
+    log("foundation: no render camera for this game: no FOV for zoom compensation");
+#else
     std::vector<uint8_t> bytes, mask;
     mem::parse_pattern(kCameraPattern, bytes, mask);
     const auto hits = mem::find_pattern(mem::code_sections(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))),
@@ -251,6 +340,7 @@ void hook_render_camera() {
         return;
     }
     log("foundation: render camera function %s hooked (the FOV for zoom compensation)", mem::module_offset(fn).c_str());
+#endif
 }
 
 // --- the camera in use (gyro frame thread only) ------------------------------------------------------------------
@@ -324,6 +414,98 @@ bool turn(uintptr_t c, int kind, double yaw_rad, double pitch_rad) {
            mem::guarded_store(c + k.pitch, &out_pitch, sizeof out_pitch);
 }
 
+// --- turns written from the controllers' update (Layout::update_slot) ---------------------------------------------
+//
+// The frame thread queues each controller's turn; the controller's own update, on the game's thread, writes it just
+// before it runs. A turn the update doesn't take within kPendingMs (the controller no longer updated) is dropped. While
+// no update ran lately (none hooked, or the game holds its cameras still: menus, loading), turns are written directly.
+struct Pending {
+    uintptr_t obj = 0;
+    int kind = 0;
+    double yaw = 0, pitch = 0;
+    ULONGLONG queued = 0;
+};
+constexpr int kMaxPending = 2 * kMaxCandidates;  // every known controller of both kinds
+constexpr ULONGLONG kPendingMs = 200;
+std::mutex g_pending_mutex;
+Pending g_pending[kMaxPending];
+
+bool queue_turn(uintptr_t c, int kind, double yaw_rad, double pitch_rad) {
+    const ULONGLONG now = GetTickCount64();
+    std::lock_guard lock(g_pending_mutex);
+    Pending* slot = nullptr;
+    for (Pending& p : g_pending) {
+        if (p.obj == c && p.kind == kind) {
+            slot = &p;
+            break;
+        }
+        if (!slot && (!p.obj || now - p.queued > kPendingMs)) slot = &p;
+    }
+    if (!slot) return false;
+    if (slot->obj != c || slot->kind != kind) *slot = {c, kind, 0, 0, now};
+    slot->yaw += yaw_rad;
+    slot->pitch += pitch_rad;
+    slot->queued = now;
+    return true;
+}
+
+// Game thread, at the start of a controller's update.
+void take_turn(uintptr_t c) {
+    Pending taken[kKindCount];
+    int n = 0;
+    {
+        std::lock_guard lock(g_pending_mutex);
+        for (Pending& p : g_pending)
+            if (p.obj == c && n < kKindCount) {
+                taken[n++] = p;
+                p = {};
+            }
+    }
+    for (int i = 0; i < n; ++i) turn(c, taken[i].kind, taken[i].yaw, taken[i].pitch);
+}
+
+// Frame thread: a turn for one controller, queued for its update while updates run, else written now.
+bool deliver(uintptr_t c, int kind, double yaw_rad, double pitch_rad) {
+    if (g_layout->update_slot && updating())
+        return is_kind(c, kind) && queue_turn(c, kind, yaw_rad, pitch_rad);
+    return turn(c, kind, yaw_rad, pitch_rad);
+}
+
+// The update of the Exploration and Aim controllers (kinds 0 and 1), hooked in their vtables.
+#if defined(_WIN64)
+using UpdateFn = void* (*)(void*, void*, void*, void*, void*, void*, void*, void*);
+UpdateFn g_update_orig[kKindCount] = {};
+template <int K>
+void* hooked_update(void* self, void* a, void* b, void* c, void* d, void* e, void* f, void* g) {
+    sync_frame();
+    take_turn(reinterpret_cast<uintptr_t>(self));
+    return g_update_orig[K](self, a, b, c, d, e, f, g);
+}
+#else
+// x86 (Tomb Raider (2013)): __thiscall (float dt, ptr), ret 8.
+using UpdateFn = void*(__thiscall*)(void*, void*, void*);
+UpdateFn g_update_orig[kKindCount] = {};
+template <int K>
+void* __fastcall hooked_update(void* self, void* /*edx*/, void* a, void* b) {
+    sync_frame();
+    take_turn(reinterpret_cast<uintptr_t>(self));
+    return g_update_orig[K](self, a, b);
+}
+#endif
+
+void hook_updates() {
+    const int slot = g_layout->update_slot;
+    if (!slot) return;
+    void* const hooks[kKindCount] = {reinterpret_cast<void*>(&hooked_update<0>), reinterpret_cast<void*>(&hooked_update<1>)};
+    for (int k = 0; k < kKindCount; ++k) {
+        const uintptr_t vt = g_controllers[kKinds[k].controller].vtable;
+        if (void* original = vt ? rtti::patch_slot(vt, slot, hooks[k]) : nullptr)
+            g_update_orig[k] = reinterpret_cast<UpdateFn>(original);
+    }
+    log("foundation: controller update, slot %d: exploration %s, aim %s (the gyro's turn is written there)", slot,
+        g_update_orig[kExplorationKind] ? "hooked" : "NOT hooked", g_update_orig[kAimKind] ? "hooked" : "NOT hooked");
+}
+
 // The controllers of one kind whose copies changed in the last kLiveMs: in ROTTR two rebuild them every frame (two
 // Exploration ones, and two Aim ones while aiming), and turning only the one that changed last took turns between them
 // (jitter: half the gyro's turn on each). All of them are turned. With none changed lately (a still camera: after a load
@@ -335,10 +517,10 @@ bool turn_live(int kind, double yaw_rad, double pitch_rad) {
     const ULONGLONG now = GetTickCount64();
     bool any = false;
     for (const Seen& s : g_seen[kind])
-        if (s.obj && s.changed && now - s.changed <= kLiveMs) any = turn(s.obj, kind, yaw_rad, pitch_rad) || any;
+        if (s.obj && s.changed && now - s.changed <= kLiveMs) any = deliver(s.obj, kind, yaw_rad, pitch_rad) || any;
     if (any || kind != kExplorationKind) return any;
     for (auto& o : g_candidates[kExplorationKind].obj)
-        any = turn(o.load(std::memory_order_acquire), kExplorationKind, yaw_rad, pitch_rad) || any;
+        any = deliver(o.load(std::memory_order_acquire), kExplorationKind, yaw_rad, pitch_rad) || any;
     return any;
 }
 
@@ -376,15 +558,21 @@ public:
         for (const Layout& l : kLayouts)
             if (exe == l.exe) g_layout = &l;
         kKinds = g_layout->kinds;
-        if (exe != g_layout->exe) log("foundation: unknown game exe: Shadow of the Tomb Raider's camera offsets used");
+        if (exe != g_layout->exe)
+            log("foundation: unknown game exe: %s's camera offsets used", narrow(g_layout->exe).c_str());
         hook_controllers();
+        hook_updates();
         hook_render_camera();
         load_zoom_reference();
     }
 
     void settings_changed() override { load_zoom_reference(); }
 
-    std::vector<ViewInfo> views() const override { return {{1, "Exploration", 0, true}, {2, "Aim", 1, true}}; }
+    // Zoom compensation needs the unzoomed FOV (base_fov or base_fov_degrees).
+    std::vector<ViewInfo> views() const override {
+        const bool zoom = g_layout->base_fov != 0 || g_layout->base_fov_degrees > 0;
+        return {{1, "Exploration", 0, zoom}, {2, "Aim", 1, zoom}};
+    }
 
     bool frame_source(FrameFn frame) override {
         g_frame = frame;
@@ -392,6 +580,13 @@ public:
         if (!g_present_event) {
             log("foundation: can't create the Present event (error %lu); no gyro frame", GetLastError());
             return false;
+        }
+        if (g_update_orig[kExplorationKind] || g_update_orig[kAimKind]) {  // hook_updates (configure, before this)
+            g_update_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+            g_frame_done = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+            if (!g_update_event || !g_frame_done)
+                log("foundation: can't create the update events (error %lu); frames woken by Present only", GetLastError());
+            if (!g_frame_done) g_update_event = nullptr;
         }
         overlay::on_present(&on_present);
         if (HANDLE thread = CreateThread(nullptr, 0, &frame_thread, nullptr, 0, nullptr)) {
@@ -428,13 +623,13 @@ public:
         if (probing()) {
             bool any = false;
             for (auto& o : g_candidates[kExplorationKind].obj)
-                any = turn(o.load(std::memory_order_acquire), kExplorationKind, yaw_rad, pitch_rad) || any;
+                any = deliver(o.load(std::memory_order_acquire), kExplorationKind, yaw_rad, pitch_rad) || any;
             return any;
         }
         float y = 0, p = 0;
         const uintptr_t c = camera(y, p);
         if (c && turn_live(g_kind, yaw_rad, pitch_rad)) return true;
-        return c && turn(c, g_kind, yaw_rad, pitch_rad);
+        return c && deliver(c, g_kind, yaw_rad, pitch_rad);
     }
 
     // No menus or pauses are read yet: GyroLib's menus-only calibration would never run.
@@ -462,11 +657,12 @@ private:
 
     // The render camera's FOV (the view's, also while aiming) against the unzoomed one, never wider than it.
     std::optional<ZoomFov> zoom_fov() {
-        float rad = 0, base = 0;
+        float rad = 0, base = float(g_layout->base_fov_degrees * kPi / 180);
         const uintptr_t e = g_in_use[kExplorationKind];
         const uintptr_t camera = g_render_camera.load(std::memory_order_acquire);
         if (!mem::plausible(camera, 16) || !mem::rd(camera + kRenderFov, rad) || !is_kind(e, kExplorationKind) ||
-            (zoom_reference_ <= 0 && (!g_layout->base_fov || !mem::rd(e + g_layout->base_fov, base))))
+            (zoom_reference_ <= 0 &&
+             (g_layout->base_fov ? !mem::rd(e + g_layout->base_fov, base) : g_layout->base_fov_degrees <= 0)))
             return std::nullopt;
         ZoomFov z;
         z.reference_vertical = zoom_reference_ > 0

@@ -15,7 +15,8 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "FileDescription",  "Gyro4All - Native Gyro (almost) any game"
+            VALUE "CompanyName",      "gfgerard"
+            VALUE "FileDescription",  "Gyro4All - Native Gyro in (almost) any game"
             VALUE "ProductName",      "Gyro4All"
             VALUE "FileVersion",      "@PROJECT_VERSION@"
             VALUE "ProductVersion",   "@PROJECT_VERSION@"

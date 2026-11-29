@@ -1343,6 +1343,9 @@ bool g_enabled = false;
 // gets the real swapchain back, whose Present is hooked as usual. Runs on its own thread, which starts once
 // the loader lock is released (no LoadLibrary/COM in DllMain) and well before the engine creates its RHI.
 // lazy (non-null): hooked for D3D10/D3D11 under a wrapper (ensure_native_factory), not as the DX12 path.
+bool g_late = false;  // install's late: Gyro4All was loaded after the game started
+void hook_existing_swapchain();
+
 DWORD WINAPI hook_system_factory(void* lazy) {
     // A dxgi.dll wrapper next to the exe (ReShade) is loaded first, so it keeps its place: System32's loaded by full
     // path before the game's own dxgi import takes the name "dxgi.dll", the game then gets System32's and the wrapper
@@ -1373,7 +1376,60 @@ DWORD WINAPI hook_system_factory(void* lazy) {
     log("overlay: system DXGI factory vtable hooked%s (CreateSwapChain %s, CreateSwapChainForHwnd %s)",
         lazy ? " for D3D10/D3D11 under any wrapper" : "", g_create_swapchain ? "ok" : "failed",
         g_create_swapchain_hwnd ? "ok" : "failed");
+    if (!lazy && g_late) hook_existing_swapchain();
     return 0;
+}
+
+// Loaded late (overlay::install's late): the game's D3D10/D3D11 swapchain may exist already, made before the factory
+// hooks. A throwaway D3D11 swapchain on a hidden window, made through the hooked System32 factory, hooks dxgi's shared
+// swapchain vtable (on_other_swapchain), which the game's swapchain uses too. The panel's target is then that swapchain,
+// gone once released, so the game's first Present moves the panel to the game's own (adopt_presented, after kAdoptIdleMs).
+// D3D12 swapchains are captured only when created (on_swapchain): a late load doesn't get the DX12 panel.
+void hook_existing_swapchain() {
+    wchar_t path[MAX_PATH];
+    const UINT n = GetSystemDirectoryW(path, MAX_PATH);
+    lstrcpynW(path + n, L"\\d3d11.dll", MAX_PATH - int(n));
+    HMODULE d3d11 = LoadLibraryW(path);
+    auto create = d3d11 ? reinterpret_cast<D3D11CreateDevice_t>(GetProcAddress(d3d11, "D3D11CreateDevice")) : nullptr;
+    HWND hwnd = create ? CreateWindowExW(0, L"STATIC", L"Gyro4All", WS_OVERLAPPED, 0, 0, 64, 64, nullptr, nullptr,
+                                         GetModuleHandleW(nullptr), nullptr)
+                       : nullptr;
+    ID3D11Device* device = nullptr;
+    IDXGIDevice* dxgi_device = nullptr;
+    IDXGIAdapter* adapter = nullptr;
+    IDXGIFactory* factory = nullptr;
+    IDXGISwapChain* sc = nullptr;
+    HRESULT hr = hwnd ? create(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &device,
+                               nullptr, nullptr)
+                      : E_HANDLE;
+    if (SUCCEEDED(hr)) hr = device->QueryInterface(IID_PPV_ARGS(&dxgi_device));
+    if (SUCCEEDED(hr)) hr = dxgi_device->GetAdapter(&adapter);
+    if (SUCCEEDED(hr)) hr = adapter->GetParent(IID_PPV_ARGS(&factory));
+    if (SUCCEEDED(hr)) {
+        DXGI_SWAP_CHAIN_DESC desc{};
+        desc.BufferDesc.Width = 64;
+        desc.BufferDesc.Height = 64;
+        desc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        desc.SampleDesc.Count = 1;
+        desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+        desc.BufferCount = 1;
+        desc.OutputWindow = hwnd;
+        desc.Windowed = TRUE;
+        desc.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+        hr = factory->CreateSwapChain(device, &desc, &sc);  // hooked: swapchain_created
+    }
+    if (SUCCEEDED(hr) && sc && !panel_host::is_dxgi_target(sc)) on_other_swapchain(sc, hwnd);  // not through the hook
+    log("overlay: loaded late: throwaway D3D11 swapchain %s (0x%08lx)%s", SUCCEEDED(hr) ? "made" : "not made",
+        static_cast<unsigned long>(hr),
+        SUCCEEDED(hr) ? "; dxgi's swapchain Present hooked, the panel moves to the game's swapchain when it presents"
+                      : "; no panel and no Present-timed frames for a swapchain made before Gyro4All loaded");
+    if (sc) sc->Release();
+    if (factory) factory->Release();
+    if (adapter) adapter->Release();
+    if (dxgi_device) dxgi_device->Release();
+    if (device) device->Release();
+    if (hwnd) DestroyWindow(hwnd);
+    if (d3d11) FreeLibrary(d3d11);  // the game's own reference keeps it loaded
 }
 
 // Default (import-table) mode only: the game makes a D3D10/D3D11 device or swapchain. Synchronous, on the game's thread,
@@ -1602,7 +1658,8 @@ bool loads_graphics_api_itself() {
 
 }  // namespace
 
-void install(const std::wstring& settings_path) {
+void install(const std::wstring& settings_path, bool late) {
+    g_late = late;
     hooks::add("user32.dll", "SetWindowsHookExA", reinterpret_cast<void*>(&hk_set_hook_a),
                reinterpret_cast<void**>(&g_set_hook_a));
     hooks::add("user32.dll", "SetWindowsHookExW", reinterpret_cast<void*>(&hk_set_hook_w),

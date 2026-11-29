@@ -9,8 +9,10 @@ struct SDL_Gamepad;
 
 namespace gyro4all::overlay {
 
-// DllMain (before the renderer starts): decide from gyrolib.ini and hook DXGI factory creation.
-void install(const std::wstring& settings_path);
+// DllMain (before the renderer starts): decide from gyrolib.ini and hook DXGI factory creation. late: Gyro4All was
+// loaded after the game started (an ASI loader), so its swapchain may exist already: a throwaway D3D11 swapchain gives
+// dxgi's shared swapchain vtable, whose Present is hooked, and the panel moves to the game's swapchain when it presents.
+void install(const std::wstring& settings_path, bool late = false);
 
 // Game thread, after GyroLib's context exists. Returns true while a renderer is available.
 bool attach(gl_context* ctx);

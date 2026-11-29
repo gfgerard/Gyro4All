@@ -4820,3 +4820,47 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
     `exe+0x13ea13`/`0x13ea3b` from [this+0x15b0], and one more at `exe+0x13e407`/`0x13e466`). Its B branch runs on a
     timer [this+0x15c0] (set at the trigger, minus the frame time each frame), here 1 to 3 s. It got the same hook as
     the free method. **User-confirmed: fixed** (cover L2 and R2).
+
+## 2026-11-29 Tomb Raider (2013) (GOG, 32-bit): Foundation module ported to x86, works in game
+
+- **Loading:** neither the `winmm.dll` nor the `version.dll` proxy loads. Windows' built-in compatibility database
+  (sysmain.sdb) has an entry for `TombRaider.exe`: `apphelp.dll` and `AcGenral.DLL` load before the game's imports, and
+  AcGenral imports the system WINMM and VERSION, so the game's folder is never searched for them. **Dead ends:**
+  removing the HIGHDPIAWARE layer (the user's compatibility setting) changed nothing; Ultimate ASI Loader as
+  `dsound.dll` was never loaded by the game. **Works:** Ultimate ASI Loader renamed to `xinput9_1_0.dll` (the game loads
+  it by bare name from its folder) and Gyro4All's `winmm.dll` renamed to `gyro4all.asi`. The game's launcher starts the
+  exe again (the session hand-over covers it).
+- **Late load (core):** loaded by `LoadLibrary` (DllMain's `lpReserved` is null), Gyro4All now uses inline hooks by
+  itself (`dllmain.cpp`, `attach(..., late)`): the game's loop keeps `PeekMessageW` in a register (`mov esi,[IAT]`,
+  `call esi`), so import hooks miss it. The swapchain already exists then: `overlay::install(..., late)` makes a
+  throwaway 64x64 D3D11 swapchain through the hooked DXGI factory (`hook_existing_swapchain`), which hooks dxgi's shared
+  swapchain vtable; the panel moves to the game's swapchain at its first Present. Verified: panel drawn, F10 works.
+- **Gyro frame:** the window thread blocks in `GetMessageW`, as in SOTTR: the Foundation module's frame thread runs it.
+- **Camera (static reading of the exe, then write tests in game):** the same `ExplorationCameraController` /
+  `AimCameraController` classes (x86 RTTI, absolute COL pointers). Exploration vtable `TombRaider.exe+0x9F1F84`, start
+  function slot 6 (`__thiscall`, two stack args, `ret 8`, hooked as `__fastcall(self, edx, a, b)`). Exploration yaw
+  +0xD38 (radians, wrapped to [0, 2pi), decreasing to the right as in SOTTR), pitch +0xD50 (+ down), copies +0xD34 /
+  +0xD4C; Aim yaw +0x7F8, pitch +0x810, copies +0x7F4 / +0x80C. The first yaw test was read as + turning right; in game
+  the gyro yaw was inverted, so the sign is SOTTR's (`-yaw`). Two Exploration controllers alternate per frame
+  (`turn_live` covers both), as in ROTTR.
+- **FOV (zoom compensation):** render camera global `TombRaider.exe+0x112ED60`, FOV at +0xB0 (`exe+0x112EE10`, radians;
+  quaternion at +0xA0). 55 degrees on foot, 35 with the bow drawn, 16 with its extra zoom. No controller field holds the
+  unzoomed FOV: the reference is the fixed 55 degrees (`Layout::base_fov_degrees`; every on-foot FOV setting of the
+  Exploration controller is 0.9599 rad). Verified: `gyro x0.606` at 35 degrees in the Aim view. **Dead ends:** uncued
+  memory snapshots for the FOV (noise); the first scans missed the exe's own .data (MEM_IMAGE).
+- **Jitter (user: "evident" in some scenes, almost fluid in others):**
+  - The turn is now written from the controllers' per-frame update, vtable slot 4 (`__thiscall(float dt, ptr)`,
+    `ret 8`; `Layout::update_slot`, Exploration and Aim): the frame thread queues each controller's turn and the update
+    takes it just before it runs (`queue_turn` / `take_turn`), the fix left for later in ROTTR.
+  - First version: the gyro frame was run by the first update after a new Present. Still jitter. A temporary trace
+    (per update: the turn taken and the yaw before and after; per Present: the render camera's quaternion) showed 522
+    of 2673 updates taking no turn: the game updates on its thread and presents on the render thread, their phase drifts,
+    and two updates with no Present between them left one game frame without a step and the next with two.
+  - Fix: a new gyro frame at the first controller update of each game frame (`sync_frame`: an update 1 ms or more after
+    the previous one; one frame's controllers update within about 0.2 ms, frames are 3 ms or more apart). Four traces
+    after it: 3 to 81 updates without a turn in 2405 to 3081 (the second controller of a frame). The render camera is
+    still unchanged at some Presents (372 to 1148 of about 3000 in three of four traces): the game presents frames
+    without a camera update. Smoothness after this fix not yet confirmed by the user.
+- Tested with a DualSense (USB, 64-byte reports), shown to the game as XInput controller 0, no Steam Input.
+  `docs/GAMES.md` row added (x86 release, the ASI Loader install). Builds (x86 and x64), 1491 + 32 checks pass.
+- Next: an `xinput9_1_0.dll` proxy name in Gyro4All so this game needs no ASI Loader.

@@ -367,7 +367,10 @@ std::wstring user_data_dir(const std::wstring& install_dir, const std::wstring& 
     return dir;
 }
 
-void attach(HMODULE self) {
+// late: loaded by LoadLibrary after the game started (DllMain's lpReserved null), e.g. renamed to .asi under an ASI
+// loader. Tomb Raider (2013): a Windows compatibility shim loads System32's winmm.dll and version.dll before the exe's
+// imports, so the proxy names never load there (MODLOG 2026-11-29).
+void attach(HMODULE self, bool late) {
     wchar_t buffer[MAX_PATH];
     GetModuleFileNameW(self, buffer, MAX_PATH);
     std::wstring dir = buffer;
@@ -447,9 +450,14 @@ void attach(HMODULE self) {
     g_adopt = engine.adopt_pump_thread();
     g_pump_class = engine.pump_window_class();
     if (g_pump_class) g_game_thread = 0;  // adopt_game_thread: the thread that pumps the game window
-    gyro4all::hooks::init(engine.module_prefix(stem), engine.inline_hooks());
+    // Loaded late, the game's code already holds the functions it calls (Tomb Raider's message loop keeps PeekMessageW in
+    // a register): import-table hooks would miss them, so the exports are hooked inline.
+    if (late)
+        gyro4all::log("session: loaded after the game started (LoadLibrary, e.g. an ASI loader): inline hooks, and the "
+                      "panel hooks the swapchain the game already has");
+    gyro4all::hooks::init(engine.module_prefix(stem), engine.inline_hooks() || late);
     gyro4all::host_configure(engine);
-    gyro4all::overlay::install(data_dir + L"\\gyrolib.ini");
+    gyro4all::overlay::install(data_dir + L"\\gyrolib.ini", late);
     g_session = instance;
     g_legacy_session = legacy;
     g_install_dir = lower(dir);
@@ -485,10 +493,10 @@ void attach(HMODULE self) {
 
 }  // namespace
 
-BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
+BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(instance);
-        attach(instance);
+        attach(instance, reserved == nullptr);
     }
     return TRUE;
 }
