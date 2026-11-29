@@ -321,6 +321,19 @@ static View pitch_rotation_view(const View& view) {
     return p;
 }
 
+// The character's up axis from the SurfaceUp= component's rotation (a world rotator: its up row).
+bool surface_up_axis(const View& view, const Scene& s, double up[3]) {
+    const ue::Obj o = resolve_path(view.surface_up, s);
+    const ue::Prop rr = o ? ue::prop_of(o, "RelativeRotation") : ue::Prop{};
+    double p = 0, y = 0, r = 0;
+    if (!rr || !ue::read_rotator(o + rr.offset, rr.element_size, p, y, r)) return false;
+    const double k = 3.14159265358979323846 / 180.0;
+    const double sp = std::sin(p * k), cp = std::cos(p * k), sy = std::sin(y * k), cy = std::cos(y * k),
+                 sr = std::sin(r * k), cr = std::cos(r * k);
+    up[0] = -(cr * sp * cy + sr * sy), up[1] = cy * sr - cr * sp * sy, up[2] = cr * cp;
+    return true;
+}
+
 bool apply(View& view, const Scene& s, double pitch, double yaw) {
     const ue::Obj target = view_object(view, s);
     if (!target) return false;
@@ -360,8 +373,12 @@ bool apply(View& view, const Scene& s, double pitch, double yaw) {
             ue::read_matrix_rotation(target + view.output_matrix, op, oy, orr) && std::abs(sp) > std::abs(op) + 1)
             pitch += op - sp;
         bool ok = true;
+        double up[3] = {};
+        const bool surface = !view.surface_up.empty() && !view.matrix && !view.direction && view.screen_width <= 0 &&
+                             surface_up_axis(view, s, up);
         for (int32_t off : view.offsets)
-            ok &= add_offset_rotation(view, target + off, pitch, yaw);
+            ok &= surface ? ue::add_rotator_about(target + off, view.rotator_size, pitch, yaw, up)
+                          : add_offset_rotation(view, target + off, pitch, yaw);
         if (!ok) return false;
     } else if (update_rotation::is_input_property(view.property)) {
         // The stick's look input: queued for the controller's UpdateRotation (ue_update_rotation.hpp).

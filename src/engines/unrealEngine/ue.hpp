@@ -50,6 +50,10 @@ Obj struct_type(const Prop& p);              // UScriptStruct* of a StructProper
 // Rotators are float (UE4) or double (UE5 large world coordinates); element_size tells which.
 bool add_rotator(uintptr_t address, int32_t element_size, double pitch, double yaw);
 bool read_rotator(uintptr_t address, int32_t element_size, double& pitch, double& yaw, double& roll);
+// A rotator turned relative to a surface instead of the world: the yaw goes around `up_axis` (a world vector, e.g. the
+// surface normal), the pitch around the rotator's own right axis (kept within +-85 degrees of the surface), roll follows.
+// For characters that walk on walls and ceilings (Cronos' gravity boots). Writes pitch, yaw and roll.
+bool add_rotator_about(uintptr_t address, int32_t element_size, double pitch, double yaw, const double up_axis[3]);
 // A float rotation matrix (FMatrix rows X forward, Y right, Z up, 16 bytes apart, as FRotationMatrix builds them), for
 // games that keep the view as a matrix (Days Gone's BendCamFollow). Turning rebuilds the rows from the new angles,
 // roll kept; pitch stays within +-89 degrees.

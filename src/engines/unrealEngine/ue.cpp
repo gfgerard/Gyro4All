@@ -1023,6 +1023,49 @@ bool add_rotator(uintptr_t address, int32_t element_size, double pitch, double y
     return false;
 }
 
+
+// The surface-relative turn of add_rotator_about: the rotator's axes (forward, right, up as FRotationMatrix builds them)
+// are turned around `up` (yaw) and then around their own right axis (pitch), and read back as pitch, yaw, roll.
+bool add_rotator_about(uintptr_t address, int32_t element_size, double pitch, double yaw, const double up_axis[3]) {
+    double p = 0, y = 0, r = 0;
+    if (!read_rotator(address, element_size, p, y, r)) return false;
+    const double ul = std::sqrt(up_axis[0] * up_axis[0] + up_axis[1] * up_axis[1] + up_axis[2] * up_axis[2]);
+    if (!std::isfinite(ul) || ul < 0.5) return false;
+    const double u[3] = {up_axis[0] / ul, up_axis[1] / ul, up_axis[2] / ul};
+    const double rad = 3.14159265358979323846 / 180.0;
+    const double sp = std::sin(p * rad), cp = std::cos(p * rad), sy = std::sin(y * rad), cy = std::cos(y * rad),
+                 sr = std::sin(r * rad), cr = std::cos(r * rad);
+    double axes[3][3] = {{cp * cy, cp * sy, sp},
+                         {sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp},
+                         {-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp}};
+    // Yaw: Rodrigues rotation of every axis around the surface's up.
+    const double cs = std::cos(yaw * rad), sn = std::sin(yaw * rad);
+    for (auto& v : axes) {
+        const double dot = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+        const double cross[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+        for (int i = 0; i < 3; ++i) v[i] = v[i] * cs + cross[i] * sn + u[i] * dot * (1 - cs);
+    }
+    // Pitch: forward toward the view's up, kept within +-85 degrees above / below the surface.
+    const double elevation = std::asin(std::clamp(u[0] * axes[0][0] + u[1] * axes[0][1] + u[2] * axes[0][2], -1.0, 1.0)) / rad;
+    const double dp = (std::clamp(elevation + pitch, -85.0, 85.0) - elevation) * rad;
+    const double cd = std::cos(dp), sd = std::sin(dp);
+    for (int i = 0; i < 3; ++i) {
+        const double f = axes[0][i], w = axes[2][i];
+        axes[0][i] = f * cd + w * sd;
+        axes[2][i] = w * cd - f * sd;
+    }
+    const double np = std::asin(std::clamp(axes[0][2], -1.0, 1.0)) / rad;
+    const double ny = std::atan2(axes[0][1], axes[0][0]) / rad;
+    const double nr = std::atan2(-axes[1][2], axes[2][2]) / rad;
+    if (!std::isfinite(np) || !std::isfinite(ny) || !std::isfinite(nr)) return false;
+    if (element_size == 24) {
+        const double v[3] = {np, ny, nr};
+        return guarded_store(address, v, sizeof(v));
+    }
+    const float v[3] = {float(np), float(ny), float(nr)};
+    return guarded_store(address, v, sizeof(v));
+}
+
 constexpr double kRadToDeg = 57.29577951308232;
 
 bool read_matrix_rotation(uintptr_t address, double& pitch, double& yaw, double& roll) {
