@@ -1,0 +1,72 @@
+<!-- GitHub Pages only (Jekyll theme hook). The Markdown itself stays plain, so it reads the same on github.com and in
+     the release zip:
+     - GitHub alerts (> [!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION]): Jekyll's kramdown leaves them as plain
+       blockquotes with the marker as text; turned here into callouts like github.com's.
+     - a search box above every table whose first column is "Game" (GAMES.md). -->
+<style>
+  .g4a-alert { padding: 0.5em 1em; margin-bottom: 16px; color: inherit; border-left: 0.25em solid var(--g4a-c); }
+  .g4a-alert > :first-child { margin-top: 0; }
+  .g4a-alert > :last-child { margin-bottom: 0; }
+  .g4a-alert-title { font-weight: 600; color: var(--g4a-c); margin-bottom: 4px; }
+  .g4a-alert-note { --g4a-c: #0969da; }
+  .g4a-alert-tip { --g4a-c: #1a7f37; }
+  .g4a-alert-important { --g4a-c: #8250df; }
+  .g4a-alert-warning { --g4a-c: #9a6700; }
+  .g4a-alert-caution { --g4a-c: #d1242f; }
+  .g4a-search { display: flex; align-items: center; gap: 0.75em; margin: 0 0 0.75em; }
+  .g4a-search input { flex: 1; max-width: 28em; padding: 5px 10px; font-size: 14px; line-height: 20px;
+    border: 1px solid #d0d7de; border-radius: 6px; }
+  .g4a-search span { color: #57606a; font-size: 13px; }
+</style>
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    // Alerts: the marker is the start of the blockquote's first paragraph, alone or followed by a line break and text.
+    document.querySelectorAll(".markdown-body blockquote").forEach(function (quote) {
+      var p = quote.firstElementChild;
+      var text = p && p.tagName === "P" ? p.firstChild : null;
+      if (!text || text.nodeType !== Node.TEXT_NODE) return;
+      var m = /^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/.exec(text.nodeValue);
+      if (!m) return;
+      text.nodeValue = text.nodeValue.slice(m[0].length);
+      if (!p.textContent.trim() && !p.querySelector("img")) p.remove();
+      var kind = m[1].toLowerCase();
+      quote.classList.add("g4a-alert", "g4a-alert-" + kind);
+      var title = document.createElement("p");
+      title.className = "g4a-alert-title";
+      title.textContent = kind.charAt(0).toUpperCase() + kind.slice(1);
+      quote.insertBefore(title, quote.firstChild);
+    });
+
+    // Case- and accent-insensitive: "pokemon" finds "Pokémon".
+    function norm(s) { return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
+    document.querySelectorAll(".markdown-body table").forEach(function (table) {
+      var first = table.querySelector("thead th");
+      if (!first || first.textContent.trim() !== "Game") return;
+      var rows = Array.prototype.slice.call(table.querySelectorAll("tbody tr"));
+      var texts = rows.map(function (r) { return norm(r.textContent); });
+      var box = document.createElement("div");
+      box.className = "g4a-search";
+      var input = document.createElement("input");
+      input.type = "search";
+      input.placeholder = "Filter by game, engine, status...";
+      input.setAttribute("aria-label", "Filter the table");
+      var count = document.createElement("span");
+      count.setAttribute("aria-live", "polite");
+      box.appendChild(input);
+      box.appendChild(count);
+      table.parentNode.insertBefore(box, table);
+      function apply() {
+        var words = norm(input.value).split(/\s+/).filter(Boolean);
+        var shown = 0;
+        rows.forEach(function (r, i) {
+          var hit = words.every(function (w) { return texts[i].indexOf(w) !== -1; });
+          r.style.display = hit ? "" : "none";
+          if (hit) shown++;
+        });
+        count.textContent = words.length ? shown + " of " + rows.length : rows.length + " games";
+      }
+      input.addEventListener("input", apply);
+      apply();
+    });
+  });
+</script>
