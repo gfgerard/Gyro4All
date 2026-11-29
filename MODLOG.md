@@ -87,6 +87,17 @@ or gyro to stick.
     holds only d3d11.dll and MaxPayne3.exe frames (game renderer around +0xB0F21A): no winmm.dll, gyro4all.dll or
     gyrolib.dll. The panel was closed. The same resize pair at start-up did not crash. Not shown to be ours; not
     tried vanilla. Next: try borderless/windowed, or the same alt-tab without Gyro4All.
+  - With Fusion Fix 2.1.4 (developer build, installed by FusionFixHub): the game starts `FusionFixHub.exe` from its
+    own folder as the bridge of the DLAA / FSR upscalers (the ASI's strings: `FusionFixHub.exe`, `--upscaler`,
+    `Bridge: ...`). A user's log: `session: handed to ...\FusionFixHub.exe (started by this process; the gyro stops
+    here)` about 13 s after start, before any camera turned: the gyro stopped in the game. Fix: `FusionFixHub.exe`
+    joins the helper exes that never take the session (`is_crash_reporter`, `dllmain.cpp`). Builds and unit tests
+    pass; not yet tested in game.
+  - Fusion Fix's own notes: the 2.1.4 build reads only `plugins\MaxPayne3.FusionFix.cfg`, not the old `.ini`.
+    FusionFixHub replaced Ultimate ASI Loader 7.1.0 with 10.0.5 (`dinput8.dll`). With 10.0.5 plus Gyro4All the game
+    crashed twice, 7-9 s after start: our `DirectInput8Create` hook called the loader's export, whose slot for the
+    system dinput8.dll was still null (the system dinput8.dll was not loaded in the process). Cause not found yet.
+    Next: the loader's log (`dinput8.ini`, `[GlobalSets] DebugLog=1`), and a start without Gyro4All.
   - Not ported: the director's subCam during blends, the sibling helpers (+0x150/+0x158/+0x15C/+0x160: cover,
     shootdodge, bullet time), aim-assist bypass, CControl gamepad lock (+0x1DEA), FOV factor cancel (curFov
     `[cam+0x60]`, base `[meta+0x44]`). camAim's Update fov argument read 1.000 at 45 degrees.
