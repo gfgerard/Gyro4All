@@ -714,6 +714,68 @@ or gyro to stick.
     Only that one player gets the gyro. In game (user, DualSense shown as XInput controller 0): Chris alone, then
     split screen with keyboard and mouse: the user reports the gyro on the DualSense's player in both; the log found
     `sBioPad` and took Chris, yaw and pitch written in free look, aiming and both scope kinds. Two pads: not tested.
+    Mounted machine gun (the truck scene: cutscene, turret, a short cut, turret again; right stick only, L2 does
+    nothing): the module wrote Chris's quaternion and the pitch went to the stick, so the gyro turned Chris off the
+    gun. The `uCameraCallback`'s `+0x1b8` is a `uCameraVehicle`, its `+0x1b0` the gun (`uWp2d`, also `player+0x18`).
+    Read-only samples and write tests: `player+0x1024` follows the yaw in radians but is rebuilt each frame (writes
+    undone); the gun's own yaw-only quaternion `uWp2d+0x40` is the yaw relative to the truck (180 degrees on getting
+    on; writes stick, the stick continues from them; the stick stops it at 180 +-80, the game doesn't clamp writes;
+    the truck's `uOm1303_S109_Truck` quaternion stays identity). The pitch is `uPlIntel+0x6d8` again (+-0.997, writes
+    stick), not linear: -0.3 degrees at 0, about 30 degrees per unit up (-0.6: +18) and 14.6 down (0.9: -13.4). FOV 35
+    (50 in a later section). After the short cut the callback's `+0x1b8` holds the player (like a scope) with the
+    `uCameraVehicle` at `+0x1cc` and `player+0x18` = its gun; during the cut itself `+0x18` isn't the gun. The module:
+    `Mode::Gun` when the callback runs a `uCameraVehicle` whose gun is a `uCoord`, or runs the player while it is
+    attached to the gun of the `uCameraVehicle` at `+0x1cc`; the yaw rotates the gun's quaternion, clamped to 180 +-80,
+    the pitch the aim with that two-slope line. In game (user, DualSense): Chris stays on the gun in both turret parts;
+    the log found the gun each time through `+0x1b8` (the `+0x1cc` path not seen in that run). Not checked: a rifle
+    scope after this change, other mounted guns (their limits may differ).
+    Ground machine gun (grabbed with L2): the camera stays the `uCameraQFPS`, aiming (pose set 1), so the module wrote
+    Chris's quaternion (he holds the gun; it didn't turn). `player+0x18` is the gun (`uWp2f`; null on foot). Read-only
+    sample (497 rows): the gun's quaternion `+0x40` follows the view's yaw (r 0.998; Chris's stays put), its
+    `+0x13b4`/`+0x13c4` the same yaw in radians, -65..135 degrees (the stick's stops, 2.3562 = 3pi/4); `+0x13e0` holds
+    (0, 0.6109, 0): the rest yaw, 35 degrees, the middle of that range. The pitch is the aim as on foot (r -0.991),
+    already written. The module: when `player+0x18` is a `uWp2f` the yaw rotates its quaternion, clamped to its rest
+    yaw (`+0x13e4`) +-100 degrees. In game (user, DualSense): a second ground gun (rest yaw -90) turns with the gyro
+    and stops like the stick.
+    Grab QTEs (an enemy holds the player): the gyro kept turning. A read-only recorder of every MT class the player
+    points to (logged on change) shows `player+0x10f8` is its current action, `cPlAction_pl_act_<name>` (walk, run,
+    wait, back, turn_l, weapon_ready_be, weapon_fire, item_get_first...; other events: `cOmDoorEventPL_ActOpenHand`,
+    `uOmTreasureBox::cEventOpen`). During a neck grab it is the enemy's `cEm10ActNeckHang_PL` (the camera a
+    `uCameraCallback` for its 2 s, `player+0x2774` the `uEm10`), then `pl_act_plaga_stick_out`. The game's player
+    actions (from memory): 191 `pl_act_*` names, among them `damage_*` and `die_*`. The module: while the action's
+    class starts with `cEm`, no gameplay view (`view_id` 0: the gyro off). In game (user, DualSense): the log turned
+    the gyro off and back on for `cEm10ActNeckHang_PL` (3 times), `cEm32PlEvent_TongueCatch` (3),
+    `cEm80ActNeeOk_PL` and `cEm80ActKataWait_PL`, each until the player's own action came back.
+    Aiming pitch (L2): a user reported the aim turned faster than free look, mostly up/down. The pitch was solved
+    through the camera poses (66 degrees per aim unit at the centre, 32 near the ends; the model matches the view
+    within 0.3 degrees). The gun's line (`uLaserSight` at `player+0x26dc`, unit vector at `+0x310`) is linear instead:
+    about 61.5 degrees per unit up and 73.5 down (stepped aim writes; the scope fit agrees, 62.5 up and 71 down). The
+    module now solves the aim pitch on the gun's line. In game (user, DualSense): with Adapt to Zoom off, a turn
+    of the same degrees moves the aim as far as in free look; with it on, the log shows the FOV 45 to 33 while
+    aiming and the gyro x0.72, so the faster feel on screen is the narrower FOV, which Adapt to Zoom covers.
+    Aim view (a user's suggestion): aiming (L2), a scope and the mounted and ground guns are view 2 "Aim" (inherits
+    view 1), so its sensitivity can be set apart. In game (user, DualSense): the log switched to view 2 on each L2
+    press and back to view 1 on release, and the panel's view 2 settings were saved to `gyrolib.ini`.
+    Aim only (a player's report: with the gyro always on, fast free turns of the character's camera break some of the
+    game's mechanics): the gyro now turns the view only while aiming (L2, a scope, the mounted and ground guns), which
+    is the one view, view 1 "Aim" (the Default view is gone; view 2 settings of the build above are not read). Free
+    look, cutscenes, a grab QTE and no player found have no gameplay view: the gyro rests (no stick fallback any more).
+    The free-look blend writes and the pose solver were removed. In game (user, DualSense USB, the controller not under
+    Steam Input): gyro off in free look (applied yaw/pitch unchanged there), on from the first frame of each L2 aim,
+    through the scope and on the truck's mounted gun; per-frame turns small and smooth, no jump on entering the aim.
+    Ground gun and grab QTE not seen in this run.
+    Truck scene cuts (user: the gyro moved freely in 2 or 3 short cutscenes between the gun's turns): those cuts run a
+    `uCameraCallback` with the player as its sub-camera (taken for a scope) or with the gun's `uCameraVehicle` still at
+    `+0x1cc` and the player on the gun (taken for the gun). A logged trace of every action change (`player+0x10f8`)
+    told them apart: the player's own actions are all `cPlAction_pl_act_*` (wait, walk, turn_l/r, weapon_change,
+    weapon_ready_begin/loop/end, weapon_fire), also through both scope kinds and on the mounted gun; in the cuts the
+    action is the event's: `uOmJeep::cActPlActEv00` (the scene's opening cut, 20 s), `uOmJeep::cActPlActBtn` then
+    `cActPlActResult` (button prompts, FOV down to 14.2 and 5.8), `uOmJeep::cActPlDmgFire` (hit on the gun, about
+    2 s), `aS109::cActEvPlBikeAppear` (free look). The player-scope rifle this time had a `uCameraWep` at `+0x1cc`
+    from its second entry. The module now treats any action that is not a `cPlAction_*` (these, and an enemy's grab
+    `cEm*`) as an event: no gameplay view, the gyro off. In game (user, DualSense USB, the controller not under Steam
+    Input): the gyro stayed off through the opening cut (`cActPlActEv00`), three `cActPlActBtn` prompts and two hits
+    on the gun (`cActPlDmgFire`, 2 to 3 s), and came back on the gun after each (user: fixed).
     Scopes (sniper rifle, as Sheva): the `uCameraCtrl` runs a `uCameraCallback` (the same object cutscenes use) whose
     `+0x1b8` is a `uCameraWep` (`+0x1cc` too; `+0x1b8` holds the player for a frame or two on entering the scope); the
     `uCameraWep` holds no poses. The pitch still comes from `uPlIntel+0x6d8` (-0.997..0.997, r = -0.998 with the view),

@@ -996,17 +996,21 @@ std::string foreground_window() {
 // manual calibration saved in gyrolib.ini isn't applied to it, and with the pad in hand automatic calibration may not learn
 // it back, so the view drifts at the sensor's own offset until a manual recalibration (MODLOG 2026-11-14, RDR2). Once
 // motion is back, load gyrolib.ini again so its saved calibration applies to the new endpoint; if the bias still reads zero
-// a few seconds later, a notice asks for a recalibration.
+// a few seconds later, a notice asks for a recalibration. Only when the controller had a calibration before the reopen:
+// a pad never calibrated (bias zero all along, nothing saved in gyrolib.ini) lost nothing, and reopens are common at
+// start with Steam Input (it takes the pad over) or when the panel opens.
 struct ReopenRestore {
     ULONGLONG load_at = 0, check_at = 0;
+    bool had_calibration = false;
 } g_reopen;
 
 bool zero_bias(const gl_vec3& b) { return b.x == 0 && b.y == 0 && b.z == 0; }
 
-void restore_after_reopen(const gl_diagnostics& d, ULONGLONG now, bool reopened) {
+void restore_after_reopen(const gl_diagnostics& d, ULONGLONG now, bool reopened, bool had_calibration) {
     if (reopened) {
         g_reopen.load_at = now + 1000;
         g_reopen.check_at = 0;
+        g_reopen.had_calibration = had_calibration;
         return;
     }
     // Only for SDL motion: Steam Input samples never get a local bias (GyroLib), so zero is normal there.
@@ -1030,6 +1034,10 @@ void restore_after_reopen(const gl_diagnostics& d, ULONGLONG now, bool reopened)
             log("gyro: calibration restored after the reopen: bias=(%.2f %.2f %.2f)", d.bias.x, d.bias.y, d.bias.z);
             return;
         }
+        if (!g_reopen.had_calibration) {
+            log("gyro: no calibration after the reopen (bias 0 0 0), none before it either: no notice");
+            return;
+        }
         log("gyro: calibration still missing after the reopen (bias 0 0 0): notice to recalibrate");
         notify::show(L"Gyro4All: the controller reconnected without its gyro calibration, so the camera may drift. "
                      L"Put the controller down and use \"Recalibrate gyro\" in the settings panel.",
@@ -1042,6 +1050,7 @@ void restore_after_reopen(const gl_diagnostics& d, ULONGLONG now, bool reopened)
 void log_gyro_changes(bool focused, const gl_gyro_state& gs) {
     static StateLog focus, enabled, motion, still, source;
     static uint64_t last_samples = 0;
+    static gl_vec3 last_bias{};
     gl_diagnostics d{};
     gl_get_diagnostics(g_gyro->get(), &d);
     const ULONGLONG now = GetTickCount64();
@@ -1062,7 +1071,8 @@ void log_gyro_changes(bool focused, const gl_gyro_state& gs) {
         log("gyro: GyroLib's sample count restarted (%llu -> %llu): the controller was reopened",
             (unsigned long long)last_samples, (unsigned long long)d.accepted_samples);
     last_samples = d.accepted_samples;
-    restore_after_reopen(d, now, reopened);
+    restore_after_reopen(d, now, reopened, !zero_bias(last_bias));
+    last_bias = d.bias;
 }
 
 // Steamworks SDKs before 1.48 (Horizon Zero Dawn's steam_api64.dll) export no SteamAPI_SteamInput_v00N accessor, which
