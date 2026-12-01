@@ -82,6 +82,20 @@ std::atomic<uint32_t> g_idled{0};
 
 void* method(void* object, int slot) { return (*static_cast<void***>(object))[slot]; }
 
+// The module is an overlay injected into the game that reads the controllers for its own menus: Rockstar's Social Club
+// (Max Payne 3 reads its pad through XInput while socialclub.dll polls a DirectInput one), Steam's and Discord's.
+// Their reads are not the game's: no "the game reads controllers itself", no stick fallback added to them.
+bool overlay(const void* address) {
+    HMODULE m = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            static_cast<LPCWSTR>(address), &m))
+        return false;
+    for (const wchar_t* name : {L"socialclub.dll", L"gameoverlayrenderer.dll", L"gameoverlayrenderer64.dll",
+                                L"DiscordHook.dll", L"DiscordHook64.dll"})
+        if (m == GetModuleHandleW(name)) return true;
+    return false;
+}
+
 // The module is Gyro4All, GyroLib or GyroLib's SDL3.dll.
 bool ours(const void* address) {
     HMODULE m = nullptr;
@@ -201,6 +215,14 @@ void note_call(const Pad& pad, bool state, const void* caller, const void* buffe
         g_read_count == kReadsLogged ? "; further call sites not logged" : "");
 }
 
+// An overlay's read of a controller: logged once, otherwise left alone (see overlay()).
+std::atomic<bool> g_overlay_logged{false};
+void note_overlay(const Pad& pad, const void* caller) {
+    if (g_overlay_logged.exchange(true)) return;
+    log("dinputpad: controller %04X:%04X read by an overlay (%s): not the game's reads, left alone", pad.id >> 16,
+        pad.id & 0xFFFF, mem::module_offset(reinterpret_cast<uintptr_t>(caller)).c_str());
+}
+
 // Adds the stick fallback's deflection to the right stick (Z right, Rz down), within the ranges the game set.
 void add_stick(void* device, Pad& pad, DWORD size, DIJOYSTATE* js, float x, float y) {
     if (!pad.ranges_read) {
@@ -251,6 +273,10 @@ HRESULT STDMETHODCALLTYPE hk_get_state(void* device, DWORD size, LPVOID data) {
     }
     Pad* pad = find_pad(device);
     if (!pad) return hr;
+    if (overlay(caller)) {
+        note_overlay(*pad, caller);
+        return hr;
+    }
     note_read(*pad, "GetDeviceState");
     if (FAILED(hr) || !data) return hr;
     note_call(*pad, true, caller, data, size);
@@ -305,6 +331,10 @@ HRESULT STDMETHODCALLTYPE hk_get_data(void* device, DWORD object_size, LPDIDEVIC
     }
     Pad* pad = find_pad(device);
     if (!pad) return hr;
+    if (overlay(caller)) {
+        note_overlay(*pad, caller);
+        return hr;
+    }
     note_read(*pad, "GetDeviceData");
     if (SUCCEEDED(hr) && data) note_call(*pad, false, caller, data, object_size);
     if (SUCCEEDED(hr) && count && !(flags & DIGDD_PEEK) && g_neutral.load(std::memory_order_relaxed)) *count = 0;
