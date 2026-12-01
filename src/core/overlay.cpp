@@ -1237,6 +1237,69 @@ void mouse_capture_changed(bool captured) {
     if (moves || clips) log("panel: while it had the mouse, the game's %d cursor moves and %d clips were held back", moves, clips);
 }
 
+// Games that read the mouse through Raw Input with RIDEV_NOLEGACY in gameplay (DOOM: The Dark Ages: flags 0x230, with
+// RIDEV_CAPTUREMOUSE; its menus remove that registration): Windows then neither moves the cursor nor sends mouse
+// messages, so the panel's cursor stood still and took no click (keyboard and pad worked). While the panel has the
+// mouse, the game's mouse registration is made again without both flags (same target window; the game's Raw Input mouse
+// packets are still emptied, raw_input_read), and the game's own is put back when the panel lets go, unless the game
+// registered the mouse otherwise in between. Checked every frame the panel has the mouse, as the game may register
+// it again then. Game thread (capture()); the registration is per process.
+constexpr DWORD kNoLegacyFlags = RIDEV_NOLEGACY | RIDEV_CAPTUREMOUSE;
+bool g_game_mouse_saved = false;
+RAWINPUTDEVICE g_game_mouse{};  // the game's registration replaced while the panel has the mouse
+
+bool registered_mouse(RAWINPUTDEVICE& out) {
+    UINT count = 0;
+    if (GetRegisteredRawInputDevices(nullptr, &count, sizeof(RAWINPUTDEVICE)) == UINT(-1) || !count) return false;
+    std::vector<RAWINPUTDEVICE> list(count);
+    const UINT got = GetRegisteredRawInputDevices(list.data(), &count, sizeof(RAWINPUTDEVICE));
+    if (got == UINT(-1)) return false;
+    for (UINT i = 0; i < got; ++i) {
+        if (list[i].usUsagePage == 1 && list[i].usUsage == 2) {
+            out = list[i];
+            return true;
+        }
+    }
+    return false;
+}
+
+void legacy_mouse(bool captured) {
+    RAWINPUTDEVICE now{};
+    const bool registered = registered_mouse(now);
+    if (captured) {
+        if (!registered || (now.dwFlags & RIDEV_NOLEGACY) != RIDEV_NOLEGACY) return;
+        RAWINPUTDEVICE legacy = now;
+        legacy.dwFlags &= ~kNoLegacyFlags;
+        if (!RegisterRawInputDevices(&legacy, 1, sizeof(legacy))) {
+            static bool logged = false;
+            if (!logged) {
+                logged = true;
+                log("panel: the game's Raw Input mouse (flags 0x%lX) couldn't be registered with legacy messages (error "
+                    "%lu): the cursor may stay still in the panel", now.dwFlags, GetLastError());
+            }
+            return;
+        }
+        if (!g_game_mouse_saved)
+            log("panel: the game's Raw Input mouse has no legacy messages (flags 0x%lX: the cursor doesn't move): "
+                "registered with them while the panel has the mouse", now.dwFlags);
+        g_game_mouse = now;
+        g_game_mouse_saved = true;
+        return;
+    }
+    if (!g_game_mouse_saved) return;
+    g_game_mouse_saved = false;
+    const RAWINPUTDEVICE& game = g_game_mouse;
+    if (!registered || now.hwndTarget != game.hwndTarget || now.dwFlags != (game.dwFlags & ~kNoLegacyFlags)) {
+        log("panel: the game registered its Raw Input mouse again while the panel had it: left as the game set it");
+        return;
+    }
+    if (RegisterRawInputDevices(&game, 1, sizeof(game)))
+        log("panel: the game's Raw Input mouse registration (flags 0x%lX) put back", game.dwFlags);
+    else
+        log("panel: the game's Raw Input mouse registration (flags 0x%lX) couldn't be put back (error %lu)",
+            game.dwFlags, GetLastError());
+}
+
 bool is_mouse(UINT m) { return (m >= WM_MOUSEFIRST && m <= WM_MOUSELAST) || m == WM_INPUT; }
 bool is_keyboard(UINT m) { return (m >= WM_KEYFIRST && m <= WM_KEYLAST); }
 
@@ -1936,7 +1999,9 @@ unsigned capture() {
     if (gl_overlay* overlay = g_overlay.load()) cap |= gl_overlay_capture(overlay);
     if (const g4a_api* panel = panel_host::api()) cap |= panel->capture();
     const bool captured = (cap & GL_OVERLAY_CAPTURE_MOUSE) != 0;
-    if (g_mouse_captured.exchange(captured) != captured) mouse_capture_changed(captured);
+    const bool was = g_mouse_captured.exchange(captured);
+    if (was != captured) mouse_capture_changed(captured);
+    if (captured || was) legacy_mouse(captured);
     return cap;
 }
 
