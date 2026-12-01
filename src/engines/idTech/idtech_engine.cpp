@@ -41,9 +41,10 @@ namespace {
 // The view's pitch limits (DOOM's pm_minviewpitch / pm_maxviewpitch defaults are within them): the gyro never pushes
 // the view past them, so the turn it adds doesn't pile up in deltaViewAngles beyond what the game shows.
 constexpr float kMinPitch = -89.0f, kMaxPitch = 89.0f;
-// id Tech 7: the player's game time unchanged this long means paused or loading (a 60 Hz tick changes it every
-// 16.7 ms); over kTickMs its view angles aren't reported (view_angles), so the core's stick fallback can't take the
-// writes the paused game doesn't apply for undone ones (it did, while the pause menu or the map opened).
+// id Tech 5 and 7: the player's game time unchanged this long means paused or loading (a 60 Hz tick changes it every
+// 16.7 ms); id Tech 5: over kTickMs its view angles aren't reported (view_angles), so the core's stick fallback can't
+// take the writes the paused game doesn't apply for undone ones (it did in DOOM Eternal, while the pause menu or the
+// map opened).
 constexpr ULONGLONG kFrozenMs = 60, kTickMs = 20;
 // limit_turn: how long the view must stay put while turns ask for more pitch to count as the game's limit.
 constexpr ULONGLONG kStuckMs = 40;
@@ -592,19 +593,16 @@ public:
         last_up_ = up;
     }
 
-    // viewAngles in GyroLib's senses (pitch up, yaw right), for the core's checks; camera = the player. id Tech 5: the
-    // input angles the gyro writes (a gun follows them at its own ratio, the view may stop at its pitch limits: neither
-    // is a write the game undid).
+    // The input angles the gyro writes, in GyroLib's senses (pitch up, yaw right), for the core's stick fallback;
+    // camera = the player. id Tech 5: a gun follows them at its own ratio, the view may stop at its pitch limits:
+    // neither is a write the game undid. DOOM (2016), Eternal and The Dark Ages: never, so no stick fallback there.
+    // Their writes last in gameplay; the game drops them only while it holds the view itself (weapon wheel, some
+    // reloads, spawning), where the fallback's right stick steered the weapon wheel instead (bug report 2026-12-01).
     bool view_angles(double& pitch, double& yaw, uintptr_t& camera) override {
+        if (!g_layout.tech5 && !g_layout.mg6 && !g_layout.mg7) return false;
         Angles view;
-        if (g_layout.tech5 || g_layout.mg6 || g_layout.mg7) {
-            if (!player_ || !input_at() || !mem::guarded_copy(&view, input_at(), sizeof(float) * 2))
-                return false;
-        } else if (!player_ || !physics_of(player_) ||
-                   !mem::rd(physics_of(player_) + uintptr_t(g_layout.view_angles), view)) {
-            return false;
-        }
-        if ((g_layout.tech7 || g_layout.tech5) && precise_ms() - game_time_changed_ > kTickMs) return false;
+        if (!player_ || !input_at() || !mem::guarded_copy(&view, input_at(), sizeof(float) * 2)) return false;
+        if (g_layout.tech5 && precise_ms() - game_time_changed_ > kTickMs) return false;
         pitch = -view.pitch;
         yaw = -view.yaw;
         camera = player_;
