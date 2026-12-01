@@ -477,6 +477,32 @@ void __fastcall hk_helper_update(void* helper_ptr, void* edx, float fov) {
     }
 }
 
+// When the patterns miss: the bytes at both updates' addresses in Steam 1.0.0.276 (meaningless in other builds), and
+// any jump from there out of the exe, which names the module that patched them.
+void log_known_sites() {
+    const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    const uintptr_t end = base + nt->OptionalHeader.SizeOfImage;
+    const struct { const char* what; uintptr_t rva; size_t size; } sites[] = {
+        {"camAim::Update", 0x3A8850, 0x48}, {"camFollowCamera::Update", 0x805B30, 0x40}};
+    for (const auto& site : sites) {
+        uint8_t code[0x48] = {};
+        if (base + site.rva + site.size > end || !mem::guarded_copy(code, base + site.rva, site.size)) continue;
+        std::string hex;
+        for (size_t i = 0; i < site.size; ++i) hex += std::format("{:02X} ", code[i]);
+        log("rage: %s's address in 1.0.0.276 (exe+0x%X) holds: %s", site.what, unsigned(site.rva), hex.c_str());
+        for (size_t i = 0; i + 5 <= site.size; ++i) {
+            if (code[i] != 0xE9 && code[i] != 0xE8) continue;
+            int32_t rel;
+            std::memcpy(&rel, code + i + 1, sizeof rel);
+            const uintptr_t target = base + site.rva + i + 5 + rel;
+            if (target < base || target >= end)
+                log("rage:   +0x%zX %s out of the exe, to %s", i, code[i] == 0xE9 ? "jumps" : "calls",
+                    mem::module_offset(target).c_str());
+        }
+    }
+}
+
 void fail(std::string why) {
     g_stage = Stage::Failed;
     g_why = std::move(why);
@@ -495,7 +521,19 @@ void resolve() {
     g_frequency = frequency.QuadPart;
     const uintptr_t aim = find_one("camAim::Update", kCamAimPattern);
     const uintptr_t follow = find_one("camFollowCamera::Update", kFollowPattern);
-    if (!aim || !follow) return fail("camAim::Update or camFollowCamera::Update not found (another build?)");
+    if (!aim || !follow) {
+        log_known_sites();
+        // The older sidecar gyro mod (issue #63, an ASI loaded by Fusion Fix's ASI loader) patches jumps into both
+        // updates (camAim::Update +0x23, camFollowCamera::Update's helper call), so the patterns can't match.
+        // Not Gyro4All itself renamed to that name.
+        HMODULE self = nullptr;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(&log_known_sites), &self);
+        if (HMODULE other = GetModuleHandleW(L"MaxPayne3.Gyro4All.asi"); other && other != self)
+            return fail("camAim::Update or camFollowCamera::Update patched by another gyro mod "
+                        "(plugins\\MaxPayne3.Gyro4All.asi): remove it, Gyro4All replaces it");
+        return fail("camAim::Update or camFollowCamera::Update not found (another build?)");
+    }
     const uintptr_t helper_update = call_target(aim + kUpdateCall);
     g_get_manager = reinterpret_cast<GetCamManager_t>(call_target(aim + kGetCamManagerCall));
     g_get_active = reinterpret_cast<GetActiveCamera_t>(call_target(aim + kGetActiveCameraCall));

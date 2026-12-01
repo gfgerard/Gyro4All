@@ -89,10 +89,30 @@ or gyro to stick.
     tried vanilla. Next: try borderless/windowed, or the same alt-tab without Gyro4All.
   - With Fusion Fix 2.1.4 (developer build, installed by FusionFixHub): the game starts `FusionFixHub.exe` from its
     own folder as the bridge of the DLAA / FSR upscalers (the ASI's strings: `FusionFixHub.exe`, `--upscaler`,
-    `Bridge: ...`). A user's log: `session: handed to ...\FusionFixHub.exe (started by this process; the gyro stops
-    here)` about 13 s after start, before any camera turned: the gyro stopped in the game. Fix: `FusionFixHub.exe`
-    joins the helper exes that never take the session (`is_crash_reporter`, `dllmain.cpp`). Builds and unit tests
-    pass; not yet tested in game.
+    `Bridge: ...`). Gyro4All handed its session to `FusionFixHub.exe` (`session: handed to ...\FusionFixHub.exe`)
+    about 13 s after start, and the gyro stopped in the game. Fix: `FusionFixHub.exe` joins the helper exes that never
+    take the session (`is_crash_reporter`, `dllmain.cpp`); the log then shows `session: kept (...FusionFixHub.exe,
+    started by this process, is a helper)`.
+  - `camAim::Update matched 0 times` / `camFollowCamera::Update matched 0 times` leave the gyro as right-stick input.
+    Fusion Fix 2.1.4 does not cause it: with it, as `winmm.dll` or as `gyro4all.asi` next to the exe (Ultimate ASI
+    Loader), both patterns matched and the cameras were hooked; its source has no patch in either function. The issue
+    #63 sidecar (`plugins\MaxPayne3.Gyro4All.asi`) does: it writes a 30-byte jump at camAim::Update +0x23
+    (exe+0x3A8873..0x3A8891, inside our pattern) and a 5-byte one on camFollowCamera::Update's helper call
+    (exe+0x805B63, our pattern's +51). The log names that module when it is loaded and the patterns fail
+    (`mp3_engine.cpp`, `resolve`). On any miss the log also dumps the bytes at both updates' 1.0.0.276 addresses
+    (exe+0x3A8850, exe+0x805B30) and names the module of any jump or call from there out of the exe
+    (`log_known_sites`).
+  - With no camera hook, the stick fallback attached to `socialclub.dll`'s DirectInput
+    `GetDeviceState` reads (the Social Club overlay, thread of its own), not the game's. The game itself polled
+    XInput (the DualSense shown as XInput controller 0, 1358 polls answered). So the gyro as right stick went to the
+    overlay's reads. Fix (`dinputpad.cpp`, `overlay`): DirectInput controller reads called from `socialclub.dll`,
+    `gameoverlayrenderer(64).dll` or `DiscordHook(64).dll` are left alone: no "the game reads controllers itself", no
+    stick fallback, no panel idling; the log notes the first one (`read by an overlay`). Builds and unit tests pass
+    (x86 and x64); not yet tested in game.
+  - Gyro4All renamed to `.asi` inside Ultimate ASI Loader's `plugins\` folder: it made `plugins\Gyro4All\` (settings,
+    log) and could not load GyroLib (`cannot load ...\plugins\Gyro4All\gyrolib.dll (error 126)`). Not supported, by
+    decision: the install goes next to the exe (`gyro4all.asi` or `winmm.dll`), as the instructions say. The rage
+    module's warning about the issue #63 ASI (`MaxPayne3.Gyro4All.asi`) skips Gyro4All itself under that name.
   - Fusion Fix's own notes: the 2.1.4 build reads only `plugins\MaxPayne3.FusionFix.cfg`, not the old `.ini`.
     FusionFixHub replaced Ultimate ASI Loader 7.1.0 with 10.0.5 (`dinput8.dll`). With 10.0.5 plus Gyro4All the game
     crashed twice, 7-9 s after start: our `DirectInput8Create` hook called the loader's export, whose slot for the
@@ -554,6 +574,18 @@ or gyro to stick.
     gyro rests (no stick fallback any more). The free-look pitch curve is no longer used. Builds and unit tests pass;
     not yet tested in game. Unlike RE5 there is no action (event) gate: RE6's cutscenes ran other cameras in the
     tests above; whether a QTE keeps the uCameraQFPS with `+0x2cc = 1` is not checked.
+    In game (user, DualSense, with and without Steam Input): works.
+  - A player's report (Steam Controller 2026, logs with and without Steam Input, Gyro4All 1.13.0): "the gyro is taking
+    the right stick camera as a source". Both logs show `view=default (no gameplay camera: gyro as right stick)` for the
+    whole session and never the `mt: sBioCamera at ...` line, so the slot at `exe+0x146e23c` read 0 all along: the
+    module fell back to the stick. Their BH6.exe is another build: PeekMessageW is called from `BH6.exe+0xB2EF8E`
+    (ours `+0xB3555E`, PE timestamp 2018-01-09, Steam build 10112070). In our build sBioCamera's MtDTI is registered
+    at `0x17c3164` (parent pushed `0x186e260`), getDTI at `0x4fa560`, its one vtable `0x151a394`, and code reads the
+    slot as `mov eax, [slot]; mov eax, [eax+0x34]` (`0x470d87`). Fix: while the slot holds no sCamera, the module
+    searches the exe's data (every 5 s at most) for a dword pointing to a heap object whose vtable is in the exe and
+    whose MtDTI class is `sBioCamera`, and uses it as the slot (logged). The other offsets (`+0x34`, `+0x80`,
+    `+0x1b0`, `+0x290`, ...) are still this build's, checked by class name: if they moved too, that build finds no
+    camera and the gyro rests. Builds; the search is not yet run in game.
 
 - 2026-11-24 **x86 (32-bit) build of Gyro4All and GyroLib; builds, unit tests and a 32-bit smoke test pass, not yet
   tested in a game.** Same version and features as x64; the zip is `Gyro4All-v<version>-x86.zip`.
@@ -4944,3 +4976,33 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
 - Tested with a DualSense (USB, 64-byte reports), shown to the game as XInput controller 0, no Steam Input.
   `docs/GAMES.md` row added (x86 release, the ASI Loader install). Builds (x86 and x64), 1491 + 32 checks pass.
 - Next: an `xinput9_1_0.dll` proxy name in Gyro4All so this game needs no ASI Loader.
+- 2026-12-01 **id Tech 6/7/8 (DOOM 2016, Eternal, The Dark Ages): no stick fallback** (no version bump). Bug report from a
+  user (The Dark Ages, 1.13.0, DualSense and a Steam Controller, Steam Input off and on): the gyro steered the weapon wheel
+  the first time, and on later starts for 1-2 s before stopping. Logs: each time the wheel opened the game dropped the
+  gyro's `deltaViewAngles` writes, the core's stick fallback started (`the game undid the gyro's camera writes 8 frames in
+  a row`) and fed the gyro to the game as right stick, which moves the wheel's selection. With `DualSenseAsDualShock4=1`
+  Gyro4All writes the game's own pad reports, so the fallback stayed on for 3 to 10 s at a time (it even learnt a stick
+  model); with the DualSense passed through it gave up after about 1 s (`the stick turns nothing`). Fix:
+  `IdTech::view_angles` returns false for DOOM's three generations (only id Tech 5, Wolfenstein II and Indiana Jones keep
+  it), so the core never judges their writes and never starts the fallback. Their writes always last in gameplay; the game
+  drops them only while it holds the view itself (weapon wheel, some reloads, spawning), where the gyro now does nothing.
+  Builds; not yet tested in game.
+  - Other points of the report, from the same logs (no code change): "Steam Input mouse" was set to Convert movement in
+    one session (`steam mouse: converted`): Steam's own gyro-to-mouse counts become camera turn at a fixed 0.05 degree per
+    count, so its speed is Steam's, not GyroLib's sensitivity, and it has no sensor pacing (the "sensitivity ignored,
+    smoothing gone" symptom); Block is the setting to compare the two. The slight smoothing against Steam's gyro-to-mouse
+    is the automatic sensor pacing delay (2 to 3 ms with the DualSense, 8 ms with a Switch Pro Controller); `SensorPacing=0`
+    removes it. Switching to the Steam Controller mid-session left it uncalibrated (`calibration still missing after the
+    reopen`), 443 to 560 samples/s.
+- 2026-12-01 **DOOM: The Dark Ages: the panel's mouse dead in gameplay (pause menu fine; keyboard and pad fine).**
+  Tested on 1.13.0. The open input bug of 2026-10-19 above, now reproduced every time. Each gameplay opening logs
+  `OS cursor moved in 0 frames`, with 0 `WM_MOUSEMOVE`, 0 `WM_INPUT` and 0 button messages; the cursor stays at the
+  screen centre, the clip is the whole screen, and the game held back no `SetCursorPos`. Gameplay registers the Raw
+  Input mouse with flags 0x230 (`RIDEV_NOLEGACY | RIDEV_CAPTUREMOUSE`). The menus remove that registration (flags 0x1,
+  `RIDEV_REMOVE`), and with it Windows moves the cursor again. With `RIDEV_NOLEGACY`, Windows neither moves the cursor
+  nor sends mouse messages. Fix (`overlay.cpp` `legacy_mouse`, game thread from `overlay::capture()`): while the panel
+  has the mouse, a mouse registration with `RIDEV_NOLEGACY` (read with `GetRegisteredRawInputDevices`) is made again
+  without that flag or `RIDEV_CAPTUREMOUSE`, with the same target window. This is checked every frame, in case the game
+  registers again. The game's own registration is restored when the panel releases the mouse, unless the game
+  registered the mouse differently in between. The game's Raw Input mouse packets are still emptied while the panel
+  has the mouse. Builds; not yet tested in game.
