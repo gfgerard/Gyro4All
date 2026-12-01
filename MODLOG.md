@@ -547,6 +547,13 @@ or gyro to stick.
     separate crosshair needed), and the rifle's scope works with yaw, pitch and zoom compensation. Still untested:
     split screen, the pitch curves with characters other than Ada, and whether the turn direction was checked in free
     look (not reported as wrong).
+  - Aim only (as RE5, after a player's report there that fast free turns of the character's camera break some of the
+    game's mechanics): the gyro turns the view only while aiming (L2, `+0x2cc = 1`), through a scope and in the
+    helicopter (both its modes, a vehicle like RE5's mounted gun), which is the one view, view 1 "Aim only" (the
+    Default view is gone). Free look, cutscenes, events, other cameras and no camera found have no gameplay view: the
+    gyro rests (no stick fallback any more). The free-look pitch curve is no longer used. Builds and unit tests pass;
+    not yet tested in game. Unlike RE5 there is no action (event) gate: RE6's cutscenes ran other cameras in the
+    tests above; whether a QTE keeps the uCameraQFPS with `+0x2cc = 1` is not checked.
 
 - 2026-11-24 **x86 (32-bit) build of Gyro4All and GyroLib; builds, unit tests and a 32-bit smoke test pass, not yet
   tested in a game.** Same version and features as x64; the zip is `Gyro4All-v<version>-x86.zip`.

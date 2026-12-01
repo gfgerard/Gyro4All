@@ -6,16 +6,20 @@
 // +0x1b0 the camera it runs, a uCameraQFPS in gameplay. The uCameraQFPS keeps:
 // - +0x294: the yaw, radians in -pi..pi; the view's atan2(x, z) direction (uCameraCtrl eye +0x50, target +0x70) is this
 //   angle, so a positive change turns the view left (as RE5's quaternion). +0x29c is a copy the game rewrites.
-// - +0x290: the pitch, a blend in -1..1 (+ up), the stick adding into it; +0x298 is a copy the game rewrites. The view's
-//   pitch is a quadratic in it, fitted on still frames with Ada: free look -2.71 b^2 + 30.5 b + 1.52 degrees (-31.7 at
-//   -1, 29.3 at +1, 0.07 rms), aiming (L2, +0x2cc = 1) -5.35 b^2 + 59.15 b + 4.62 (-60.3 to 58.5, 0.56 rms).
+// - +0x290: the pitch, a blend in -1..1 (+ up), the stick adding into it; +0x298 is a copy the game rewrites. While
+//   aiming (L2, +0x2cc = 1) the view's pitch is a quadratic in it, fitted on still frames with Ada: -5.35 b^2 + 59.15 b
+//   + 4.62 degrees (-60.3 at -1, 58.5 at +1, 0.56 rms).
 // Write tests in free look and while aiming: both values are kept and the view follows them. The rendered vertical FOV
 // is uCameraCtrl +0x4c (37 in free look, 33 aiming) and feeds zoom compensation.
+//
+// The gyro turns the view only while aiming (L2, a scope) and in the helicopter, as in RE5 (mt_engine.cpp): in free
+// look fast turns can break some of the game's mechanics, so there the gyro rests (no gameplay view), as with every
+// camera below that is not one of these. Free look's pitch curve is in MODLOG.
 //
 // Through a scope the uCameraCtrl runs a uCameraCallback whose +0x1b8 is a uCameraWep00 (or another uCameraWep*): the
 // uCameraQFPS behind it (uCameraCtrl +0x1b8) still holds the view's yaw and pitch, +0x2cc = 1, the view following the
 // blend at the aim's slope (58.5 degrees per unit, 0.14 rms; FOV 6.4); write tests kept. Every other camera
-// (cutscenes, events, other vehicles) leaves the gyro to the right stick.
+// (cutscenes, events, other vehicles) has no gameplay view: the gyro rests.
 //
 // A helicopter (Ada's Harrier: a uCameraCallback running the aircraft, uSm5060 < uSmPlHarrier < uSmPlAircraft): the
 // stick turns the aircraft itself. Its uCoord quaternion (+0x60, RE6's layout; position +0x50) is the view's source:
@@ -26,7 +30,7 @@
 // also moving on the screen): the same writes, with zoom compensation against the helicopter's widest FOV.
 //
 // The singleton's address and the offsets are this build's; each step is checked through the class names (sCamera,
-// uCameraCtrl, uPlayer, uCameraQFPS, uCameraWep*, uSmPlAircraft), so another build finds no camera and gets the stick.
+// uCameraCtrl, uPlayer, uCameraQFPS, uCameraWep*, uSmPlAircraft), so another build finds no camera: the gyro rests.
 // Only the first viewport is read (split screen untested).
 #include "mt.hpp"
 #include "mt_dti.hpp"
@@ -91,10 +95,9 @@ struct PitchCurve {
     double a, b1, c;
     double at(double b) const { return (a * b + b1) * b + c; }
 };
-constexpr PitchCurve kFree{-2.71, 30.5, 1.52};
-constexpr PitchCurve kAim{-5.35, 59.15, 4.62};
+constexpr PitchCurve kAim{-5.35, 59.15, 4.62};  // aiming and through a scope
 
-// The blend in -1..1 whose pitch is `pitch` (both curves rise over -1..1).
+// The blend in -1..1 whose pitch is `pitch` (the curve rises over -1..1).
 double solve(const PitchCurve& curve, double pitch) {
     double lo = -1, hi = 1;
     for (int i = 0; i < 40; ++i) {
@@ -116,20 +119,24 @@ public:
 
     void configure() override { load_zoom_reference(); }
     void settings_changed() override { load_zoom_reference(); }
-    std::vector<ViewInfo> views() const override { return {{1, "Default", 0, true}}; }
+    std::vector<ViewInfo> views() const override { return {{1, "Aim only", 0, true}}; }
 
     EngineFrame read_frame() override {
         EngineFrame f;
         f.in_game = true;
-        f.view_id = 1;
         camera_ = find_camera();
         if (!camera_) {
-            f.no_camera = true;  // menus, cutscenes, other cameras, another build: the gyro as right stick
-            f.target = "no gameplay camera (gyro as right stick)";
+            f.target = "no gameplay camera (gyro off)";  // menus, cutscenes, other cameras, another build
             return f;
         }
         f.target = player_class_ + " " + camera_class_;
+        // Also out of the aim: it learns the unzoomed FOV there.
         if (auto z = aircraft_ ? aircraft_zoom_fov() : zoom_fov()) f.zoom_fov = *z;
+        if (!aircraft_ && !aiming_) {
+            f.target += " (not aiming: gyro off)";
+            return f;
+        }
+        f.view_id = 1;
         return f;
     }
 
@@ -144,9 +151,8 @@ public:
         }
         float blend = 0;
         if (pitch == 0 || !read_blend(blend)) return;
-        const PitchCurve& c = curve();
-        const double now = c.at(blend);
-        pitch = std::clamp(now + pitch, c.at(-1), c.at(1)) - now;
+        const double now = kAim.at(blend);
+        pitch = std::clamp(now + pitch, kAim.at(-1), kAim.at(1)) - now;
     }
 
     bool apply(double pitch, double yaw) override {
@@ -169,8 +175,7 @@ public:
         }
         float blend = 0;
         if (pitch != 0 && read_blend(blend)) {
-            const PitchCurve& c = curve();
-            const float out = float(solve(c, c.at(blend) + pitch));
+            const float out = float(solve(kAim, kAim.at(blend) + pitch));
             written = mem::guarded_store(camera_ + kPitch, &out, sizeof(out)) || written;
         }
         return written;
@@ -189,7 +194,7 @@ public:
         }
         float blend = 0, angle = 0;
         if (!read_blend(blend) || !mem::rd(camera_ + kYaw, angle) || !std::isfinite(angle)) return false;
-        pitch = curve().at(blend);
+        pitch = kAim.at(blend);
         yaw = -double(angle) * 180.0 / kPi;  // + = right, as apply turns it
         camera = camera_;
         return true;
@@ -198,12 +203,13 @@ public:
     bool sees_menus() const override { return false; }
 
     std::string status_scene() const override {
-        if (!camera_) return "view=default (no gameplay camera: gyro as right stick)";
-        return "view=default player " + player_class_ + " camera " + camera_class_ +
+        if (!camera_) return "view=none (no gameplay camera: gyro off)";
+        const bool on = aircraft_ || aiming_;
+        return std::string(on ? "view=aim" : "view=none") + " player " + player_class_ + " camera " + camera_class_ +
                (aircraft_ ? ", a helicopter (its rotation written)"
                 : scope_  ? ", through a scope (yaw and pitch written)"
                 : aiming_ ? ", aiming (yaw and pitch written)"
-                          : " (yaw and pitch written)");
+                          : " (not aiming: gyro off)");
     }
 
 private:
@@ -257,10 +263,10 @@ private:
                     player_class_.c_str(),
                     aircraft_ ? ": a helicopter, its rotation written"
                     : scope_  ? ": a scope, the uCameraQFPS behind it written"
-                    : qfps_   ? ": yaw and pitch written"
-                            : ": not the gameplay camera, gyro as right stick");
+                    : qfps_   ? ": yaw and pitch written while aiming"
+                            : ": not the gameplay camera, gyro off");
             else
-                log("mt: no gameplay camera (gyro as right stick)");
+                log("mt: no gameplay camera (gyro off)");
         }
         if (aircraft_) {
             aiming_ = false;
@@ -271,12 +277,10 @@ private:
         aiming_ = scope_ || (mem::rd(qfps_ + kAiming, aiming) && aiming == 1);
         if (aiming_ != logged_aiming_) {
             logged_aiming_ = aiming_;
-            log("mt: pitch curve: %s", aiming_ ? "aiming" : "free look");
+            log("mt: %s", aiming_ ? "aiming: gyro on" : "not aiming (free look): gyro off");
         }
         return qfps_;
     }
-
-    const PitchCurve& curve() const { return aiming_ ? kAim : kFree; }
 
     // The helicopter's rotation, a unit quaternion.
     bool read_quat(Quat& q) const {
