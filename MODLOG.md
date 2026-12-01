@@ -5006,3 +5006,27 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
   registers again. The game's own registration is restored when the panel releases the mouse, unless the game
   registered the mouse differently in between. The game's Raw Input mouse packets are still emptied while the panel
   has the mouse. Builds; not yet tested in game.
+- 2026-12-02 **DOOM: The Dark Ages under Steam Input: the gyro turned 5 times too far** (user, 1.13.0, DualSense, Steam's
+  gyro layout off, Steam Input mouse Block). On a desk, one real turn of the pad gave about 12 turns in game, where 2.5
+  were expected (sensitivity 2.5). Without Steam Input it was 1:1 at sensitivity 1. Steam's gyro-to-mouse was blocked,
+  and Gyro4All's own `applied yaw` held the extra turn. `MotionTrace=40`, with Steam Input on: the turn GyroLib gave
+  totalled -355.1 deg, while the turn applied after sensor pacing was -1775.3 deg, exactly 5.00 times more on every
+  frame. Cause: under Steam Input the same controller reaches GyroLib twice, through SDL (sensor clock, about 545
+  samples/s) and through GyroLib's Steam reader (stamped on arrival, the host clock, one sample per frame between
+  SDL's). The sample observer fed both to the pacer: the window's least arrival-minus-sensor offset came from the
+  other clock (-1077 s), the pacer's timeline broke, and its clamp (at least half of the rate times the frame time)
+  kept turning. Replaying the trace through `sensor_pacer.cpp` gives the same -1775.4 deg; with only the SDL samples it
+  gives -355.1 deg. Fix (`host.cpp`): only the samples of the endpoint GyroLib's output came from
+  (`gl_output.endpoint_id`) go to the pacer, the burst-delivery counts and the trace. The pacer starts over when that
+  endpoint changes, and isn't used for source Steam (no sensor timestamps), as with the old Steam DLLs' reader.
+  - In an earlier session GyroLib turned with the Steam source (`motion source 2`) at about 1040 samples/s: one
+    sample per poll of GyroLib's own Steam reader (`gl_steam_runtime`), polled more often than the game's Steam frames.
+    GyroLib wants one poll per Steam frame, because `GetMotionData` has no timestamp. This is the Horizon Zero Dawn bug,
+    fixed then only for the old DLLs' reader. Now the newer DLLs' `ISteamInput` is also taken through their accessor
+    (`legacy_steam::bind_accessor`, retried once a second until the game has started Steam), and their reader is
+    polled only when a connected controller's motion data changed. That check now covers every connected controller,
+    for both readers. Before, it covered only the first, so a first controller without a gyro (an Xbox pad beside a
+    Steam Controller) would have stopped the polls for good.
+  User, same build without the all-controllers check: with Steam Input on, one turn of the pad on the desk is now one
+  turn in game (DualSense, SDL source at about 450 samples/s, Steam samples left out). The all-controllers check
+  builds; not yet tested with a Steam Controller.

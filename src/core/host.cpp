@@ -91,6 +91,12 @@ std::string g_stick_camera_state;  // this frame's state for the status line (""
 // Sensor-time pacing (SensorPacing=1, sensor_pacer.hpp): each frame gets the motion of its own length, not whatever
 // reports SDL read at gl_update. Read again when Gyro4All.ini or the game's profile is saved.
 SensorPacer g_pacer;
+// The endpoint GyroLib's output came from at the last update (0 = none yet). The sample observer sees every endpoint's
+// samples: under Steam Input the same controller also comes through Steam (stamped on arrival, the host clock) beside
+// SDL (the sensor's clock), one Steam sample per frame between SDL's. Mixed into the pacer, the two clocks broke its
+// timeline and DOOM: The Dark Ages turned exactly 5 times too far (MODLOG 2026-12-02). Only this endpoint's samples are
+// paced, counted and traced.
+uint64_t g_motion_endpoint = 0;
 // Zoom compensation (zoom.hpp, GyroLib's Adapt to Zoom): ZoomStrength= for every FOV source, and manual zoom levels for
 // games whose FOV the engine can't report. Read again when Gyro4All.ini or the game's profile is saved.
 struct ZoomSettings {
@@ -371,8 +377,17 @@ struct Trace {
     bool mark_down = false;
 } g_trace;
 
-void GL_CALL on_sample(void*, uint64_t, const gl_sample* sample) {
+void GL_CALL on_sample(void*, uint64_t endpoint, const gl_sample* sample) {
     if (!sample) return;
+    if (g_motion_endpoint && endpoint != g_motion_endpoint) {
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            log("gyro: samples of another endpoint than the one GyroLib turns with (the same controller through Steam "
+                "Input and SDL): left out of sensor pacing and the motion statistics");
+        }
+        return;
+    }
     g_delivery.on_sample(*sample);
     g_pacer.sample(sample->sensor_ns, sample->arrival_ns);
     if (g_trace.file)
@@ -1461,16 +1476,61 @@ void submit_triggers(gl_context* ctx, gl_steam* reader) {
     }
 }
 
-// True when the first connected controller's motion differs from the last call's (a new Steam frame), or there is none.
+// DLLs with an accessor (GyroLib's own reader, gl_steam_runtime): the game's ISteamInput through the same flat functions,
+// only for new_steam_frame. The accessor returns null until the game has initialised Steam: tried again once a second.
+using Accessor_t = void*(__cdecl*)();
+void* call_accessor(Accessor_t accessor) {
+    __try {
+        return accessor();
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_faulted = true;
+        return nullptr;
+    }
+}
+
+void bind_accessor(HMODULE steam) {
+    static ULONGLONG next = 0;
+    if (g_input || g_faulted || !steam) return;
+    const ULONGLONG now = GetTickCount64();
+    if (now < next) return;
+    next = now + 1000;
+    g_connected = reinterpret_cast<Connected_t>(GetProcAddress(steam, "SteamAPI_ISteamInput_GetConnectedControllers"));
+    g_motion = reinterpret_cast<Motion_t>(GetProcAddress(steam, "SteamAPI_ISteamInput_GetMotionData"));
+    if (!g_connected || !g_motion) {
+        next = ~0ull;
+        return;
+    }
+    for (int v = 9; v >= 1; --v) {
+        char name[32];
+        std::snprintf(name, sizeof name, "SteamAPI_SteamInput_v%03d", v);
+        auto accessor = reinterpret_cast<Accessor_t>(GetProcAddress(steam, name));
+        if (!accessor) continue;
+        g_input = call_accessor(accessor);
+        if (g_input) log("gyro: Steam Input read only on the game's new Steam frames (its %s)", name);
+        return;
+    }
+    next = ~0ull;
+}
+
+// True when any connected controller's motion differs from the last call's (a new Steam frame), or there is none. Every
+// controller, not only the first: one without a gyro (an Xbox pad beside a Steam Controller) never changes, and checking
+// only it would never poll again.
 bool new_steam_frame() {
+    if (!g_input) return true;
     uint64_t all[16] = {};
-    if (connected(all) <= 0) return true;
-    MotionData m{};
-    if (!read_motion(all[0], &m)) return true;
-    static MotionData last{};
-    if (std::memcmp(&m, &last, sizeof m) == 0) return false;
-    last = m;
-    return true;
+    const int n = std::clamp(connected(all), 0, 16);
+    if (n == 0) return true;
+    static MotionData last[16]{};
+    static uint64_t last_handle[16]{};
+    bool changed = false;
+    for (int i = 0; i < n; ++i) {
+        MotionData m{};
+        if (!read_motion(all[i], &m)) return true;
+        if (all[i] != last_handle[i] || std::memcmp(&m, &last[i], sizeof m) != 0) changed = true;
+        last[i] = m;
+        last_handle[i] = all[i];
+    }
+    return changed;
 }
 
 // The interface from the old route, in its own frame: an access violation inside the game's Steam DLL turns the reader off
@@ -1534,8 +1594,10 @@ void poll_steam(uint64_t now_ns) {
     }
     // The old DLLs' motion changes once per game Steam frame (SteamAPI_RunFrame), and Gyro4All's frame can run several
     // times between two (Horizon Zero Dawn: about 660 polls a second at 145 fps): every poll was a new sample to
-    // GyroLib, and the turn came out ~4.7 times too large. Polled only when the first controller's data changed.
-    if (legacy_steam::g_reader && !legacy_steam::new_steam_frame()) return;
+    // GyroLib, and the turn came out ~4.7 times too large. Polled only when the first controller's data changed. GyroLib's
+    // own reader (newer DLLs) too: DOOM: The Dark Ages turned ~4 times too far under Steam Input (~1040 polls a second).
+    if (g_steam) legacy_steam::bind_accessor(GetModuleHandleW(L"" G4A_STEAM_API));
+    if ((legacy_steam::g_reader || g_steam) && !legacy_steam::new_steam_frame()) return;
     legacy_steam::g_now_ns = now_ns;
     const int32_t r = legacy_steam::g_reader ? gl_steam_poll(legacy_steam::g_reader, now_ns, ++g_steam_frame)
                                              : gl_steam_runtime_poll(g_steam, now_ns, ++g_steam_frame);
@@ -1791,7 +1853,14 @@ void frame() {
         // Not Steam's motion: it has no sensor timestamps (GyroLib stamps it on arrival), and played back with the
         // pacer's extrapolation it turned about 1.3 times too far (Horizon Zero Dawn's reader for old Steamworks DLLs,
         // whose motion GyroLib reports as source SDL).
-        if (camera && !g_engine->hold_gyro() && !legacy_steam::g_reader) g_pacer.frame(now_ns, pitch, yaw);
+        // GyroLib's own Steam reader too (source Steam): its samples carry the arrival time, not the sensor's. Another
+        // endpoint: the pacer starts over (its clock offsets belong to the old one).
+        if (out.endpoint_id && out.endpoint_id != g_motion_endpoint) {
+            if (g_motion_endpoint) g_pacer.configure(g_pacer.settings());
+            g_motion_endpoint = out.endpoint_id;
+        }
+        if (camera && !g_engine->hold_gyro() && !legacy_steam::g_reader && out.source != GL_SOURCE_STEAM)
+            g_pacer.frame(now_ns, pitch, yaw);
         else g_pacer.reset();
         g_delivery.on_update(camera, gs.new_samples, out.yaw_degrees != 0 || out.pitch_degrees != 0);
         trace_frame(now_ns, camera, gs.new_samples, out, pitch, yaw);
