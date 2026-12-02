@@ -567,6 +567,19 @@ void unhide_steam_controller() {
     }
 }
 
+// The panel language matching Windows' display language, for a first start (no gyrolib.ini yet): GyroLib's languages
+// only, English for any other. A saved gyrolib.ini keeps the player's own choice (its ui.language overrides this).
+const char* windows_language() {
+    switch (PRIMARYLANGID(GetUserDefaultUILanguage())) {
+    case LANG_FRENCH: return "fr";
+    case LANG_GERMAN: return "de";
+    case LANG_SPANISH: return "es";
+    case LANG_ITALIAN: return "it";
+    case LANG_PORTUGUESE: return "pt";
+    default: return "en";
+    }
+}
+
 bool start_gyro() {
     unhide_steam_controller();
     const std::wstring dll = settings::install_dir() + L"\\gyrolib.dll";
@@ -589,10 +602,12 @@ bool start_gyro() {
     gl_setting_set(ctx, "gyro.activation", 0);
     gl_setting_set(ctx, "calibration.automatic", 1);
     gl_setting_set(ctx, "flick.mode", 0);
+    const char* system_language = windows_language();
+    gl_set_language(ctx, system_language);
     const std::string dir = narrow(settings::mod_dir());
     g_gyro->initialize_settings(dir.c_str());
-    log("gyro: settings %s (menu key F%u, gamepad shortcut %u)", gl_get_settings_path(ctx), gl_get_menu_key(ctx),
-        gl_get_gamepad_menu_shortcut(ctx));
+    log("gyro: settings %s (menu key F%u, gamepad shortcut %u, language %s, Windows %s)", gl_get_settings_path(ctx),
+        gl_get_menu_key(ctx), gl_get_gamepad_menu_shortcut(ctx), gl_get_language(ctx), system_language);
     double calibration = 0;
     if (!g_engine->sees_menus() && gl_setting_get(ctx, "calibration.automatic", &calibration) == GL_OK &&
         calibration == double(GL_CAL_MENUS)) {
