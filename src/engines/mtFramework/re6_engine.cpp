@@ -42,13 +42,11 @@
 #include "fov.hpp"
 #include "log.hpp"
 #include "mem.hpp"
-#include "writewatch.hpp"  // TEMP: the downed aim's source
 
 #include <windows.h>
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <cmath>
 #include <optional>
 #include <string>
@@ -60,8 +58,6 @@ namespace {
 constexpr uintptr_t kCamerasRva = 0x146e23c;  // BH6.exe: the sBioCamera singleton's pointer
 constexpr uintptr_t kFirstCtrl = 0x34;        // sBioCamera: the first viewport's uCameraCtrl
 constexpr uintptr_t kCtrlOwner = 0x80;        // uCameraCtrl: its character
-
-std::atomic<uintptr_t> g_watch_player{0};  // TEMP: WriteWatch's "player"
 constexpr uintptr_t kCtrlCamera = 0x1b0;      // uCameraCtrl: the camera it runs
 constexpr uintptr_t kCtrlQfps = 0x1b8;       // uCameraCtrl: its uCameraQFPS, also while another camera runs
 constexpr uintptr_t kSubCamera = 0x1b8;      // uCameraCallback: the camera it runs (a uCameraWep* through a scope)
@@ -135,7 +131,6 @@ public:
 
     void configure() override {
         load_zoom_reference();
-        writewatch::provide("player", [] { return g_watch_player.load(); });  // TEMP
     }
     void settings_changed() override { load_zoom_reference(); }
     std::vector<ViewInfo> views() const override { return {{1, "Aim only", 0, true}}; }
@@ -245,7 +240,7 @@ private:
     // The first viewport's uCameraQFPS (sBioCamera +0x34 -> uCameraCtrl -> +0x1b0), its character a uPlayer, or through
     // a scope the uCameraCtrl's +0x1b8 (the uCameraQFPS behind the uCameraCallback that runs a uCameraWep*); else 0.
     uintptr_t find_camera() {
-        if (!slot_) slot_ = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + kCamerasRva + 4;  // TEMP: test the search
+        if (!slot_) slot_ = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + kCamerasRva;
         const uintptr_t cameras = mem::rdp(slot_);
         if (cameras != checked_cameras_) {  // checked again when the singleton changes (none before it exists)
             checked_cameras_ = cameras;
@@ -258,7 +253,6 @@ private:
         ctrl_ = cameras_ok_ ? mem::rdp(cameras + kFirstCtrl) : 0;
         const uintptr_t player = ctrl_ ? mem::rdp(ctrl_ + kCtrlOwner) : 0;
         player_ = player;
-        g_watch_player = player;  // TEMP
         const uintptr_t running = player ? mem::rdp(ctrl_ + kCtrlCamera) : 0;
         // A callback camera's sub-camera changes without the callback (RE5): read every frame.
         const uintptr_t sub = running ? mem::rdp(running + kSubCamera) : 0;
@@ -307,22 +301,20 @@ private:
         if (!qfps_) return 0;
         uint8_t aiming = 0;
         aiming_ = scope_ || (mem::rd(qfps_ + kAiming, aiming) && (aiming == 1 || aiming == 2));
-        // Knocked down: the state out of the aim was 3; kept through the aim (2 there, as standing) and a scope.
+        // On the ground: state 3, out of the aim (knocked down) or during it (a dodge or a slide while aiming drops the
+        // player prone, 2 -> 3). Kept through the aim (a knocked-down aim reads 2, as standing) and a scope; cleared
+        // only out of the aim.
         uint8_t state = 0;
-        if (!aiming_ && mem::rd(qfps_ + kAimState, state)) downed_ = state == 3;
+        if (mem::rd(qfps_ + kAimState, state)) {
+            if (state == 3)
+                downed_ = true;
+            else if (!aiming_)
+                downed_ = false;
+        }
         if (downed_ != logged_downed_) {
             logged_downed_ = downed_;
             log("mt: %s", downed_ ? "knocked down: the uPlIntel's aim yaw and pitch written while aiming"
                                   : "standing: the uCameraQFPS's yaw and pitch written while aiming");
-        }
-        {  // TEMP: the aim flags' raw values (aiming while downed)
-            uint32_t flags[2] = {};
-            mem::rd(qfps_ + kAiming, flags[0]);
-            mem::rd(qfps_ + 0x2dc, flags[1]);
-            if (flags[0] != temp_flags_[0] || flags[1] != temp_flags_[1])
-                log("mt: TEMP aim flags +0x2cc=%08x +0x2dc=%08x", flags[0], flags[1]);
-            temp_flags_[0] = flags[0];
-            temp_flags_[1] = flags[1];
         }
         if (aiming_ != logged_aiming_) {
             logged_aiming_ = aiming_;
@@ -355,7 +347,7 @@ private:
                     if (!mem::plausible(object) || (object >= exe && object < exe_end)) continue;  // heap objects only
                     const uintptr_t vtable = mem::rdp(object);
                     if (vtable < exe || vtable >= exe_end || dti_name(dti_of(object)) != "sBioCamera") continue;
-                    if (slots.size() < 16) slots.push_back(at + i * 4);
+                    slots.push_back(at + i * 4);  // all of them: stale copies can outnumber the slot
                 }
             }
         }
@@ -364,8 +356,18 @@ private:
             search_logged_ = true;
             return;
         }
+        std::sort(slots.begin(), slots.end());
         const std::vector<size_t> refs = code_references(exe, slots);
         const size_t best = size_t(std::max_element(refs.begin(), refs.end()) - refs.begin());
+        // None named in code: only stale copies so far (a player's build picked such a copy, an array at
+        // +0x140d070, and had no camera for half a minute, until that copy went stale); searched again.
+        if (refs[best] == 0) {
+            if (!search_logged_)
+                log("mt: only pointers to an sBioCamera the exe's code never names yet, %zu (searched every 5 s)",
+                    slots.size());
+            search_logged_ = true;
+            return;
+        }
         if (slots[best] == slot_) return;
         std::string all;
         for (size_t i = 0; i < slots.size(); ++i)
@@ -377,7 +379,8 @@ private:
         checked_cameras_ = 0;  // checked and logged on the next frame
     }
 
-    // How often the exe's code names each address as a 32-bit operand (mov reg, [slot] and the like).
+    // How often the exe's code names each address as a 32-bit operand (mov reg, [slot] and the like). The slots are sorted,
+    // looked up by binary search (there can be many).
     static std::vector<size_t> code_references(uintptr_t exe, const std::vector<uintptr_t>& slots) {
         std::vector<size_t> refs(slots.size(), 0);
         std::vector<uint8_t> chunk;
@@ -389,8 +392,9 @@ private:
                     for (size_t i = 0; i + 4 <= n; ++i) {
                         uint32_t value = 0;
                         std::memcpy(&value, &chunk[i], 4);
-                        for (size_t s = 0; s < slots.size(); ++s)
-                            if (value == slots[s]) ++refs[s];
+                        if (value < slots.front() || value > slots.back()) continue;
+                        const auto it = std::lower_bound(slots.begin(), slots.end(), uintptr_t(value));
+                        if (it != slots.end() && *it == value) ++refs[size_t(it - slots.begin())];
                     }
                 at += n > 3 ? n - 3 : n;  // overlap 3 bytes so no operand is split between chunks
             }
@@ -470,11 +474,9 @@ private:
     uintptr_t slot_ = 0, checked_cameras_ = 0;
     bool cameras_ok_ = false;
     ULONGLONG next_search_ = 0;
-    uint32_t temp_flags_[2] = {};  // TEMP
     bool search_logged_ = false;
     uintptr_t ctrl_ = 0, checked_ctrl_ = 0, checked_player_ = 0, checked_running_ = 0, checked_sub_ = 0, qfps_ = 0, aircraft_ = 0;
     uintptr_t camera_ = 0, player_ = 0;
-    int temp_watches_ = 0;  // TEMP
     bool scope_ = false, aiming_ = false, logged_aiming_ = false, downed_ = false, logged_downed_ = false;
     std::string player_class_, camera_class_;
     double zoom_reference_fov_ = 0;  // ZoomReferenceFOV=, horizontal degrees; 0 = the FOV out of the aim

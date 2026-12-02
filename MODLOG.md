@@ -5030,3 +5030,29 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
   User, same build without the all-controllers check: with Steam Input on, one turn of the pad on the desk is now one
   turn in game (DualSense, SDL source at about 450 samples/s, Steam samples left out). The all-controllers check
   builds; not yet tested with a Steam Controller.
+
+- 2026-12-02 **Resident Evil 6: aiming on the ground (knocked down, or prone after a dodge or a slide while aiming)**
+  (no version bump).
+  - uCameraQFPS `+0x2dc`: 0 standing, 2 aiming, 3 on the ground. Knocked down it reads 3 out of the aim; a dodge or a
+    slide while aiming drops the player prone and turns it from 2 to 3 during the aim. `+0x2cc` reads 4 (with
+    `+0x2dc` = 1) during a slide.
+  - On the ground the QFPS's yaw and pitch and the player's `+0x4e9c` (heading, degrees) and `+0x4ecc..+0x4edc` are
+    copies rewritten every frame: writes to them are ignored. The copier is `BH6.exe+0x645da0`: from the player's
+    uPlIntel (`[player+0x4e50]`) `+0x480+{0x834,0x838,0x84c,0x848}` to the player's `+0x4ecc..+0x4ed8`, and
+    `+0xcbc` to `+0x4edc`. Found with WriteWatch on the player.
+  - The aim's own values in the uPlIntel take writes: `+0xcc8` is the aim's yaw off the body in degrees (+ = left),
+    -10..10 (beyond, the game turns the body); `+0xccc` is minus the pitch blend on the kAim curve (+ = down; +0.2856
+    gives -12.6 degrees).
+  - Fix (`re6_engine.cpp`): on the ground the turn is written there (yaw as an offset, pitch through kAim). The ground
+    mode starts on `+0x2dc` = 3, during the aim too, and ends only out of the aim (a knocked-down aim reads 2, as
+    standing); a scope keeps it (the scoped rifle used to force standing mode).
+  - The slot search (another build's sBioCamera pointer) kept only the first 16 candidates: this exe has an array of
+    stale copies at `+0x1417070` (no code references) that could fill them before the real slot (866 references). It
+    now keeps them all, sorted, and counts code references by binary search. Run in game with the slot forced off by
+    4 (test code, now removed): the search found the slot.
+  - The other build's log (search on, 1.13.0 + the search; DualSense through the game's own HID reads): the first
+    search took `BH6.exe+0x140d070`, the first of 16 copies 0x28 apart (all 0 code references), the singleton's real
+    slot not among them; that copy went stale (a uChromaticAberrationFilter) after about 30 s, the next search found
+    `BH6.exe+0x146423c` (866 references; ours `+0x146e23c`) and the gyro then aimed and ran the scope (uPl30Ellis,
+    uCameraWep00) with this build's other offsets. Now a search whose best candidate has no code reference keeps
+    searching instead of taking it. The ground aim's offsets are not yet checked on that build.
