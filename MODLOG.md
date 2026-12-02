@@ -5,6 +5,20 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-03 **DOOM 2016 and DOOM Eternal: zoom compensation (FOV).** Type info: `idPlayer.zoomFov` (0x7380, an
+  `idInterpolate<float, idTypesafeTime<long long, gameTimeUnique_t>>`, 48 bytes; the template has no type info entries).
+  Sampled while scoping the Heavy Cannon in and out: from `+0x14`, to `+0x18`, current value `+0x28`; 95 unzoomed, 47.5
+  through the scope, ramping in ~70 ms and out in ~150 ms. Also changes with it: `idPlayer.zoomBlend` (`+0x28` 0 -> 1) and
+  `wantZoom`. `idPlayer.fovParms.blendToFOV` stays 90. No `renderView_t`-shaped copy on the heap or in the exe followed
+  the zoom (`idView` holds the game's `renderView_t gameview` but has no RTTI). Change: the idTech gate reports
+  `zoomFov`'s current value as horizontal FOV (converted with the window's aspect); unzoomed reference = the wider end of
+  the interpolation, or `ZoomReferenceFOV=`. Adapt to Zoom is offered once the type info is read (`views_changed`).
+  Works in game. DOOM 2016 (id Tech 6): the same field (0xce74) as a 28-byte `idInterpolate<float, idTypesafeTime<int,
+  gameTimeUnique_t, 960>>`: start time `+0x0`, duration `+0x4` (150), 1/duration `+0x8`, from `+0xc`, to `+0x10`, current
+  time `+0x14`, current value `+0x18`; also 95 -> 47.5 through a scope, 150 ms both ways. The module picks the offsets by
+  the field's size (28 or 48 bytes; any other: no zoom FOV). Works in game.
+  Deploy note: `deploy-gyro4all.sh` without `EXE=` took DOOM Eternal's largest exe, a third-party `DLSSTweaksConfig.exe`
+  (x86), and installed the x86 build; deploy there with `EXE=DOOMEternalx64vk.exe`.
 - 2026-12-02 **RE5 and RE6 (MT Framework, x86): no stick fallback; RE5's melee camera is no scope.** RE5 runs its
   `uCameraCallback` with the player itself at `+0x1b8` not only through one scoped rifle but also during the player's
   own melee moves (after `cPlAction_pl_act_attack_kick`, about 1 to 3 s each); the module took those for a scope, the

@@ -84,6 +84,9 @@ struct Layout {
     int64_t game_time = -1;       // <physics>.currentGameTime (int64; id Tech 7 only: the gate's pause/load signal)
     int64_t cmd = -1;             // <physics>'s current input command (id Tech 5: 0x4c bytes, new every game tick)
     int64_t cmd_angles = -1;      // <physics>.current's input angles (id Tech 5: short[3], SHORT2ANGLE)
+    int64_t zoom_fov = -1;        // idPlayer.zoomFov (idInterpolate<float>; DOOM 2016 and DOOM Eternal)
+    uint32_t zoom_ends = 0;       // zoomFov's interpolation ends (from, to: two floats) and current value, by its size
+    uint32_t zoom_current = 0;
     bool complete() const;
 };
 
@@ -414,6 +417,20 @@ DWORD WINAPI scan_thread(void*) {
         g_layout.current = field(physics_class, "current");
         g_layout.delta_angles = field("playerPState_t", "deltaViewAngles");
         if (g_layout.tech7) g_layout.game_time = field(physics_class, "currentGameTime");
+        // The zoom FOV (zoom_fov): idPlayer.zoomFov, an idInterpolate<float> with int game times in DOOM 2016 (28
+        // bytes: from +0xc, to +0x10, current +0x18) and long long ones in DOOM Eternal (48 bytes: +0x14, +0x18, +0x28).
+        if (g_layout.generation == 6 || g_layout.generation == 7) {
+            uint32_t size = 0;
+            const int64_t off = g_types.field("idPlayer", "zoomFov", &size);
+            if (off >= 0 && (size == 28 || size == 48)) {
+                g_layout.zoom_fov = off;
+                g_layout.zoom_ends = size == 28 ? 0xc : 0x14;
+                g_layout.zoom_current = size == 28 ? 0x18 : 0x28;
+                log("idtech: type info: idPlayer.zoomFov at 0x%llx (%u bytes)", (unsigned long long)off, size);
+            } else {
+                log("idtech: type info: idPlayer.zoomFov %s: no zoom FOV", off < 0 ? "not found" : "of an unknown size");
+            }
+        }
     }
     for (Watch& w : g_watches) {
         if (g_layout.tech5 || g_layout.mg6 || g_layout.mg7) break;  // none of the gate fields are in their type info
@@ -499,8 +516,14 @@ public:
         return _wcsicmp(file.c_str(), L"idTechLauncher.exe") == 0;
     }
 
-    // RAGE reports its FOV (rage_zoom_fov): GyroLib's Adapt to Zoom is shown for its view.
-    std::vector<ViewInfo> views() const override { return {{1, "default", 0, g_tech5_rage}}; }
+    // RAGE (rage_zoom_fov) and DOOM 2016 and Eternal (zoom_fov) report their FOV: GyroLib's Adapt to Zoom is shown for
+    // their view. DOOM's field is known only once the scan thread has read the type info: views_changed then.
+    std::vector<ViewInfo> views() const override { return {{1, "default", 0, g_tech5_rage || doom_zoom()}}; }
+    bool views_changed() override {
+        if (zoom_view_sent_ || !doom_zoom()) return false;
+        zoom_view_sent_ = true;
+        return true;
+    }
 
     EngineFrame read_frame() override {
         if (!g_scan_started.exchange(true)) {
@@ -806,7 +829,37 @@ private:
         f.view_id = why ? 0 : 1;
         f.target = why ? why : g_layout.mg7 ? "idUsercmdGenLocal" : "idPlayer";
         if (g_tech5_rage && !why && !f.paused) f.zoom_fov = rage_zoom_fov();
+        if (doom_zoom() && !why && !f.paused) f.zoom_fov = doom_zoom_fov();
         return f;
+    }
+
+    static bool doom_zoom() { return g_ready && g_layout.zoom_fov >= 0; }
+
+    // DOOM 2016's and Eternal's zoom: idPlayer.zoomFov, an idInterpolate<float> between the unzoomed FOV and the
+    // weapon's zoomed one (95 -> 47.5 through a scope; offsets in Layout::zoom_ends / zoom_current, MODLOG 2026-12-03).
+    // Horizontal degrees (the game's FOV setting), converted with the window's aspect. Unzoomed reference:
+    // ZoomReferenceFOV= (horizontal), else the wider end of the interpolation (zooming in or out).
+    std::optional<ZoomFov> doom_zoom_fov() {
+        float ends[2], current = 0;
+        const uintptr_t at = player_ + uintptr_t(g_layout.zoom_fov);
+        if (!mem::guarded_copy(ends, at + g_layout.zoom_ends, sizeof ends) || !mem::rd(at + g_layout.zoom_current, current) ||
+            !fov::is_valid(current))
+            return std::nullopt;
+        if (zoom_reference_ < 0) zoom_reference_ = fov::reference_setting();
+        const double wider = std::max(ends[0], ends[1]);
+        const double reference = zoom_reference_ > 0 ? zoom_reference_ : fov::is_valid(wider) ? std::max(wider, double(current)) : current;
+        const double aspect = fov::game_window_aspect();
+        ZoomFov z;
+        z.current_vertical = fov::vertical_from_horizontal(current, aspect);
+        z.reference_vertical = fov::vertical_from_horizontal(reference, aspect);
+        if (!fov::is_valid(z.current_vertical) || !fov::is_valid(z.reference_vertical)) return std::nullopt;
+        if (std::fabs(current - logged_fov_) > 1 && fov_logs_ < 50) {
+            ++fov_logs_;
+            logged_fov_ = current;
+            log("idtech: zoom FOV %.1f degrees horizontal (unzoomed %.1f; vertical %.1f of %.1f)", current, reference,
+                z.current_vertical, z.reference_vertical);
+        }
+        return z;
     }
 
     // RAGE's zoom: the player's render view (fov_x, fov_y at +0x18; pointer at exe+0x29b59e0 in the one PC build, Steam
@@ -893,7 +946,8 @@ private:
     ULONGLONG asked_at_ = 0, stuck_since_ = 0;
     int stuck_dir_ = 0;
     uintptr_t player_ = 0;
-    double zoom_reference_ = -1;      // RAGE: ZoomReferenceFOV= (horizontal degrees), read on first use; 0 = unset
+    bool zoom_view_sent_ = false;     // DOOM: views_changed reported its zoom-capable view
+    double zoom_reference_ = -1;      // RAGE, DOOM: ZoomReferenceFOV= (horizontal degrees), read on first use; 0 = unset
     float widest_fov_ = 0, logged_fov_ = 0;
     int fov_logs_ = 0;
     ULONGLONG apart_since_ = 0;       // RAGE: when the command's angles last left the input angles (0 = together)
