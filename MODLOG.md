@@ -1433,6 +1433,11 @@ or gyro to stick.
   - **Vehicles:** the player's view and command angles freeze while the vehicle camera keeps resetting the input angles to 0; the gyro
     there moved the vehicle camera. Gate: gyro off while the command stays >5 degrees from the input angles for 250 ms (log `idtech: RAGE:
     the player's command no longer follows the input angles`). Not yet tested in game.
+- 2026-12-02 **RAGE: zoom compensation (FOV).** Memory diff unscoped/scoped/unscoped: the player's render view holds `fov_x`, `fov_y`
+  at +0x18 (85.43/50.53 unzoomed, 27.42/14.22 through a scope, ramping through ~55/30), pointer at exe+0x29b59e0 (no RTTI owner; the
+  same build in the Steam and another store's install). Also follows it: `[exe+0x2aaa498]+0xa10`. An 80 -> 25 pair (heap, 3 copies)
+  looks like the base and zoom targets. Change: the idTech gate reports fov_y as the current FOV on foot (RAGE only), checked by its
+  x/y aspect; reference = widest fov_y seen on foot, or `ZoomReferenceFOV=`. Builds; not yet tested in game.
 
 - 2026-11-10 **RDR2: flick stick 180s in first person turned only 126-136 degrees and drifted; 90s and third person
   exact (user report; flick style 1, snap 1, 150 ms).** Not the Cyberpunk cause (RAGE has one view, no camera matching).

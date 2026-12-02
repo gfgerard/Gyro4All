@@ -22,6 +22,7 @@
 #include "idtech_types.hpp"
 
 #include "engine.hpp"
+#include "fov.hpp"
 #include "log.hpp"
 #include "mem.hpp"
 #include "writewatch.hpp"
@@ -33,6 +34,8 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <numbers>
+#include <optional>
 
 namespace gyro4all::idtech {
 
@@ -496,7 +499,8 @@ public:
         return _wcsicmp(file.c_str(), L"idTechLauncher.exe") == 0;
     }
 
-    std::vector<ViewInfo> views() const override { return {{1, "default", 0}}; }
+    // RAGE reports its FOV (rage_zoom_fov): GyroLib's Adapt to Zoom is shown for its view.
+    std::vector<ViewInfo> views() const override { return {{1, "default", 0, g_tech5_rage}}; }
 
     EngineFrame read_frame() override {
         if (!g_scan_started.exchange(true)) {
@@ -801,7 +805,38 @@ private:
         if (!why && watch("deathCam", v) && v) why = "death camera";
         f.view_id = why ? 0 : 1;
         f.target = why ? why : g_layout.mg7 ? "idUsercmdGenLocal" : "idPlayer";
+        if (g_tech5_rage && !why && !f.paused) f.zoom_fov = rage_zoom_fov();
         return f;
+    }
+
+    // RAGE's zoom: the player's render view (fov_x, fov_y at +0x18; pointer at exe+0x29b59e0 in the one PC build, Steam
+    // and other stores alike, MODLOG 2026-12-02) follows the scope with its ramp (85.4/50.5 -> 27.4/14.2 degrees). Unzoomed
+    // reference: ZoomReferenceFOV= (horizontal), else the widest fov_y seen on foot. Both values
+    // checked against each other (the same aspect zoomed or not), so another build's memory there is ignored.
+    std::optional<ZoomFov> rage_zoom_fov() {
+        constexpr uintptr_t kRenderView = 0x29b59e0;
+        float xy[2];
+        const uintptr_t view = mem::rdp(g_image.base + kRenderView);
+        if (!view || !mem::guarded_copy(xy, view + 0x18, sizeof xy) || !fov::is_valid(xy[0]) || !fov::is_valid(xy[1]) ||
+            xy[1] >= xy[0])
+            return std::nullopt;
+        const double aspect = std::tan(xy[0] * std::numbers::pi / 360) / std::tan(xy[1] * std::numbers::pi / 360);
+        if (!(aspect > 1.0 && aspect < 4.0)) return std::nullopt;
+        if (zoom_reference_ < 0) zoom_reference_ = fov::reference_setting();
+        if (xy[1] > widest_fov_) {
+            widest_fov_ = xy[1];
+            log("idtech: RAGE: widest FOV seen %.1f degrees vertical (%.1f horizontal)", xy[1], xy[0]);
+        }
+        ZoomFov z;
+        z.current_vertical = xy[1];
+        z.reference_vertical = zoom_reference_ > 0 ? fov::vertical_from_horizontal(zoom_reference_, aspect) : widest_fov_;
+        if (!fov::is_valid(z.reference_vertical)) return std::nullopt;
+        if (std::fabs(xy[1] - logged_fov_) > 1 && fov_logs_ < 50) {
+            ++fov_logs_;
+            logged_fov_ = xy[1];
+            log("idtech: RAGE: FOV %.1f degrees vertical (unzoomed %.1f)", z.current_vertical, z.reference_vertical);
+        }
+        return z;
     }
 
     // RAGE: false once the player's command angles (SHORT2ANGLE) have stayed more than 5 degrees from the input angles
@@ -858,7 +893,10 @@ private:
     ULONGLONG asked_at_ = 0, stuck_since_ = 0;
     int stuck_dir_ = 0;
     uintptr_t player_ = 0;
-    ULONGLONG apart_since_ = 0;        // RAGE: when the command's angles last left the input angles (0 = together)
+    double zoom_reference_ = -1;      // RAGE: ZoomReferenceFOV= (horizontal degrees), read on first use; 0 = unset
+    float widest_fov_ = 0, logged_fov_ = 0;
+    int fov_logs_ = 0;
+    ULONGLONG apart_since_ = 0;       // RAGE: when the command's angles last left the input angles (0 = together)
     bool rage_follows_logged_ = true;
     uintptr_t tech5_checked_ = 0;  // id Tech 5: the player whose offsets passed check_tech5
     ULONGLONG tech5_next_check_ = 0;
