@@ -29,8 +29,11 @@
 // zooms 50 -> 20 degrees and still turns the aircraft (recorded: pitch -43..17, yaw over 30 degrees, the crosshair
 // also moving on the screen): the same writes, with zoom compensation against the helicopter's widest FOV.
 //
-// The singleton's address and the offsets are this build's; each step is checked through the class names (sCamera,
-// uCameraCtrl, uPlayer, uCameraQFPS, uCameraWep*, uSmPlAircraft), so another build finds no camera: the gyro rests.
+// The singleton's address and the offsets are this build's (Steam, PE timestamp 2018-01-09). Another build (a player's
+// BH6.exe called PeekMessageW from +0xb2ef8e, this one from +0xb3555e) left that address empty: while it holds no
+// sCamera, the exe's data is searched (every 5 s at most) for a pointer to an object of class sBioCamera (search_slot).
+// Each step is checked through the class names (sCamera, uCameraCtrl, uPlayer, uCameraQFPS, uCameraWep*,
+// uSmPlAircraft), so a build whose offsets differ finds no camera: the gyro rests.
 // Only the first viewport is read (split screen untested).
 #include "mt.hpp"
 #include "mt_dti.hpp"
@@ -39,11 +42,13 @@
 #include "fov.hpp"
 #include "log.hpp"
 #include "mem.hpp"
+#include "writewatch.hpp"  // TEMP: the downed aim's source
 
 #include <windows.h>
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <optional>
 #include <string>
@@ -55,13 +60,24 @@ namespace {
 constexpr uintptr_t kCamerasRva = 0x146e23c;  // BH6.exe: the sBioCamera singleton's pointer
 constexpr uintptr_t kFirstCtrl = 0x34;        // sBioCamera: the first viewport's uCameraCtrl
 constexpr uintptr_t kCtrlOwner = 0x80;        // uCameraCtrl: its character
+
+std::atomic<uintptr_t> g_watch_player{0};  // TEMP: WriteWatch's "player"
 constexpr uintptr_t kCtrlCamera = 0x1b0;      // uCameraCtrl: the camera it runs
 constexpr uintptr_t kCtrlQfps = 0x1b8;       // uCameraCtrl: its uCameraQFPS, also while another camera runs
 constexpr uintptr_t kSubCamera = 0x1b8;      // uCameraCallback: the camera it runs (a uCameraWep* through a scope)
 constexpr uintptr_t kFov = 0x4c;              // uCameraCtrl: the rendered vertical FOV, degrees
 constexpr uintptr_t kPitch = 0x290;           // uCameraQFPS: the pitch, a blend in -1..1
 constexpr uintptr_t kYaw = 0x294;             // uCameraQFPS: the yaw, radians
-constexpr uintptr_t kAiming = 0x2cc;          // uCameraQFPS: 1 while aiming
+constexpr uintptr_t kAiming = 0x2cc;          // uCameraQFPS: 2 while raising the weapon (about 0.27 s after L2), then 1 while aiming, 0 otherwise
+constexpr uintptr_t kAimState = 0x2dc;        // uCameraQFPS: 0 standing, 3 knocked down, 2 aiming (either)
+// Aiming while knocked down (on the ground, shooting): the uCameraQFPS's yaw and pitch, and the player's +0x4e9c..
+// +0x4edc, are copies rewritten every frame. BH6.exe+0x645da0 copies the player's from its uPlIntel (+0xcb4..+0xccc to
+// +0x4ecc..+0x4ed8); the aim's own values there take writes (write-tested on the ground).
+constexpr uintptr_t kIntel = 0x4e50;           // player: its uPlIntel
+constexpr uintptr_t kDownHeading = 0x4e9c;     // player: the view's heading, degrees (+ = left, as kYaw); read only
+constexpr uintptr_t kDownAimYaw = 0xcc8;       // uPlIntel: the aim's yaw off the body, degrees (+ = left), -10..10; the
+                                               // game turns the body by what a write puts beyond that
+constexpr uintptr_t kDownAimPitch = 0xccc;     // uPlIntel: minus the pitch blend (kAim's curve; + = down)
 constexpr uintptr_t kQuat = 0x60;             // uCoord (RE6): rotation quaternion (x, y, z, w); position at +0x50
 constexpr double kAircraftPitchLimit = 30;    // the aircraft's nose pitch, degrees (the game's clamp)
 constexpr double kAircraftViewBelow = 12;     // the helicopter's view looks this far below the aircraft's nose
@@ -117,7 +133,10 @@ public:
         return _wcsicmp(file.c_str(), L"BH6.exe") == 0;
     }
 
-    void configure() override { load_zoom_reference(); }
+    void configure() override {
+        load_zoom_reference();
+        writewatch::provide("player", [] { return g_watch_player.load(); });  // TEMP
+    }
     void settings_changed() override { load_zoom_reference(); }
     std::vector<ViewInfo> views() const override { return {{1, "Aim only", 0, true}}; }
 
@@ -164,6 +183,7 @@ public:
             const Quat out = multiply(multiply(axis_rotation(1, -yaw), q), axis_rotation(0, -pitch));
             return mem::guarded_store(aircraft_ + kQuat, out.data(), sizeof(out));
         }
+        if (downed_) return apply_downed(pitch, yaw);
         bool written = false;
         float angle = 0;
         if (yaw != 0 && camera_ && mem::rd(camera_ + kYaw, angle) && std::isfinite(angle)) {
@@ -192,6 +212,14 @@ public:
             camera = aircraft_;
             return true;
         }
+        if (downed_) {
+            float blend = 0, heading = 0;
+            if (!read_blend(blend) || !mem::rd(player_ + kDownHeading, heading) || !std::isfinite(heading)) return false;
+            pitch = kAim.at(blend);
+            yaw = -double(heading);
+            camera = player_;
+            return true;
+        }
         float blend = 0, angle = 0;
         if (!read_blend(blend) || !mem::rd(camera_ + kYaw, angle) || !std::isfinite(angle)) return false;
         pitch = kAim.at(blend);
@@ -208,6 +236,7 @@ public:
         return std::string(on ? "view=aim" : "view=none") + " player " + player_class_ + " camera " + camera_class_ +
                (aircraft_ ? ", a helicopter (its rotation written)"
                 : scope_  ? ", through a scope (yaw and pitch written)"
+                : aiming_ && downed_ ? ", aiming knocked down (the uPlIntel's aim yaw and pitch written)"
                 : aiming_ ? ", aiming (yaw and pitch written)"
                           : " (not aiming: gyro off)");
     }
@@ -216,17 +245,20 @@ private:
     // The first viewport's uCameraQFPS (sBioCamera +0x34 -> uCameraCtrl -> +0x1b0), its character a uPlayer, or through
     // a scope the uCameraCtrl's +0x1b8 (the uCameraQFPS behind the uCameraCallback that runs a uCameraWep*); else 0.
     uintptr_t find_camera() {
-        if (!slot_) slot_ = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + kCamerasRva;
+        if (!slot_) slot_ = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + kCamerasRva + 4;  // TEMP: test the search
         const uintptr_t cameras = mem::rdp(slot_);
         if (cameras != checked_cameras_) {  // checked again when the singleton changes (none before it exists)
             checked_cameras_ = cameras;
             std::string cls;
             cameras_ok_ = cameras && is_a(cameras, "sCamera", cls);
-            log("mt: sBioCamera at exe+0x%x %s (%s)", unsigned(kCamerasRva), cameras_ok_ ? "found" : "NOT found",
+            log("mt: sBioCamera at %s %s (%s)", mem::module_offset(slot_).c_str(), cameras_ok_ ? "found" : "NOT found",
                 cls.empty() ? "no MT class" : cls.c_str());
         }
+        if (!cameras_ok_) search_slot();
         ctrl_ = cameras_ok_ ? mem::rdp(cameras + kFirstCtrl) : 0;
         const uintptr_t player = ctrl_ ? mem::rdp(ctrl_ + kCtrlOwner) : 0;
+        player_ = player;
+        g_watch_player = player;  // TEMP
         const uintptr_t running = player ? mem::rdp(ctrl_ + kCtrlCamera) : 0;
         // A callback camera's sub-camera changes without the callback (RE5): read every frame.
         const uintptr_t sub = running ? mem::rdp(running + kSubCamera) : 0;
@@ -274,12 +306,96 @@ private:
         }
         if (!qfps_) return 0;
         uint8_t aiming = 0;
-        aiming_ = scope_ || (mem::rd(qfps_ + kAiming, aiming) && aiming == 1);
+        aiming_ = scope_ || (mem::rd(qfps_ + kAiming, aiming) && (aiming == 1 || aiming == 2));
+        // Knocked down: the state out of the aim was 3; kept through the aim (2 there, as standing) and a scope.
+        uint8_t state = 0;
+        if (!aiming_ && mem::rd(qfps_ + kAimState, state)) downed_ = state == 3;
+        if (downed_ != logged_downed_) {
+            logged_downed_ = downed_;
+            log("mt: %s", downed_ ? "knocked down: the uPlIntel's aim yaw and pitch written while aiming"
+                                  : "standing: the uCameraQFPS's yaw and pitch written while aiming");
+        }
+        {  // TEMP: the aim flags' raw values (aiming while downed)
+            uint32_t flags[2] = {};
+            mem::rd(qfps_ + kAiming, flags[0]);
+            mem::rd(qfps_ + 0x2dc, flags[1]);
+            if (flags[0] != temp_flags_[0] || flags[1] != temp_flags_[1])
+                log("mt: TEMP aim flags +0x2cc=%08x +0x2dc=%08x", flags[0], flags[1]);
+            temp_flags_[0] = flags[0];
+            temp_flags_[1] = flags[1];
+        }
         if (aiming_ != logged_aiming_) {
             logged_aiming_ = aiming_;
             log("mt: %s", aiming_ ? "aiming: gyro on" : "not aiming (free look): gyro off");
         }
         return qfps_;
+    }
+
+    // Another build keeps the singleton's pointer elsewhere: the dwords of the exe's data that point to an object of
+    // class sBioCamera (its vtable in the exe). Other globals hold it for a while too and go stale (a test found two,
+    // later pointing at a uModel and a cFSMOrder), so the slot is the one the exe's code names most often (the
+    // singleton is read from dozens of places). Every 5 s at most, until the singleton exists.
+    void search_slot() {
+        const ULONGLONG now = GetTickCount64();
+        if (now < next_search_) return;
+        next_search_ = now + 5000;
+        const auto exe = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(exe);
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(exe + dos->e_lfanew);
+        const uintptr_t exe_end = exe + nt->OptionalHeader.SizeOfImage;
+        std::vector<uintptr_t> slots;
+        std::vector<uint32_t> chunk;
+        for (const mem::Range& r : mem::writable_sections()) {
+            if (r.begin < exe || r.begin >= exe_end) continue;  // the exe's own data
+            for (uintptr_t at = r.begin; at + 4 <= r.end; at += chunk.size() * 4) {
+                chunk.resize(std::min<size_t>((r.end - at) / 4, 0x10000));
+                if (!mem::guarded_copy(chunk.data(), at, chunk.size() * 4)) continue;
+                for (size_t i = 0; i < chunk.size(); ++i) {
+                    const uintptr_t object = chunk[i];
+                    if (!mem::plausible(object) || (object >= exe && object < exe_end)) continue;  // heap objects only
+                    const uintptr_t vtable = mem::rdp(object);
+                    if (vtable < exe || vtable >= exe_end || dti_name(dti_of(object)) != "sBioCamera") continue;
+                    if (slots.size() < 16) slots.push_back(at + i * 4);
+                }
+            }
+        }
+        if (slots.empty()) {
+            if (!search_logged_) log("mt: no pointer to an sBioCamera in the exe's data yet (searched every 5 s)");
+            search_logged_ = true;
+            return;
+        }
+        const std::vector<size_t> refs = code_references(exe, slots);
+        const size_t best = size_t(std::max_element(refs.begin(), refs.end()) - refs.begin());
+        if (slots[best] == slot_) return;
+        std::string all;
+        for (size_t i = 0; i < slots.size(); ++i)
+            all += (i ? ", " : "") + mem::module_offset(slots[i]) + " (" + std::to_string(refs[i]) + ")";
+        log("mt: sBioCamera's pointer found at %s by search, the most named in code of %s (this build's exe+0x%x "
+            "holds none: another build of BH6.exe)",
+            mem::module_offset(slots[best]).c_str(), all.c_str(), unsigned(kCamerasRva));
+        slot_ = slots[best];
+        checked_cameras_ = 0;  // checked and logged on the next frame
+    }
+
+    // How often the exe's code names each address as a 32-bit operand (mov reg, [slot] and the like).
+    static std::vector<size_t> code_references(uintptr_t exe, const std::vector<uintptr_t>& slots) {
+        std::vector<size_t> refs(slots.size(), 0);
+        std::vector<uint8_t> chunk;
+        for (const mem::Range& r : mem::code_sections(exe)) {
+            for (uintptr_t at = r.begin; at + 4 <= r.end;) {
+                const size_t n = std::min<size_t>(r.end - at, 0x100000);
+                chunk.resize(n);
+                if (mem::guarded_copy(chunk.data(), at, n))
+                    for (size_t i = 0; i + 4 <= n; ++i) {
+                        uint32_t value = 0;
+                        std::memcpy(&value, &chunk[i], 4);
+                        for (size_t s = 0; s < slots.size(); ++s)
+                            if (value == slots[s]) ++refs[s];
+                    }
+                at += n > 3 ? n - 3 : n;  // overlap 3 bytes so no operand is split between chunks
+            }
+        }
+        return refs;
     }
 
     // The helicopter's rotation, a unit quaternion.
@@ -289,8 +405,34 @@ private:
         return std::isfinite(norm) && std::abs(norm - 1) <= 0.01;
     }
 
+    uintptr_t intel() const { return player_ ? mem::rdp(player_ + kIntel) : 0; }
+
+    bool apply_downed(double pitch, double yaw) {
+        const uintptr_t aim = intel();
+        bool written = false;
+        float offset = 0;
+        if (yaw != 0 && aim && mem::rd(aim + kDownAimYaw, offset) && std::isfinite(offset)) {
+            const float out = float(offset - yaw);  // + = left: the gyro's right lowers it; the game turns the body past 10
+            written = mem::guarded_store(aim + kDownAimYaw, &out, sizeof(out));
+        }
+        float blend = 0;
+        if (pitch != 0 && aim && read_blend(blend)) {
+            const float out = -float(solve(kAim, kAim.at(blend) + pitch));
+            written = mem::guarded_store(aim + kDownAimPitch, &out, sizeof(out)) || written;
+        }
+        return written;
+    }
+
+    // The aim's pitch blend, -1..1 (+ = up): the uCameraQFPS's, or the uPlIntel's (negated) while knocked down.
     bool read_blend(float& blend) const {
-        if (aircraft_ || !camera_ || !mem::rd(camera_ + kPitch, blend) || !std::isfinite(blend)) return false;
+        if (aircraft_ || !camera_) return false;
+        if (downed_) {
+            const uintptr_t aim = intel();
+            if (!aim || !mem::rd(aim + kDownAimPitch, blend) || !std::isfinite(blend)) return false;
+            blend = -blend;
+        } else if (!mem::rd(camera_ + kPitch, blend) || !std::isfinite(blend)) {
+            return false;
+        }
         blend = std::clamp(blend, -1.0f, 1.0f);
         return true;
     }
@@ -327,9 +469,13 @@ private:
 
     uintptr_t slot_ = 0, checked_cameras_ = 0;
     bool cameras_ok_ = false;
+    ULONGLONG next_search_ = 0;
+    uint32_t temp_flags_[2] = {};  // TEMP
+    bool search_logged_ = false;
     uintptr_t ctrl_ = 0, checked_ctrl_ = 0, checked_player_ = 0, checked_running_ = 0, checked_sub_ = 0, qfps_ = 0, aircraft_ = 0;
-    uintptr_t camera_ = 0;
-    bool scope_ = false, aiming_ = false, logged_aiming_ = false;
+    uintptr_t camera_ = 0, player_ = 0;
+    int temp_watches_ = 0;  // TEMP
+    bool scope_ = false, aiming_ = false, logged_aiming_ = false, downed_ = false, logged_downed_ = false;
     std::string player_class_, camera_class_;
     double zoom_reference_fov_ = 0;  // ZoomReferenceFOV=, horizontal degrees; 0 = the FOV out of the aim
     double unzoomed_fov_ = 0;
