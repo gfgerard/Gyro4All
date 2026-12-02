@@ -5,6 +5,15 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-02 **RE5 and RE6 (MT Framework, x86): no stick fallback; RE5's melee camera is no scope.** RE5 runs its
+  `uCameraCallback` with the player itself at `+0x1b8` not only through one scoped rifle but also during the player's
+  own melee moves (after `cPlAction_pl_act_attack_kick`, about 1 to 3 s each); the module took those for a scope, the
+  game undid the written turns for 8 frames and the core's stick fallback then turned the gyro into right-stick input.
+  Through the scope the player's action is a weapon one (`cPlAction_pl_act_weapon*`); a callback running the player
+  now counts as a scope only then, else no gameplay view (the gyro off). Both modules only aim (free look, events and
+  menus have no gameplay view), so `view_angles` was removed from both: the core's stick fallback never starts there.
+  RE6's helicopter view looks about 12 degrees below the aircraft's nose; `player+0x4e9c` is the downed view's heading
+  (degrees, + = left), read only by the removed `view_angles`.
 - 2026-11-27 **Max Payne 3 (`MaxPayne3.exe` 1.0.0.272, PE32, RAGE, DX11): new x86 module `engines/rage/mp3_engine.cpp`
   (`RAGE`, detected by `MaxPayne3.exe` + `pc.rpf`). Not yet confirmed in game.**
   - Generic first: the proxy loads as `winmm.dll`; the D3D11 panel (system DXGI factory hook) and XInput (the game

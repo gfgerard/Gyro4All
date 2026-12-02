@@ -209,15 +209,9 @@ public:
         return written;
     }
 
-    bool view_angles(double& pitch, double& yaw, uintptr_t& camera) override {
-        Pitch p;
-        float q[4] = {};
-        if (!read_pitch(p) || !read_yaw(q)) return false;
-        pitch = p.at(p.blend);
-        yaw = -quat_yaw(q);  // + = right, as apply turns it
-        camera = camera_;
-        return true;
-    }
+    // No view_angles: the core's stick fallback stays off. The gyro only aims (free look, events and menus have no
+    // gameplay view), and the moves that undo written turns (a melee camera) are no aim: there the fallback's right
+    // stick turned the camera instead of resting the gyro.
 
     bool sees_menus() const override { return false; }
 
@@ -241,6 +235,7 @@ private:
             checked_action_ = dti;
             const std::string name = dti_name(dti);
             const bool event = name.rfind("cPlAction_", 0) != 0;
+            weapon_action_ = name.rfind("cPlAction_pl_act_weapon", 0) == 0;
             if (event != event_)
                 log(event ? "mt: the player's action is %s, not its own: an event (a cutscene, a QTE or a grab), "
                             "the gyro off"
@@ -360,7 +355,7 @@ private:
     // The player's camera run by the player's uCameraCtrl: the over-the-shoulder uCameraQFPS, or a uCameraCallback
     // running a uCameraWep or the player (a scope: scope_ set) or a uCameraVehicle (a mounted gun: gun_ set); else 0.
     uintptr_t find_camera() {
-        scope_ = false;
+        scope_ = player_scope_ = false;
         gun_ = 0;
         const uintptr_t ctrl = mem::rdp(player_ + kCameraCtrl);
         ctrl_ = ctrl && mem::rdp(ctrl + kCtrlOwner) == player_ ? ctrl : 0;
@@ -419,6 +414,7 @@ private:
             sub_kind_ = kind;
         }
         scope_ = sub_kind_ == SubKind::Scope;
+        player_scope_ = scope_ && sub == player_;
         gun_ = sub_kind_ == SubKind::Gun ? gun : 0;
         return scope_ || gun_ ? camera : 0;
     }
@@ -429,7 +425,12 @@ private:
         uint8_t set = 0;
         Mode mode = Mode::None;
         const char* why = "no player camera (a cutscene)";
-        if (camera_ && (scope_ || gun_)) {
+        in_event();  // the player's action, for weapon_action_
+        if (camera_ && player_scope_ && !weapon_action_) {
+            // A callback running the player outside a weapon action (pl_act_weapon_*): a melee attack or another
+            // move with its own camera, which undoes written turns; not a scope.
+            why = "the player's own camera, not a weapon action: a melee or move camera";
+        } else if (camera_ && (scope_ || gun_)) {
             mode = !find_intel() ? Mode::None : scope_ ? Mode::Scope : Mode::Gun;
             why = "a scope or mounted gun, no uPlIntel";
         } else if (camera_ && mem::rd(camera_ + kPoseSet, set)) {
@@ -545,6 +546,8 @@ private:
     CameraKind camera_kind_ = CameraKind::None;
     SubKind sub_kind_ = SubKind::None;
     uintptr_t yaw_gun_ = 0, checked_attached_ = 0, checked_action_ = 0;
+    bool weapon_action_ = false;  // the player's action is a weapon one (cPlAction_pl_act_weapon*)
+    bool player_scope_ = false;   // the scope is a callback running the player (not a uCameraWep)
     bool event_ = false;
     bool ground_gun_ = false;
     double ground_centre_ = 0, gun_centre_ = 0, gun_limit_ = 0;

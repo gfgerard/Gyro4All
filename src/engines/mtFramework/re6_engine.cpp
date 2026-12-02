@@ -70,13 +70,11 @@ constexpr uintptr_t kAimState = 0x2dc;        // uCameraQFPS: 0 standing, 3 knoc
 // +0x4edc, are copies rewritten every frame. BH6.exe+0x645da0 copies the player's from its uPlIntel (+0xcb4..+0xccc to
 // +0x4ecc..+0x4ed8); the aim's own values there take writes (write-tested on the ground).
 constexpr uintptr_t kIntel = 0x4e50;           // player: its uPlIntel
-constexpr uintptr_t kDownHeading = 0x4e9c;     // player: the view's heading, degrees (+ = left, as kYaw); read only
 constexpr uintptr_t kDownAimYaw = 0xcc8;       // uPlIntel: the aim's yaw off the body, degrees (+ = left), -10..10; the
                                                // game turns the body by what a write puts beyond that
 constexpr uintptr_t kDownAimPitch = 0xccc;     // uPlIntel: minus the pitch blend (kAim's curve; + = down)
 constexpr uintptr_t kQuat = 0x60;             // uCoord (RE6): rotation quaternion (x, y, z, w); position at +0x50
 constexpr double kAircraftPitchLimit = 30;    // the aircraft's nose pitch, degrees (the game's clamp)
-constexpr double kAircraftViewBelow = 12;     // the helicopter's view looks this far below the aircraft's nose
 constexpr double kPi = 3.14159265358979323846;
 
 using Quat = std::array<float, 4>;  // x, y, z, w
@@ -196,32 +194,9 @@ public:
         return written;
     }
 
-    bool view_angles(double& pitch, double& yaw, uintptr_t& camera) override {
-        if (aircraft_) {
-            Quat q;
-            double heading = 0;
-            if (!read_quat(q)) return false;
-            nose(q, pitch, heading);
-            pitch -= kAircraftViewBelow;
-            yaw = -heading;  // + = right, as apply turns it
-            camera = aircraft_;
-            return true;
-        }
-        if (downed_) {
-            float blend = 0, heading = 0;
-            if (!read_blend(blend) || !mem::rd(player_ + kDownHeading, heading) || !std::isfinite(heading)) return false;
-            pitch = kAim.at(blend);
-            yaw = -double(heading);
-            camera = player_;
-            return true;
-        }
-        float blend = 0, angle = 0;
-        if (!read_blend(blend) || !mem::rd(camera_ + kYaw, angle) || !std::isfinite(angle)) return false;
-        pitch = kAim.at(blend);
-        yaw = -double(angle) * 180.0 / kPi;  // + = right, as apply turns it
-        camera = camera_;
-        return true;
-    }
+    // No view_angles: the core's stick fallback stays off. The gyro only aims (free look, events and menus have no
+    // gameplay view), and the moves that undo written turns (a melee camera) are no aim: there the fallback's right
+    // stick turned the camera instead of resting the gyro.
 
     bool sees_menus() const override { return false; }
 
