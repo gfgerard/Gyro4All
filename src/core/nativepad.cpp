@@ -1347,7 +1347,8 @@ void install(bool suppression, bool dualsense_as_ds4, bool learned) {
     }
     log("settings: NativeFlickStick=%d (%s)", suppression ? 1 : 0,
         suppression ? "flick stick also with the game's own PlayStation controller support, once its reports are checked"
-                    : "flick stick only while the controller is shown as an Xbox one");
+                    : "flick stick only while the controller is shown as an Xbox one or the game polls a real "
+                      "XInput controller, Steam Input's included");
     log("settings: DualSenseAsDualShock4=%d%s%s", dualsense_as_ds4 ? 1 : 0,
         dualsense_as_ds4 ? " (a DualSense, USB or Bluetooth, is shown to the game's own PlayStation support as a USB DualShock 4)" : "",
         g_as_ds4_learned ? ", learned by Gyro4All in an earlier session" : "");

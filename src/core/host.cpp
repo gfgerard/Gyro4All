@@ -1820,6 +1820,9 @@ void frame() {
     const bool passing = pass_held && now_ns - pass_since >= kPassMs * 1'000'000;
     const bool stick_want = stick_gameplay && !flick && !passing && !g_stick_fallback.active();
     const bool xinput_shown = xinput::frame(g_gyro->get(), g_input->get(), out, stick_want);
+    // The selected pad is a real XInput controller the game polls (Steam Input's virtual pad, an Xbox pad): its right
+    // stick is centred for the game while GyroLib's flick stick owns it.
+    xinput::set_real_stick_hidden(real_buttons && !xinput_shown && out.suppress_native_right_stick != 0);
     const bool native = nativepad::frame(pad, (out.suppress_native_right_stick != 0 || stick_want) && !xinput_shown);
     learn_dualsense();
     unlearn_dualsense();
@@ -1841,8 +1844,9 @@ void frame() {
                                     "real Xbox controller, or the game's own controller reports not checked yet: move "
                                     "the right stick)"
                                   : "idle (no gameplay)");
-    // Flick stick through the game's own reports only with NativeFlickStick=1 (StickCamera=1 arms them too).
-    const bool flick_suppression = xinput_shown || (native && g_native_flick);
+    // Flick stick through the game's own reports only with NativeFlickStick=1 (StickCamera=1 arms them too); through a
+    // real XInput controller the game polls (Steam Input) wherever long-press blocking works on it.
+    const bool flick_suppression = xinput_shown || real_buttons || (native && g_native_flick);
     const bool long_press = xinput_shown || real_buttons || native_buttons;
     if (flick_suppression != g_stick_suppression || long_press != g_long_press) {
         g_stick_suppression = flick_suppression;

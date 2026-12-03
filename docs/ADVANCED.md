@@ -82,9 +82,12 @@ play.
   camera and the zoom-compensation FOV, edited live and saved to `Gyro4All.ini` (what needs a restart or a
   save says so). It follows the language picked in GyroLib's panel (English, French, German, Spanish, Italian or
   Portuguese), switching with it. The same window appears in the panel of non-DX12 games (drawn by `gyro4all.dll`). Gyro4All declares `GL_HOST_MENU_STATE` to GyroLib, plus native right-stick
-  suppression while it translates the controller to XInput or while the game reads a PlayStation controller itself
+  suppression while it translates the controller to XInput, while the game reads a PlayStation controller itself
   through a known HID or Raw Input report layout (`NativeFlickStick`, applied on save; the right stick is checked against SDL
-  whenever it moves, and a mismatch withdraws it), and long-press blocking (`GL_HOST_LONG_PRESS_BLOCKING`)
+  whenever it moves, and a mismatch withdraws it), or while the selected controller is a real XInput controller the
+  game polls through `XInputGetState` (Steam Input's virtual pad, an Xbox pad: its right stick reads centred while the
+  flick stick owns it; not for games that use the Steam Input API, Windows.Gaming.Input or Raw Input, and a right stick
+  that Steam maps to the mouse still moves it), and long-press blocking (`GL_HOST_LONG_PRESS_BLOCKING`)
   wherever it can change the buttons the game reads (the controller shown as XInput, a real XInput controller, or
   the game's own PlayStation controller reports once their buttons were checked); no touchpad suppression (see
   [Current scope](../README.md#current-scope)). The recenter step callback (`gl_set_recenter_step_callback`) is
@@ -216,6 +219,7 @@ All diagnostics go to `Gyro4All\Gyro4All.log` (probe results, if enabled, to `Gy
 | `xinput: ... shown as XInput controller N` | The controller is translated to an Xbox controller in slot N. |
 | `xinput: ... not shown: <reason>` | Why it isn't: an Xbox/Steam Input/remapper controller is connected, or the game reads pads itself (Sony's pad library, its own SDL, Raw Input for gamepads, the controller's HID device, a DirectInput game controller it reads). `XInput=2` overrides the last group. |
 | `nativepad: the game reads 054C:0CE6 (...): N bytes, first byte 0x31, report 0x31 (DualSense, Bluetooth)` | The game reads the controller itself (Sony's pad library). `unknown layout, left alone` means a report Gyro4All doesn't know: no native flick stick for it. |
+| `xinput: right stick hidden from` / `given back to the real XInput controller (flick stick)` | Steam Input or an Xbox pad: the game's copy of the right stick is centred while GyroLib's flick stick owns it. |
 | `nativepad: native right-stick suppression available` | The game reads the selected controller through a known report layout: GyroLib's flick options are offered at once (`the stick is checked against SDL when it moves` until the check below passes). |
 | `nativepad: ... matches SDL` / `doesn't match SDL` | The right stick in the game's reports agreed with SDL while you moved it (the check passed). `doesn't match SDL` or `CRC isn't the expected one`: Gyro4All leaves the reports alone and the flick options disappear (report it with the log). |
 | `settings: NativeFlickStick=N (applied without a restart)` | The setting changed in a saved `Gyro4All.ini` or profile; turning it off hides the flick options again. |

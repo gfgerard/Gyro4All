@@ -78,7 +78,8 @@ std::atomic<bool> g_neutral{false};           // GyroLib's panel has the control
 std::atomic<HMODULE> g_our_sdl{nullptr};      // GyroLib's SDL (inside gyrolib.dll), known from the first frame
 std::atomic<uint32_t> g_hide{0}, g_tap{0};    // long-press blocking (longpress.cpp), SDL button bits, set per frame
 std::atomic<bool> g_real_filter{false};       // ... also applied to real XInput slots: the selected pad is one of them
-std::atomic<uint32_t> g_mask_changes{0};      // added to packet numbers, so a changed button or stick fallback reads as new input
+std::atomic<bool> g_real_stick_hide{false};   // ... and their right stick centred (GyroLib's flick stick owns it)
+std::atomic<uint32_t> g_mask_changes{0};     // added to packet numbers, so a changed button or stick fallback reads as new input
 std::atomic<uint32_t> g_rumble{0};            // last XInputSetState for our slot: left (low) << 16 | right (high)
 std::atomic<bool> g_game_polls{false};        // the game called XInputGetState at least once
 std::atomic<uint32_t> g_polls[4] = {};        // XInputGetState(Ex) calls per slot (diagnostics, reset every 10 s)
@@ -192,6 +193,7 @@ DWORD real_state(DWORD result, XINPUT_STATE* state) {
             if (tap & (1u << n)) state->Gamepad.wButtons |= kXInputOf[n];
         }
         state->dwPacketNumber += g_mask_changes.load(std::memory_order_relaxed);
+        if (g_real_stick_hide.load(std::memory_order_relaxed)) state->Gamepad.sThumbRX = state->Gamepad.sThumbRY = 0;
         add_stick(state->Gamepad);
     }
     return result;
@@ -1169,6 +1171,12 @@ bool set_buttons(SDL_Gamepad* pad, uint32_t hide, uint32_t tap) {
     if (g_real_filter.exchange(real) != real)
         log("xinput: long-press blocking %s the real XInput controller", real ? "available for" : "no longer applied to");
     return real;
+}
+
+void set_real_stick_hidden(bool hidden) {
+    if (g_real_stick_hide.exchange(hidden) == hidden) return;
+    ++g_mask_changes;
+    log("xinput: right stick %s the real XInput controller (flick stick)", hidden ? "hidden from" : "given back to");
 }
 
 // The Sony sign for a PlayStation controller: Sony's pad library itself, the game having opened a PlayStation HID

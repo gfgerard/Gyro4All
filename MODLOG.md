@@ -5,6 +5,20 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-03 **Flick stick under Steam Input.** Before: Gyro4All declared `GL_HOST_NATIVE_STICK_SUPPRESSION` only while
+  it showed the pad as its own XInput controller or the game read the Sony reports itself (`NativeFlickStick=1`). With
+  Steam Input `xinput::frame` stands aside ("Steam Input handles the controller") and the game polls Steam's virtual pad
+  through the real `XInputGetState`, so GyroLib hid its flick settings (and a `flick.mode` from `gyrolib.ini` turned the
+  camera together with the game's own stick). Change: wherever long-press blocking already filters the real XInput
+  controller (`xinput::set_buttons` true: XInput not off, the game polls XInput, the selected pad is an Xbox pad or has
+  a Steam handle, our pad not shown), the suppression is declared too, and while GyroLib asks for it
+  (`suppress_native_right_stick`) `real_state()` centres `sThumbRX/RY` of every real slot (click kept, stick fallback
+  still added). GyroLib keeps reading the stick through its own SDL. Limits: games using the Steam Input API,
+  Windows.Gaming.Input or Raw Input for the virtual pad are not filtered; a right stick Steam maps to the mouse still
+  moves it; on protected exes the inline `xinput1_4` hooks could also centre the stick GyroLib's SDL reads if it uses the
+  XInput backend (check `gl_get_flick_input` there). Works in game: BioShock Remastered (x86, UE2.5, the game polls
+  `XINPUT1_3.dll`'s `XInputGetState`), DualSense under Steam Input (virtual pad in slot 0): the flick options show, the
+  stick is hidden on `gyro on` and given back on pause and while the panel is open.
 - 2026-12-03 **DOOM 2016 and DOOM Eternal: zoom compensation (FOV).** Type info: `idPlayer.zoomFov` (0x7380, an
   `idInterpolate<float, idTypesafeTime<long long, gameTimeUnique_t>>`, 48 bytes; the template has no type info entries).
   Sampled while scoping the Heavy Cannon in and out: from `+0x14`, to `+0x18`, current value `+0x28`; 95 unzoomed, 47.5

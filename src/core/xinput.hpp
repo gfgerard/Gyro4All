@@ -75,6 +75,10 @@ void set_neutral(bool neutral);
 // pad, Steam Input), for real XInput slots. Returns true in that second case (the filter works there).
 bool set_buttons(SDL_Gamepad* pad, uint32_t hide, uint32_t tap);
 
+// Game thread, after set_buttons(): while GyroLib's flick stick owns the right stick and set_buttons() returned true,
+// real XInput slots (Steam Input's virtual pad, an Xbox pad) read a centred right stick (its click stays).
+void set_real_stick_hidden(bool hidden);
+
 // Stick fallback (stick_fallback.hpp; game thread): right-stick deflection added to the controller shown to the game,
 // and to a real XInput controller while it is the selected one (x right, y up, -1..1; 0, 0 = none).
 void set_stick(float x, float y);
