@@ -34,6 +34,7 @@ void load_view_extras(View& v, const std::wstring& path, const wchar_t* section)
     for (const std::string& o : split(ini(path, section, L"Offsets"), ','))
         v.offsets.push_back(int32_t(std::strtol(o.c_str(), nullptr, 0)));
     v.rotator_size = GetPrivateProfileIntW(section, L"RotatorSize", 24, path.c_str());
+    v.surface_up = split(ini(path, section, L"SurfaceUp"), '.');
     v.world_rotation = GetPrivateProfileIntW(section, L"WorldRotation", 0, path.c_str()) != 0;
     v.function = ini(path, section, L"Function");
     v.matrix = GetPrivateProfileIntW(section, L"Matrix", 0, path.c_str()) != 0;
