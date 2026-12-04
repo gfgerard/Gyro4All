@@ -49,6 +49,10 @@ struct View {
     std::vector<std::string> object;  // path to the view object (empty = PC for the default view, else ViewTarget)
     std::vector<int32_t> offsets;     // raw rotator offsets in the view object (instead of Property)
     int32_t rotator_size = 24;        // 24 = double (UE5), 12 = float (UE4)
+    // SurfaceUp=<object path>: the rotation of that scene component (its RelativeRotation) gives the character's up axis; raw
+    // rotator offsets are then turned around it (yaw) and their own right axis (pitch) instead of the world's. For
+    // characters that walk on walls and ceilings (Cronos' gravity boots: SurfaceUp=Pawn.RootComponent).
+    std::vector<std::string> surface_up;
     // Matrix=1: each offset is a float rotation matrix (FMatrix rows forward, right, up) instead of a rotator, for C++
     // cameras that keep the view that way (Days Gone: Camera.@BendPlayerCamFollow_C +0x120). RotatorSize is ignored.
     bool matrix = false;

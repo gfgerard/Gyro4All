@@ -1,6 +1,7 @@
 #include "ue.hpp"
 
 #include "ue_process_event_match.hpp"
+#include "ue_surface_turn.hpp"
 
 #include "fov.hpp"
 #include "hooks.hpp"
@@ -1024,6 +1025,18 @@ bool add_rotator(uintptr_t address, int32_t element_size, double pitch, double y
 }
 
 constexpr double kRadToDeg = 57.29577951308232;
+
+// The surface-relative turn (ue_surface_turn.hpp) on the rotator at `address`.
+bool add_rotator_about(uintptr_t address, int32_t element_size, double pitch, double yaw, const double up_axis[3]) {
+    double p = 0, y = 0, r = 0;
+    if (!read_rotator(address, element_size, p, y, r) || !unreal::surface::turn(p, y, r, pitch, yaw, up_axis)) return false;
+    if (element_size == 24) {
+        const double v[3] = {p, y, r};
+        return guarded_store(address, v, sizeof(v));
+    }
+    const float v[3] = {float(p), float(y), float(r)};
+    return guarded_store(address, v, sizeof(v));
+}
 
 bool read_matrix_rotation(uintptr_t address, double& pitch, double& yaw, double& roll) {
     float m[12];  // rows X, Y, Z (each x, y, z, w)

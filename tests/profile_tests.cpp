@@ -9,6 +9,7 @@
 #include "stick_camera.hpp"
 #include "stick_fallback.hpp"
 #include "ue_profile.hpp"
+#include "ue_surface_turn.hpp"
 #include "ue_process_event_match.hpp"
 #include "ue_update_rotation_match.hpp"
 #include "unity_aim.hpp"
@@ -1626,6 +1627,73 @@ void test_zoom_levels_remember() {
 }
 
 // The manual zoom's ramp: linear in log-scale, every change takes the ramp's time, back to 1 the same way.
+// SurfaceUp= (ue_surface_turn.hpp): on the floor the turn is the world's; on a wall the yaw goes around the wall's up and
+// reads back as that yaw relative to the surface (the stick fallback's check), not as the world pitch it moves.
+bool surface_near(double a, double b, double eps = 1e-6) { return std::abs(std::remainder(a - b, 360.0)) < eps; }
+
+bool up_row_is(double p, double y, double r, const double u[3], double eps = 1e-6) {
+    double a[3][3];
+    surface::axes_of(p, y, r, a);
+    return std::abs(a[2][0] - u[0]) < eps && std::abs(a[2][1] - u[1]) < eps && std::abs(a[2][2] - u[2]) < eps;
+}
+
+void test_surface_turn_floor() {
+    const double up[3] = {0, 0, 1};
+    double p = 10, y = 30, r = 0;
+    CHECK(surface::turn(p, y, r, 2, 5, up));
+    CHECK(surface_near(p, 12) && surface_near(y, 35) && surface_near(r, 0));
+    surface::Angles angles;
+    double sp = 0, sy = 0;
+    CHECK(angles.read(p, y, r, up, sp, sy) && surface_near(sp, 12) && surface_near(sy, 35));
+    const double short_up[3] = {0, 0, 0.1};
+    CHECK(!surface::turn(p, y, r, 0, 1, short_up));
+}
+
+void test_surface_turn_wall() {
+    // On a wall whose up is world +X, looking along world +Y: rotator (0, 90, -90).
+    const double up[3] = {1, 0, 0};
+    double p = 0, y = 90, r = -90;
+    CHECK(up_row_is(p, y, r, up));
+    surface::Angles angles;
+    double sp = 0, sy = 0;
+    CHECK(angles.read(p, y, r, up, sp, sy) && surface_near(sp, 0) && surface_near(sy, 90));
+    // A yaw of 10 around the wall's up moves the world pitch, not the world yaw...
+    CHECK(surface::turn(p, y, r, 0, 10, up));
+    CHECK(surface_near(p, 10) && surface_near(y, 90) && up_row_is(p, y, r, up));
+    // ...and reads back as that yaw relative to the surface, the pitch above it unchanged.
+    CHECK(angles.read(p, y, r, up, sp, sy) && surface_near(sp, 0) && surface_near(sy, 100));
+    CHECK(surface::turn(p, y, r, 5, 0, up));
+    CHECK(angles.read(p, y, r, up, sp, sy) && surface_near(sp, 5) && surface_near(sy, 100));
+    angles.reset();
+    CHECK(angles.read(p, y, r, up, sp, sy) && surface_near(sy, y));
+}
+
+void test_surface_turn_pitch_limit() {
+    const double up[3] = {0, 0, 1};
+    // Held by the game beyond the turn's limit: a yaw-only turn leaves it there, a turn further out is stopped, one back
+    // is taken.
+    double p = 88, y = 0, r = 0;
+    CHECK(surface::turn(p, y, r, 0, 10, up) && surface_near(p, 88) && surface_near(y, 10));
+    CHECK(surface::turn(p, y, r, 3, 0, up) && surface_near(p, 88));
+    CHECK(surface::turn(p, y, r, -3, 0, up) && surface_near(p, 85));
+    CHECK(surface::turn(p, y, r, 10, 0, up) && surface_near(p, 85));
+    CHECK(surface::turn(p, y, r, -200, 0, up) && surface_near(p, -85));
+}
+
+void test_surface_turn_straight_up_a_wall() {
+    // On a wall whose up is world +X, looking straight up it (world pitch near 90, where world yaw and roll are near
+    // degenerate): turns keep the wall's up as the view's up, and the yaw relative to the surface adds up.
+    const double up[3] = {1, 0, 0};
+    double p = 89.99999, y = 0, r = 180;
+    CHECK(up_row_is(p, y, r, up, 1e-5));
+    surface::Angles angles;
+    double sp = 0, sy = 0, start = 0;
+    CHECK(angles.read(p, y, r, up, sp, start) && surface_near(sp, 0, 1e-4));
+    for (int i = 0; i < 100; ++i) CHECK(surface::turn(p, y, r, 0, i % 2 ? -0.05 : 0.07, up));
+    CHECK(up_row_is(p, y, r, up, 1e-5));
+    CHECK(angles.read(p, y, r, up, sp, sy) && surface_near(sp, 0, 1e-4) && surface_near(sy, start + 1.0, 1e-4));
+}
+
 void test_zoom_ramp() {
     std::puts("zoom: the ramp reaches each target in ZoomRampMs, linear in log-scale");
     constexpr uint64_t ms = 1'000'000;
@@ -2260,6 +2328,10 @@ int main() {
     test_zoom_levels_basic();
     test_zoom_levels_remember();
     test_zoom_ramp();
+    test_surface_turn_floor();
+    test_surface_turn_wall();
+    test_surface_turn_pitch_limit();
+    test_surface_turn_straight_up_a_wall();
     run_update_rotation_x86_tests(g_checks, g_failed);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

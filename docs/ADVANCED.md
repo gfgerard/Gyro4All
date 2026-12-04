@@ -448,6 +448,9 @@ Label=Exploration
 ;                        look input, see "The stick's look input (Property=RotationInput)"
 ;   Offsets=0x2A0,0x420  raw FRotator offsets instead (non-reflected C++ state); all get the delta
 ;   RotatorSize=24       24 = double (UE5), 12 = float (UE4)
+;   SurfaceUp=Pawn.RootComponent  with Offsets=: turn the rotators around the up axis of that component's rotation
+;                        (yaw) and their own right axis (pitch) instead of the world's, for characters that walk
+;                        on walls and ceilings (Cronos' gravity boots)
 ;   Matrix=1             with Offsets=: each offset is a float rotation matrix (FMatrix rows forward, right,
 ;                        up) instead of an FRotator, for cameras that keep the view that way (Days Gone)
 ;   Direction=1          with Offsets=: each offset is a float forward vector (x, y, z) instead of an FRotator,
@@ -964,6 +967,7 @@ character's, so the default view is redirected:
 Label=Exploration
 Object=Pawn.View
 Offsets=0x2A0,0x420
+SurfaceUp=Pawn.RootComponent
 RotatorSize=24
 ```
 
