@@ -5090,5 +5090,16 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
   yaw was added to the Euler yaw (a turn around the world's vertical), right only on the floor. New view key
   `SurfaceUp=<object path>` (`ue::add_rotator_about`): the yaw turns the rotator's axes around the up axis of that component's
   rotation, the pitch around their own right axis (kept within 85 degrees of the surface), roll follows. Cronos profile:
-  `SurfaceUp=Pawn.RootComponent`. **User test (DualSense, gyro): floor, a wall and another slanted surface turn with the
-  right angles, no fighting with the game, no jump when crossing surfaces.** Stick untouched (the game's own).
+  `SurfaceUp=Pawn.RootComponent`. Stick untouched (the game's own).
+  - Review fixes: the 85-degree limit only stops a turn further out (a view the game holds beyond it, up to its own 89.9,
+    no longer snaps back to 85 on a yaw-only frame); the rotator is read back as `FMatrix::Rotator` does (pitch from
+    `atan2`, roll measured against the right axis of (pitch, yaw, 0)), so looking straight up or down a wall (world
+    pitch near +-90) keeps the roll consistent with the yaw instead of reading both from near-zero components.
+  - The stick fallback started and stopped over and over on walls and ceilings ("the game undid the gyro's camera
+    writes 8 frames in a row", ending in "the stick turns nothing"): `view_angles` gave it the view's world Euler
+    angles, and a turn around a wall's up moves the world pitch and roll, not the world yaw, so every write looked
+    undone. A `SurfaceUp=` view now reports angles relative to the surface (`ue_surface_turn.hpp`, `surface::Angles`):
+    pitch = the forward's elevation above the surface, yaw = the turns around the surface's up added up frame to frame
+    (as Unity's `yaw_between_about` does for Outer Wilds); the recenter levels against the surface the same way. The
+    turn's math moved from `ue.cpp` into that header (no game access), with unit tests (floor, wall, the pitch limit,
+    straight up a wall).

@@ -8,6 +8,7 @@
 #include "notify.hpp"
 #include "settings.hpp"
 #include "ue_probe.hpp"
+#include "ue_surface_turn.hpp"
 #include "ue_update_rotation.hpp"
 #include "unreal.hpp"
 #include "util.hpp"
@@ -321,17 +322,37 @@ static View pitch_rotation_view(const View& view) {
     return p;
 }
 
+// SurfaceUp= turns raw rotators only (not Matrix=, Direction= or ScreenPoint= offsets).
+static bool surface_view(const View& v) {
+    return !v.surface_up.empty() && !v.offsets.empty() && !v.matrix && !v.direction && v.screen_width <= 0;
+}
+
 // The character's up axis from the SurfaceUp= component's rotation (a world rotator: its up row).
 bool surface_up_axis(const View& view, const Scene& s, double up[3]) {
     const ue::Obj o = resolve_path(view.surface_up, s);
     const ue::Prop rr = o ? ue::prop_of(o, "RelativeRotation") : ue::Prop{};
-    double p = 0, y = 0, r = 0;
+    double p = 0, y = 0, r = 0, a[3][3];
     if (!rr || !ue::read_rotator(o + rr.offset, rr.element_size, p, y, r)) return false;
-    const double k = 3.14159265358979323846 / 180.0;
-    const double sp = std::sin(p * k), cp = std::cos(p * k), sy = std::sin(y * k), cy = std::cos(y * k),
-                 sr = std::sin(r * k), cr = std::cos(r * k);
-    up[0] = -(cr * sp * cy + sr * sy), up[1] = cy * sr - cr * sp * sy, up[2] = cr * cp;
+    surface::axes_of(p, y, r, a);
+    up[0] = a[2][0], up[1] = a[2][1], up[2] = a[2][2];
     return true;
+}
+
+// A SurfaceUp= view's angles relative to the surface (surface::Angles: the yaw added up around the surface's up), for
+// the stick fallback's check of the gyro's writes and the recenter. Its world Euler angles would make every turn on a
+// wall or ceiling look undone (the yaw there moves the world pitch and roll) and start the stick fallback. A new view
+// object starts the yaw again.
+static surface::Angles g_surface_angles;
+static uintptr_t g_surface_key = 0;
+
+static bool read_surface_angles(const View& v, const Scene& s, double& pitch, double& yaw) {
+    const ue::Obj target = view_object(v, s);
+    double up[3] = {}, p = 0, y = 0, r = 0;
+    if (!target || !surface_up_axis(v, s, up) || !ue::read_rotator(target + v.offsets.front(), v.rotator_size, p, y, r))
+        return false;
+    const uintptr_t key = target ^ (uintptr_t(v.id) << (sizeof(uintptr_t) * 8 - 16));
+    if (key != g_surface_key) g_surface_angles.reset(), g_surface_key = key;
+    return g_surface_angles.read(p, y, r, up, pitch, yaw);
 }
 
 bool apply(View& view, const Scene& s, double pitch, double yaw) {
@@ -374,8 +395,7 @@ bool apply(View& view, const Scene& s, double pitch, double yaw) {
             pitch += op - sp;
         bool ok = true;
         double up[3] = {};
-        const bool surface = !view.surface_up.empty() && !view.matrix && !view.direction && view.screen_width <= 0 &&
-                             surface_up_axis(view, s, up);
+        const bool surface = surface_view(view) && surface_up_axis(view, s, up);
         for (int32_t off : view.offsets)
             ok &= surface ? ue::add_rotator_about(target + off, view.rotator_size, pitch, yaw, up)
                           : add_offset_rotation(view, target + off, pitch, yaw);
@@ -866,7 +886,8 @@ public:
     // Function= ones.
     bool view_angles(double& pitch, double& yaw, uintptr_t& camera) override {
         if (!g_view || g_view->world_rotation || !g_view->function.empty() || g_view->match_camera ||
-            !read_view_rotation(*g_view, g_scene, pitch, yaw))
+            !((surface_view(*g_view) && read_surface_angles(*g_view, g_scene, pitch, yaw)) ||
+              read_view_rotation(*g_view, g_scene, pitch, yaw)))
             return false;
         camera = view_object(*g_view, g_scene) ^ (uintptr_t(g_view->id) << (sizeof(uintptr_t) * 8 - 16));
         return true;
@@ -897,7 +918,10 @@ public:
     // (350 = 10 degrees up), hence the wrap.
     bool recenter(double fraction) override {
         double pitch = 0, yaw = 0;
-        if (!g_view || !read_view_rotation(*g_view, g_scene, pitch, yaw)) return false;
+        // A SurfaceUp= view levels against its surface (apply's pitch turns around the surface's right axis there).
+        if (!g_view || !((surface_view(*g_view) && read_surface_angles(*g_view, g_scene, pitch, yaw)) ||
+                         read_view_rotation(*g_view, g_scene, pitch, yaw)))
+            return false;
         const double delta = wrap180(g_view->recenter_pitch - pitch) * fraction;
         return delta == 0 || unreal::apply(*g_view, g_scene, delta, 0);
     }
