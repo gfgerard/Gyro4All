@@ -35,6 +35,17 @@
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam);
 
+#ifdef _WIN64
+// GyroLib's x64 panel library is built with a newer STL that calls __std_max_element_f_(first, last); older MSVC
+// toolsets (e.g. 14.50) only have __std_max_element_f(first, last, bool), which the newer STL keeps as a forwarder to it.
+// The linker takes this fallback only when the toolset's STL lacks the new name, so newer toolsets use their own.
+extern "C" const void* __stdcall __std_max_element_f(const void* first, const void* last, bool unused) noexcept;
+extern "C" const void* __stdcall g4a_std_max_element_f_compat(const void* first, const void* last) noexcept {
+    return __std_max_element_f(first, last, false);
+}
+#pragma comment(linker, "/alternatename:__std_max_element_f_=g4a_std_max_element_f_compat")
+#endif
+
 namespace g4a {
 
 CRITICAL_SECTION g_lock;
