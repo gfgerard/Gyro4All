@@ -16,6 +16,7 @@
 #include "overlay.hpp"
 #include "panel_host.hpp"
 #include "perf.hpp"
+#include "profile_trigger.hpp"
 #include "sensor_pacer.hpp"
 #include "settings.hpp"
 #include "settings_text.hpp"
@@ -156,11 +157,12 @@ void GL_CALL on_recenter_step(void*, double fraction) {
 // Gyro4All.ini; until then its tab is labelled "<label> - disabled" (in the panel's language) and says how to enable it.
 struct Profile {
     uint32_t id = 0;
-    const char* key;  // Gyro4All.ini prefix: <key>ProfileButton, <key>ProfileMode
+    const char* key;  // Gyro4All.ini prefix for this profile
     const char* label;
     uint32_t parent;  // settings inheritance (ALT_ADS from ADS)
     int button = -1;  // SDL_GamepadButton, or kLeftTrigger / kRightTrigger; -1 = disabled
     std::string button_name;
+    int trigger_threshold = kDefaultProfileTriggerThreshold;
     bool registered = false;  // has its tab in the panel
     bool toggle = false;
     bool down = false, on = false;
@@ -209,6 +211,8 @@ void load_sensitivity_profiles() {
         const bool mode_ok = mode == "hold" || mode == "toggle";
         p.button = mode_ok ? parse_button(button) : -1;
         p.button_name = button;
+        p.trigger_threshold = parse_profile_trigger_threshold(
+            settings::get_string((key + L"ProfileTriggerThreshold").c_str()));
         p.toggle = mode == "toggle";
         if (!button.empty() && parse_button(button) < 0)
             log("settings: %sProfileButton=%s not recognised", p.key, button.c_str());
@@ -261,9 +265,10 @@ void register_sensitivity_profiles(gl_context* ctx, const std::vector<ViewInfo>&
     g_profiles_language = -1;
 }
 
-bool profile_button_down(SDL_Gamepad* pad, int button) {
+bool profile_button_down(SDL_Gamepad* pad, int button, int trigger_threshold = kDefaultProfileTriggerThreshold) {
     if (button == kLeftTrigger || button == kRightTrigger)
-        return SDL_GetGamepadAxis(pad, button == kLeftTrigger ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000;
+        return SDL_GetGamepadAxis(pad, button == kLeftTrigger ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) >=
+               trigger_threshold;
     return SDL_GetGamepadButton(pad, SDL_GamepadButton(button));
 }
 
@@ -318,7 +323,7 @@ void mark_grip_sensors(SDL_Gamepad* pad) {
 void update_sensitivity_profiles(SDL_Gamepad* pad, bool gameplay) {
     static uint64_t order = 0;
     for (Profile& p : g_profiles) {
-        const bool down = gameplay && pad && p.button >= 0 && profile_button_down(pad, p.button);
+        const bool down = gameplay && pad && p.button >= 0 && profile_button_down(pad, p.button, p.trigger_threshold);
         const bool pressed = down && !p.down;
         p.down = down;
         if (!gameplay) p.on = false;
