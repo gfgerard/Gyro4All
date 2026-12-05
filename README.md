@@ -56,7 +56,27 @@ More:
 
 ## Installation / uninstall / update
 
-#### Install
+#### The easy way: Gyro4All Manager (new)
+
+`Gyro4All-vX.Y.Z-manager.zip`, on the same [Releases](https://github.com/gfgerard/Gyro4All/releases) page, holds
+**`Gyro4AllManager.exe`**: a window that finds your Steam, Epic and GOG games and installs, updates or removes Gyro4All
+in each of them, so you don't have to look for the game's exe folder.
+
+1. Extract the zip anywhere **except a game's folder** and start `Gyro4AllManager.exe`.
+2. Select a game and press **Install**, then **Play** (it starts the game through Steam or Epic, or its exe).
+   `F10` opens the settings panel in the game.
+
+- **Base settings:** set up one game with `F10`, then press **Use this game's settings as the base**. Every new
+  install starts with them; a game that already has settings keeps its own (**Apply the base settings** replaces them).
+- **Each game's own files** (`Gyro4All.ini`, `gyrolib.ini`, its profile, the log) open from the game's page, where you
+  also choose `winmm.dll` or `version.dll`.
+- **Not working?** **Report this game to the author** packs that game's settings, logs and profile into a zip (your
+  Windows user folder name is replaced) and opens the project's issue form already filled in. You attach the zip and
+  submit it yourself.
+- A game is missing, or the wrong exe was picked: **Add a game...** and choose its exe.
+- Games with anti-cheat are refused. Xbox app / Game Pass games aren't listed: install by hand, as below.
+
+#### Install by hand
 
 1. **Download** `Gyro4All-vX.Y.Z.zip` from the [Releases](https://github.com/gfgerard/Gyro4All/releases) page.
    Optional: check the download against the release's `SHA256SUMS.txt`. In PowerShell,
