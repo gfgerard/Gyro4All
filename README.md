@@ -117,7 +117,13 @@ changed.
   | `AltAdsProfileButton=`, `AltAdsProfileMode=` | Same for the ALT_ADS profile. |
   | `OtherProfileButton=`, `OtherProfileMode=` | Same for the OTHER profile. |
 
-  Example: `AdsProfileButton=LT` and `AdsProfileMode=Hold`.
+  Set `AdsProfileTriggerThreshold`, `AltAdsProfileTriggerThreshold`, or `OtherProfileTriggerThreshold` to choose
+  how far the corresponding profile's LT/L2 or RT/R2 binding must be pulled. Enter a number from 1 to 100
+  without a percent sign. Missing or invalid values use the default of 24.4%. In Toggle mode, crossing the threshold
+  on a pull counts as a press.
+
+  To use lower gyro sensitivity only while L2 is fully pulled, set `AdsProfileButton=L2`, `AdsProfileMode=Hold`,
+  and `AdsProfileTriggerThreshold=100`, then lower the sensitivity in the ADS tab.
 
   When two profiles are active, the one activated last wins. The button still does its normal action in the game.
 - **First time: calibrate.** Leave the controller still on a table for a few seconds while in a menu or the pause

@@ -5117,3 +5117,9 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
     (as Unity's `yaw_between_about` does for Outer Wilds); the recenter levels against the surface the same way. The
     turn's math moved from `ue.cpp` into that header (no game access), with unit tests (floor, wall, the pitch limit,
     straight up a wall).
+
+- 2026-12-05 **Sensitivity profile trigger thresholds.** `load_sensitivity_profiles` reads
+  `AdsProfileTriggerThreshold`, `AltAdsProfileTriggerThreshold`, and `OtherProfileTriggerThreshold` as percentages from
+  1 to 100. The 24.4% default preserves the old SDL cutoff (> 8000). At 100%, `update_sensitivity_profiles` treats
+  only SDL's full-scale trigger value (32767) as pressed. Use Hold with L2 for full-pull-only ADS. Other callers of
+  `profile_button_down` keep the existing cutoff.
