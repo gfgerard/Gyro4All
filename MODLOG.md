@@ -5117,3 +5117,23 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
     (as Unity's `yaw_between_about` does for Outer Wilds); the recenter levels against the surface the same way. The
     turn's math moved from `ue.cpp` into that header (no game access), with unit tests (floor, wall, the pitch limit,
     straight up a wall).
+- 2026-12-05 **Vanquish: addresses read from the game's code by signature** (`vanquish_engine.cpp`, `resolve()`), since
+  another build of the game didn't match the PE-timestamp check (gyro as right stick there). Nothing is used as a fixed
+  RVA any more; checked offline against the 0x591EF281 exe (each signature resolves to the addresses found before):
+  - Camera angles: the aim methods' angle stores (`movss [pitch],xmm0 ... call wrap; fstp [yaw]`, four hits:
+    `exe+0x13daea`, `0x13dd75`, `0x13e788`, `0x13ea13`), all naming `exe+0xbdbfc0`/`+0xbdbfc4`. The eased copy, the FOV and
+    the camera mode stay offsets from the angles (+0x10, -0xdc, +0x50: cam+0x2be0, +0x2af4, +0x2c20 from +0x2bd0).
+  - Aim methods: the function around each store (back to `CC 55 8B EC 83 E4 F0 81 EC ?? ?? 00 00 A1`, within 0x2000):
+    `exe+0x13c980` and `exe+0x13ddc0`. Each one's aim points read from its copy of A to B (`fld [esi+A]; fstp [esi+B]`
+    with the `lea edi,[esi+A]` after or between: +0x110/+0x15b0) and the player/position offsets from
+    `mov eax,[esi+40h]; movss xmm0,[edi]; movss xmm1,[eax+50h]` (+0x40/+0x50). Up to four methods hooked.
+  - Turret: the player's turret input found by its invert-axis check and the two calls after it (`exe+0x1530d7`, unique);
+    the turret methods are its call targets, checked against their code, with their angle offsets read from it
+    (+0x6d84/+0x6d88). The same method shapes also match two other turret classes (`exe+0x4a6370`/`0x4a6430`, angles
+    +0x6f0c/+0x6f10, called from `exe+0x3d8169`; `exe+0x4b5490`/`0x4b5540`, from `exe+0x39ad71`/`0x39ad9d`): not hooked,
+    not identified in game.
+  - Not resolved by signature: the camera object's internal offsets above, and the turret mode number (2).
+  - Pitfalls met: all aim methods are found before any is hooked (MinHook's jump replaces the start pattern, so the
+    second store of a hooked method found no start); offsets read from code are believed only below 0x10000 (a wrong
+    byte index gave +0xc95a0f00 and then +0x6d848e for the turret pitch; the check sent it to the stick instead).
+
