@@ -6,3 +6,5 @@ GYROLIB_SDK="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/third_party/GyroLi
 # GyroLib's source at the same tag and the Win32 SDK built from it by tools/build-gyrolib-x86.sh (no official x86 SDK).
 GYROLIB_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/third_party/GyroLib-$GYROLIB_VERSION/src"
 GYROLIB_SDK_X86="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/third_party/GyroLib-$GYROLIB_VERSION/sdk/GyroLib-$GYROLIB_VERSION-sdk-windows-x86"
+# The patched x64 SDL3.dll for GyroLib's sensor worker (tools/build-sdl-worker.sh), shipped as Gyro4All/sensor_worker/.
+SDL_WORKER_DLL="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/third_party/GyroLib-$GYROLIB_VERSION/sdl-worker-x64/SDL3.dll"
