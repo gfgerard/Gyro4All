@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Fills third_party/ with what the build needs (git-ignored, never committed): the pinned GyroLib SDK (release zip,
 # SHA256-checked against tools/gyrolib-sdk.sh), MinHook, ImGui (backends of GyroLib's ImGui tag) and Vulkan-Headers, then
-# the Win32 GyroLib SDK for the x86 build (tools/build-gyrolib-x86.sh: GyroLib publishes none).
+# the patched x64 SDL for GyroLib's sensor worker (tools/build-sdl-worker.sh), then the Win32 GyroLib SDK for the x86
+# build (tools/build-gyrolib-x86.sh: GyroLib publishes none).
 # Anything already there is kept. Used by the GitHub Actions workflows and on fresh clones.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -38,4 +39,5 @@ PY
     echo "fetched GyroLib $GYROLIB_VERSION SDK"
 }
 fetch_sdk
+bash "$ROOT/tools/build-sdl-worker.sh"
 bash "$ROOT/tools/build-gyrolib-x86.sh"

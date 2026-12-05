@@ -30,6 +30,7 @@
 #include <SDL3/SDL.h>
 #include <gyrolib/gyrolib.hpp>
 #include <gyrolib/overlay.h>
+#include <gyrolib/runtime.h>
 #include <gyrolib/steam.h>
 #include <gyrolib/version.h>
 
@@ -42,6 +43,7 @@
 #include <cstring>
 #include <cwchar>
 #include <exception>
+#include <filesystem>
 #include <format>
 #include <optional>
 #include <string>
@@ -267,29 +269,35 @@ bool profile_button_down(SDL_Gamepad* pad, int button) {
     return SDL_GetGamepadButton(pad, SDL_GamepadButton(button));
 }
 
-// We mark the Steam Controller's grip buttons (raw 21 left, 20 right) on its SDL joystick
-// so GyroLib offers its GRIP SENSOR activation for them.
-// This is needed because SDL reports the grips as plain buttons and GyroLib only treats
-// a button as a grip when this property is set.
-void mark_grip_sensors(SDL_Gamepad* pad) {
+// We mark the Steam Controller's capacitive buttons on its SDL joystick: the stick touches (raw 19 left, 18 right)
+// and the grips (raw 21 left, 20 right), so GyroLib offers its STICK TOUCH and GRIP SENSOR activations for them.
+// This is needed because SDL reports them as plain buttons and GyroLib only treats a button as a stick touch or
+// a grip when this property is set.
+void mark_pad_touch_sensors(SDL_Gamepad* pad) {
     constexpr std::uint16_t kValveVendorId = 0x28DE;
-    // We name the grips by their raw joystick buttons and only mark pads whose mapping has them,
-    // because other Valve controllers (such as Steam's virtual pad) have a different button layout.
-    constexpr std::array<std::string_view, 2> kGripMappingEntries = {"misc5:b21,", "misc6:b20,"};
+    // Only the Steam Controller (2026: wired, Bluetooth and its two dongles) and the Steam Deck, which maps its stick
+    // touches the same way and has no grips (SDL's controller_list.h and SDL_gamepad.c).
+    constexpr std::array<std::uint16_t, 5> kSteamControllerProducts = {0x1302, 0x1303, 0x1304, 0x1305, 0x1205};
+    // We name the sensors by their raw joystick buttons and only mark a pair when the pad's mapping has it,
+    // because Steam's virtual pad reports the same IDs with a different button layout.
+    struct SensorPair {
+        std::array<std::string_view, 2> mapping_entries;  // left, right
+        std::array<const char*, 2> properties;            // left, right
+        const char* name;
+    };
+    static constexpr std::array<SensorPair, 2> kSensorPairs = {{
+        {{"misc3:b19,", "misc4:b18,"},
+         {"gyrolib.controls.button.19.stick_touch", "gyrolib.controls.button.18.stick_touch"},
+         "stick touch (STICK TOUCH activation available)"},
+        {{"misc5:b21,", "misc6:b20,"},
+         {"gyrolib.controls.button.21.grip_touch", "gyrolib.controls.button.20.grip_touch"},
+         "grip sensors (GRIP SENSOR activation available)"},
+    }};
 
-    static SDL_JoystickID last_checked_pad = 0;
-
-    if (!pad || SDL_GetGamepadVendor(pad) != kValveVendorId) {
+    if (!pad || SDL_GetGamepadVendor(pad) != kValveVendorId ||
+        std::ranges::find(kSteamControllerProducts, SDL_GetGamepadProduct(pad)) == kSteamControllerProducts.end()) {
         return;
     }
-
-    const SDL_JoystickID pad_id = SDL_GetGamepadID(pad);
-
-    if (pad_id == last_checked_pad) {
-        return;
-    }
-
-    last_checked_pad = pad_id;
 
     SDL_Joystick* joystick = SDL_GetGamepadJoystick(pad);
 
@@ -297,20 +305,46 @@ void mark_grip_sensors(SDL_Gamepad* pad) {
     const std::string mapping_text = mapping ? mapping : "none";
     SDL_free(mapping);
 
-    const bool has_grip_layout = std::ranges::all_of(
-        kGripMappingEntries, [&](std::string_view entry) { return mapping_text.find(entry) != std::string::npos; });
-
-    if (!has_grip_layout) {
-        log("gyro: Valve controller %04X:%04X, %d raw buttons, not marked for grip sensors (mapping %s)",
-            SDL_GetGamepadVendor(pad), SDL_GetGamepadProduct(pad), SDL_GetNumJoystickButtons(joystick), mapping_text.c_str());
-
-        return;
-    }
-
     const SDL_PropertiesID joystick_properties = SDL_GetJoystickProperties(joystick);
-    SDL_SetNumberProperty(joystick_properties, "gyrolib.controls.button.21.grip_touch", GL_LEFT);
-    SDL_SetNumberProperty(joystick_properties, "gyrolib.controls.button.20.grip_touch", GL_RIGHT);
-    log("gyro: Steam Controller grip sensors marked (GRIP SENSOR activation available)");
+
+    for (const SensorPair& pair : kSensorPairs) {
+        const bool has_layout = std::ranges::all_of(pair.mapping_entries, [&](std::string_view entry) {
+            return mapping_text.find(entry) != std::string::npos;
+        });
+
+        if (!has_layout) {
+            log("gyro: Valve controller %04X:%04X, %d raw buttons, not marked for %s (mapping %s)",
+                SDL_GetGamepadVendor(pad), SDL_GetGamepadProduct(pad), SDL_GetNumJoystickButtons(joystick), pair.name,
+                mapping_text.c_str());
+            continue;
+        }
+
+        SDL_SetNumberProperty(joystick_properties, pair.properties[0], GL_LEFT);
+        SDL_SetNumberProperty(joystick_properties, pair.properties[1], GL_RIGHT);
+        log("gyro: Valve controller %04X:%04X %s marked", SDL_GetGamepadVendor(pad), SDL_GetGamepadProduct(pad),
+            pair.name);
+    }
+}
+
+// Every SDL gamepad GyroLib opened, each checked once: under Steam Input GyroLib pairs Steam's virtual pad with the real
+// Steam Controller as one device, and the selected pad (xinput::selected_gamepad) can be the virtual one, so the real
+// controller's sensors would never be marked (Onimusha: Way of the Sword, Steam Controller 2026 through its puck).
+void mark_touch_sensors() {
+    static std::vector<SDL_JoystickID> checked;
+    static uint64_t next_scan_ns = 0;
+    const uint64_t now_ns = SDL_GetTicksNS();
+    if (now_ns < next_scan_ns) return;
+    next_scan_ns = now_ns + 500'000'000;  // as often as xinput's own pad lookup
+    int count = 0;
+    SDL_JoystickID* ids = SDL_GetGamepads(&count);
+    if (!ids) return;
+    for (int i = 0; i < count; ++i) {
+        SDL_Gamepad* pad = SDL_GetGamepadFromID(ids[i]);  // only the ones already open; adds no reference
+        if (!pad || std::ranges::find(checked, ids[i]) != checked.end()) continue;
+        checked.push_back(ids[i]);
+        mark_pad_touch_sensors(pad);
+    }
+    SDL_free(ids);
 }
 
 // Updates the profiles from the selected controller after gl_update: the result is reported on the next frame.
@@ -512,9 +546,9 @@ void register_views() {
 }
 
 // We unhide the real Steam Controller (1302/1304) from SDL so GyroLib
-// can read its grip sensors, while the game continues using Steam's virtual gamepad.
+// can read its grip and stick touch sensors, while the game continues using Steam's virtual gamepad.
 // This is needed because Steam Input can't be disabled and its virtual pad doesn't
-// expose the grip sensors.
+// expose these sensors.
 void unhide_steam_controller() {
     // We match Steam's "0xVVVV/0xPPPP" entries upper-cased against the wired and puck IDs,
     // because Steam writes them in lower case.
@@ -558,7 +592,8 @@ void unhide_steam_controller() {
     }
 
     const std::string unhidden_note =
-        unhidden.empty() ? "" : " (Steam Controller " + unhidden + " shown to GyroLib for its grip sensors)";
+        unhidden.empty() ? ""
+                         : " (Steam Controller " + unhidden + " shown to GyroLib for its grip and stick touch sensors)";
 
     log("gyro: Steam hides from SDL: %s%s", ignore_list.data(), unhidden_note.c_str());
 
@@ -578,6 +613,39 @@ const char* windows_language() {
     case LANG_PORTUGUESE: return "pt";
     default: return "en";
     }
+}
+
+// Under Steam Input GyroLib reads the real controller in a hidden helper process (its sensor worker), with the SDL3.dll
+// beside it. GyroLib 1.4.0's own SDL lacks its physical-origin patch, so the helper reports no stick touch and no grip
+// sensors, and the panel hides STICK TOUCH and GRIP SENSOR (MODLOG 2026-12-05). When Gyro4All\sensor_worker\SDL3.dll
+// (the patched build of tools/build-sdl-worker.sh) is there, GyroLib's own helper is copied beside it from GyroLib's
+// runtime cache (same build as gyrolib.dll, so the same pipe protocol) and GyroLib starts that copy instead.
+void use_patched_sensor_worker() {
+    const std::filesystem::path dir = std::filesystem::path(settings::install_dir()) / L"sensor_worker";
+    std::error_code ec;
+    if (!std::filesystem::exists(dir / L"SDL3.dll", ec)) return;
+    if (gl_runtime_prepare_sensor_worker() != GL_OK) {
+        log("gyro: sensor worker: GyroLib's helper not prepared (%s): GyroLib's own is used", gl_runtime_error());
+        return;
+    }
+    const char* cache = gl_runtime_directory();
+    if (!cache || !*cache) {
+        log("gyro: sensor worker: GyroLib gave no runtime folder: GyroLib's own helper is used");
+        return;
+    }
+    const std::filesystem::path worker = dir / L"gyrolib_sensor_worker.exe";
+    const std::filesystem::path source =
+        std::filesystem::path(reinterpret_cast<const char8_t*>(cache)) / L"gyrolib_sensor_worker.exe";
+    // Another game may run the copy right now (the file is then in use): its copy is from the same cache, keep it.
+    std::filesystem::copy_file(source, worker, std::filesystem::copy_options::overwrite_existing, ec);
+    if (ec && !std::filesystem::exists(worker)) {
+        log("gyro: sensor worker: cannot copy GyroLib's helper (%s): GyroLib's own is used", ec.message().c_str());
+        return;
+    }
+    const int32_t r = gl_sdl_set_sensor_worker(g_input->get(), narrow(worker.wstring()).c_str());
+    log("gyro: sensor worker: %s", r == GL_OK ? "GyroLib's helper runs with Gyro4All's patched SDL (stick touch and grip "
+                                                "sensors of the Steam Controller under Steam Input)"
+                                              : "GyroLib refused the helper's path: GyroLib's own is used");
 }
 
 bool start_gyro() {
@@ -630,6 +698,7 @@ bool start_gyro() {
     g_recenter_supported = true;
 
     g_input.emplace(*g_gyro);
+    use_patched_sensor_worker();
     gl_set_sample_observer(ctx, &on_sample, nullptr);  // delivery status (and the motion trace) need every sample
     log("gyro: SDL reader started");
     return true;
@@ -933,10 +1002,11 @@ void status() {
 // GyroLib's panel (or the Gyro4All window open alone) is driven with the controller while it is open, so the game reads
 // an idle controller then (XInput and its own PlayStation support), and after the panel closes until every button is
 // released and the triggers are up: the press that closed it doesn't reach the game either.
-// Only buttons a person presses count: SDL also reports sensors as buttons (the Steam Controller's grip sensors are
-// MISC5/MISC6, "pressed" for as long as the controller is held: mark_grip_sensors), which kept the game's controller
-// idle until an Alt+Tab made SDL release them. The vendor MISC2..MISC6 slots are left out, and the wait ends after
-// kPanelReleaseMs whatever is still reported held, so nothing can keep the controller from the game.
+// Only buttons a person presses count: SDL also reports sensors as buttons (the Steam Controller's stick touches are
+// MISC3/MISC4 and its grip sensors MISC5/MISC6, "pressed" for as long as they are touched: mark_touch_sensors), which
+// kept the game's controller idle until an Alt+Tab made SDL release them. The vendor MISC2..MISC6 slots are left out,
+// and the wait ends after kPanelReleaseMs whatever is still reported held, so nothing can keep the controller from the
+// game.
 constexpr uint64_t kPanelReleaseMs = 1500;
 bool pressable(SDL_GamepadButton b) { return b < SDL_GAMEPAD_BUTTON_MISC2; }  // MISC1 (Share) and the paddles count
 bool panel_has_pad(gl_context* ctx, SDL_Gamepad* pad) {
@@ -1730,7 +1800,7 @@ void frame() {
     // GyroLib's flick stick needs the game's own right-stick rotation suppressed: possible for the controller shown to
     // the game as XInput, or when the game reads the controller itself through a checked report layout.
     SDL_Gamepad* pad = xinput::selected_gamepad(g_gyro->get(), g_input->get(), out);
-    mark_grip_sensors(pad);
+    mark_touch_sensors();
     overlay::draw(pad);  // D3D11/D3D10/D3D9 games: GyroLib's static panel, built after gl_update
     // Gamepad access to the Gyro4All settings window: L3+R3 (both stick clicks) while the panel is open folds or
     // unfolds it. ImGui's gamepad nav cannot cross windows (the panel of GyroLib and the settings window are
