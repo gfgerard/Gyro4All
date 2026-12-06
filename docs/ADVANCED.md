@@ -224,17 +224,19 @@ per-view **"Steam Input mouse"** row, shown while the selected controller is und
 | Block | It is dropped. |
 | Convert movement | It is dropped, and Gyro4All turns it into camera turn at GyroLib's 0.05 degrees per count (Steam's own mouse sensitivity sets how many counts it sends), only while the camera may turn. GyroLib's gyro sensitivity, smoothing and FOV compensation don't apply to it. It needs a game that reads Raw Input (directly or through DirectInput): in a game that only reads the cursor, it blocks but turns nothing. |
 
-- **Who applies it:** in DX12 games, GyroLib itself. In the other games (the `gyro4all.dll` panel), Gyro4All, because
-  GyroLib's own bridge needs window messages that DirectInput games never get.
+- **Who applies it:** Gyro4All, in every game (DX12 ones included), because GyroLib's own bridge needs Raw Input window
+  messages that games reading DirectInput or Raw Input themselves never get.
 - **Per view:** entering ADS, ALT_ADS, OTHER or an engine view applies that view's choice; returning to Exploration
   restores its own. Only selecting another tab in F10 edits that view but doesn't make it the active one.
 - Block and Convert act everywhere in the game while it is in front, menus and the open panel included. Physical mice,
-  buttons and the wheel always pass.
+  buttons and the wheel always pass. They pause while Steam's in-game overlay is open (Steam button or Shift+Tab), so the
+  trackpad moves its cursor; the gyro pauses too.
 - **How the block works.** Steam doesn't hand its mouse to the game: it injects mouse motion into Windows, like a second
   mouse, and Windows delivers it to the game in two ways. Gyro4All blocks both:
   1. as cursor movement and mouse messages: a low-level mouse hook drops Steam's motion before it moves the cursor;
   2. as Raw Input packets, which games (and DirectInput) read for mouse look: hooks on the game's Raw Input reads empty
-     Steam's packets (the ones that come from no device).
+     Steam's packets (the ones that come from no device), and a WM_INPUT message carrying only Steam's motion is taken
+     from the game's message queue before the game sees it (an empty packet still told RDR2 a mouse was used).
 
   If the log says `steam mouse: Raw Input reads hooked (... failed)`, only the first part works: the cursor stops, but
   a game that reads Raw Input or DirectInput still turns with Steam's motion.
@@ -1096,7 +1098,7 @@ Find the line you see (or the symptom) in the group it belongs to:
 | Line or symptom | Meaning / what to check |
 |---|---|
 | `motion=0` in the status line | SDL doesn't see the controller: close remappers, try USB, check Steam Input. |
-| The gyro stops mid-game, `gyro on` still logged | Look at the lines just before it: `focus: lost to <program> (window class ...)` (another window is in front), `gyro: GyroLib suspends the gyro` (activation mode, focus, pause, menus or calibration), `gyro: motion data lost`, `gyro: GyroLib's sample count restarted` (the controller was reopened) or `gyro: the controller reads as lying still` while you hold it (no real gyro data). If `applied yaw` keeps changing, `camera: stopped following the gyro (...) - target ..., camera manager ..., CameraStyle ...` names the camera that took over. |
+| The gyro stops mid-game, `gyro on` still logged | Look at the lines just before it: `focus: lost to <program> (window class ...)` (another window is in front) or `focus: lost to the Steam overlay`, `gyro: GyroLib suspends the gyro` (activation mode, focus, pause, menus or calibration), `gyro: motion data lost`, `gyro: GyroLib's sample count restarted` (the controller was reopened) or `gyro: the controller reads as lying still` while you hold it (no real gyro data). If `applied yaw` keeps changing, `camera: stopped following the gyro (...) - target ..., camera manager ..., CameraStyle ...` names the camera that took over. |
 | The camera drifts slowly | Rest the controller in a menu for a few seconds (`bias=` in the status line should become non-zero), or use "Recalibrate gyro". |
 | `gyro: automatic calibration N, during play residual limit R deg/s, time constant T s, manual reference limit M deg/s` | At start: GyroLib's automatic calibration mode (0 off, 1 menus only, 2 any time) and its limits (see [Automatic calibration](#automatic-calibration)). A drift that comes back while playing with a worn controller: raise Active drift limit (see TROUBLESHOOTING). |
 | `gyro: the reopened controller has no calibration (bias 0 0 0): gyrolib.ini loaded again for its saved one (result N)` | The controller was reopened (another USB port, a Bluetooth drop) and GyroLib gave it no bias, so the camera would drift at the sensor's own offset. Gyro4All loads `gyrolib.ini` again for the saved manual calibration. |
@@ -1157,9 +1159,11 @@ Find the line you see (or the symptom) in the group it belongs to:
 | The panel doesn't open | Look for `overlay:` lines (DX11/DX10/DX9 games: also `panel:` lines, e.g. `panel: captured D3D11 swapchain ...`, `panel: D3D11 renderer ready ...`, `panel: no frame presented for N ms: panel closed`). Try from the game's pause menu. As a fallback, edit `gyrolib.ini` directly. |
 | `overlay: Present chain (call N): called from <module>; slot 8 ...; our original <module> (starts with a jump to ...)` | D3D10/D3D11 games: who presents through the panel's hook, logged three times per session. A jump at the start of the original is another overlay's inline hook (RivaTuner's on `dxgi.dll`'s Present), which runs after the panel; a slot that no longer holds our hook was rewritten by another module. Useful when another overlay misbehaves with Gyro4All. |
 | Double motion | Steam Input or another tool also turns the gyro into mouse. In the F10 panel, set "Steam Input mouse" to Block (or Convert movement): see [Steam Input mouse](#steam-input-mouse-block--convert-movement). |
-| `steam mouse: blocked (Block) (view N)` / `converted (Convert movement)` / `passes through (<why>)` | Games using the `gyro4all.dll` panel: what happens to Steam Input's mouse, per the panel's "Steam Input mouse" row for view N. In DX12 games: `left to GyroLib's own option (DX12 panel)`. |
+| `steam mouse: blocked (Block) (view N)` / `converted (Convert movement)` / `passes through (<why>)` | What happens to Steam Input's mouse, per the panel's "Steam Input mouse" row for view N (DX12 games included). |
 | `steam mouse: in the last 10 s, N injected mouse motions blocked, M injected Raw Input packets emptied` | Every 10 s while Block or Convert acts: N motions stopped before they moved the cursor, M Raw Input packets emptied before the game read them. |
+| `steam mouse: in the last 10 s, N injected WM_INPUT messages kept from the game` | Every 10 s while Block or Convert acts: N Raw Input messages with only Steam's motion taken from the game's message queue (the game pumps with PeekMessage). |
 | `steam mouse: Raw Input reads hooked (... GetRawInputData ok/failed, ... GetRawInputBuffer ok/failed)` | `failed` on either: Block still stops the cursor, but a game that reads Raw Input or DirectInput still gets Steam's motion. |
+| `mouse log: last 10 s in front: low-level ... \| WM_INPUT at the game window ... \| Raw Input read; device ...` | `MouseLog=1` in `Gyro4All.ini` (diagnostics, read at start; remove it for playing): every 10 s while the game is in front and any mouse input came, where it came from. Low-level: mouse moves and button presses before Windows applies them, injected (Steam Input's mouse) or hardware, and the last injected move's `dwExtraInfo`. WM_INPUT: Raw Input messages that reached the game window, and how many a panel (GyroLib's Steam Input mouse bridge) kept from the game. Raw Input read: how many mouse packets came through `GetRawInputBuffer`, then the packets read in the game process, per device (`0 (no device: injected)` or its `VID_...&PID_...` hardware ID), with motion, absolute packets, the summed motion and button presses. Counts only: it changes nothing. |
 
 ### Log: Xbox controller translation
 

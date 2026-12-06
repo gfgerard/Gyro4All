@@ -10,6 +10,7 @@
 #include "perf.hpp"
 #include "overlay.hpp"
 #include "settings.hpp"
+#include "steammouse.hpp"
 
 #include <windows.h>
 
@@ -30,6 +31,9 @@ std::atomic<bool> g_game_thread_pumped{false}, g_frames_started{false};
 // process started (hand_session_to); no more gyro frames here.
 std::atomic<bool> g_turned{false}, g_handed_over{false};
 bool g_in_frame = false;
+// The engine module runs the gyro frame (Engine::frame_source): the PeekMessage hooks then only filter messages
+// (steammouse::filter_message), with no frame and no game-thread choice.
+bool g_engine_frames = false;
 LARGE_INTEGER g_freq{}, g_last_frame{};
 
 bool session_taken_over();
@@ -130,6 +134,8 @@ void adopt_game_thread(BOOL got, const MSG* msg) {
 
 BOOL WINAPI hooked_peek(LPMSG msg, HWND hwnd, UINT min, UINT max, UINT remove) {
     const BOOL got = g_real_peek(msg, hwnd, min, max, remove);
+    if (got) gyro4all::steammouse::filter_message(msg, remove);
+    if (g_engine_frames) return got;
     note_pump(got, _ReturnAddress());
     adopt_game_thread(got, msg);
     if (got && msg && msg->message == WM_INPUT && GetCurrentThreadId() == g_game_thread)
@@ -142,6 +148,8 @@ BOOL WINAPI hooked_peek(LPMSG msg, HWND hwnd, UINT min, UINT max, UINT remove) {
 PeekMessageW_t g_real_peek_a = nullptr;
 BOOL WINAPI hooked_peek_a(LPMSG msg, HWND hwnd, UINT min, UINT max, UINT remove) {
     const BOOL got = g_real_peek_a(msg, hwnd, min, max, remove);
+    if (got) gyro4all::steammouse::filter_message(msg, remove);
+    if (g_engine_frames) return got;
     note_pump(got, _ReturnAddress());
     adopt_game_thread(got, msg);
     if (got && msg && msg->message == WM_INPUT && GetCurrentThreadId() == g_game_thread)
@@ -481,7 +489,7 @@ void attach(HMODULE self, bool late) {
     engine.extra_frames(&run_extra_frame);
     if (engine.frame_source(&run_frame)) {
         gyro4all::log("hook: the %s module runs the gyro frame on its game thread", engine.name());
-        return;
+        g_engine_frames = true;
     }
     // Modular builds import PeekMessageW from one of the game's own DLLs (Unreal: ApplicationCore/Core) instead of the
     // exe; the hook covers every game module, including ones loaded later.
@@ -491,7 +499,8 @@ void attach(HMODULE self, bool late) {
     if (gyro4all::hooks::add("USER32.dll", "PeekMessageA", reinterpret_cast<void*>(&hooked_peek_a),
                              reinterpret_cast<void**>(&g_real_peek_a)))
         gyro4all::log("hook: PeekMessageA hook registered too");
-    gyro4all::log("hook: PeekMessageW hook registered, game thread %lu", g_game_thread.load());
+    if (g_engine_frames) gyro4all::log("hook: PeekMessageW/A hooks registered (Steam Input mouse messages only)");
+    else gyro4all::log("hook: PeekMessageW hook registered, game thread %lu", g_game_thread.load());
 }
 
 }  // namespace

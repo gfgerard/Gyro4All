@@ -1172,6 +1172,7 @@ bool is_mouse_button(int vk) {
     return vk == VK_LBUTTON || vk == VK_RBUTTON || vk == VK_MBUTTON || vk == VK_XBUTTON1 || vk == VK_XBUTTON2;
 }
 std::atomic<int> g_held_async{0}, g_held_state{0}, g_held_raw{0}, g_click_messages{0}, g_held_hook{0};
+std::atomic<unsigned> g_wm_input{0}, g_wm_input_kept{0};  // MouseLog: WM_INPUT at the subclassed window, kept by a panel
 SHORT WINAPI hk_get_async_key_state(int vk) {
     const SHORT v = g_get_async_key_state(vk);
     if (!g_mouse_captured.load(std::memory_order_relaxed) || !is_mouse_button(vk)) return v;
@@ -1329,6 +1330,10 @@ LRESULT CALLBACK hk_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     if ((cap & GL_OVERLAY_CAPTURE_MOUSE) && (msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN || msg == WM_MBUTTONDOWN))
         g_click_messages.fetch_add(1, std::memory_order_relaxed);
+    if (msg == WM_INPUT) {
+        g_wm_input.fetch_add(1, std::memory_order_relaxed);
+        if (cap & GL_OVERLAY_CAPTURE_MOUSE) g_wm_input_kept.fetch_add(1, std::memory_order_relaxed);
+    }
     if (((cap & GL_OVERLAY_CAPTURE_MOUSE) && is_mouse(msg)) || ((cap & GL_OVERLAY_CAPTURE_KEYBOARD) && is_keyboard(msg) && !alt_f4)) {
         if (msg == WM_INPUT) DefWindowProcW(hwnd, msg, wp, lp);  // a consumed WM_INPUT still needs its cleanup
         return 0;  // consumed by a panel (GyroLib already cleaned up WM_INPUT)
@@ -1935,7 +1940,10 @@ void sync_settings_window(gl_context* ctx) {
 
 bool settings_open() { return panel_host::settings_expanded(); }
 
-bool gyrolib_panel() { return g_overlay.load() != nullptr; }
+void take_wm_input(unsigned& seen, unsigned& kept) {
+    seen = g_wm_input.exchange(0, std::memory_order_relaxed);
+    kept = g_wm_input_kept.exchange(0, std::memory_order_relaxed);
+}
 
 void filter_raw_input(void* raw_input) {
     auto* raw = static_cast<RAWINPUT*>(raw_input);
