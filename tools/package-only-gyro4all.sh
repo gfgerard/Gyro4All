@@ -58,7 +58,7 @@ with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
 EOF
 rm -rf "$STAGE"
 # The checksum users compare with Get-FileHash or sha256sum -c (sha256sum's format: hash, two spaces, file name).
-# One line per zip of this name (x64 and x86): this zip's line replaces its old one, other names' lines are dropped.
+# One line per zip of this name (x64, x86 and tools/package-manager.sh's manager): this zip's line replaces its old one, other names' lines are dropped.
 python -I - "$(cygpath -w "$OUT/$NAME.zip")" "$(cygpath -w "$OUT/SHA256SUMS.txt")" "$BASE" <<'EOF'
 import hashlib, os, sys
 zip_path, sums, base = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -67,7 +67,7 @@ lines = {}
 if os.path.exists(sums):
     for line in open(sums, encoding="utf-8").read().splitlines():
         other = line.partition("  ")[2]
-        if other in (base + ".zip", base + "-x86.zip") and other != name and os.path.exists(os.path.join(os.path.dirname(sums), other)):
+        if other in (base + ".zip", base + "-x86.zip", base + "-manager.zip") and other != name and os.path.exists(os.path.join(os.path.dirname(sums), other)):
             lines[other] = line
 lines[name] = f"{hashlib.sha256(open(zip_path, 'rb').read()).hexdigest()}  {name}"
 open(sums, "w", newline="\n").write("".join(lines[k] + "\n" for k in sorted(lines)))

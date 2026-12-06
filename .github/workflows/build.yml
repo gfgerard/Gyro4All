@@ -1,4 +1,4 @@
-# Builds Gyro4All (x64 and x86) on a Windows runner, runs the unit tests of both and packs both release zips plus
+# Builds Gyro4All (x64 and x86) on a Windows runner, runs the unit tests of both and packs both release zips, the manager's zip (tools/package-manager.sh) plus
 # SHA256SUMS.txt (tools/package-only-gyro4all.sh). Called by release.yml and nightly.yml; the result is the artifact "gyro4all-release".
 name: Build
 
@@ -48,6 +48,7 @@ jobs:
           [ -n "$RELEASE_NAME" ] || unset RELEASE_NAME
           bash tools/package-only-gyro4all.sh
           ARCH=x86 bash tools/package-only-gyro4all.sh
+          bash tools/package-manager.sh
 
       - uses: actions/upload-artifact@v7
         with:

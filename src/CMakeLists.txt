@@ -77,6 +77,10 @@ else()
 endif()
 # panel/: gyro4all.dll, the settings panel for non-DX12 games (dynamic CRT, loaded by winmm.dll only when needed).
 add_subdirectory(panel)
+# manager/: Gyro4AllManager.exe, the installer window (x64 only; it installs both builds).
+if(NOT GYRO4ALL_X86)
+    add_subdirectory(manager)
+endif()
 
 # Version resource (file properties: description, product name, version) from project() above.
 configure_file(core/version.rc.in "${CMAKE_CURRENT_BINARY_DIR}/version.rc" @ONLY)
@@ -97,7 +101,7 @@ target_link_options(Gyro4All PRIVATE /DEBUG /PDBALTPATH:$<TARGET_PDB_FILE_NAME:G
 
 # Unit tests of the parts that need no game (the Unreal profile's views, the core's Match=Camera choice):
 # tools/test-gyro4all.sh builds and runs them. Never shipped.
-add_executable(gyro4all_tests ../tests/profile_tests.cpp ../tests/update_rotation_x86_tests.cpp engines/unrealEngine/ue_profile.cpp engines/unity/unity_profile.cpp core/settings.cpp core/log.cpp core/stick_fallback.cpp core/stick_response.cpp core/stick_camera.cpp core/sensor_pacer.cpp)
+add_executable(gyro4all_tests ../tests/profile_tests.cpp ../tests/update_rotation_x86_tests.cpp ../tests/manager_tests.cpp manager/manager_core.cpp engines/unrealEngine/ue_profile.cpp engines/unity/unity_profile.cpp core/settings.cpp core/log.cpp core/stick_fallback.cpp core/stick_response.cpp core/stick_camera.cpp core/sensor_pacer.cpp)
 # The Unreal disassembly tests decode x64 code (hde64) and x86 code (hde32) whatever the build's own architecture; MinHook
 # brings the build's own decoder.
 if(GYRO4ALL_X86)
@@ -107,7 +111,7 @@ else()
     # MinHook's own code, unchanged: its C4701 (a variable /W4 can't prove set) isn't ours.
     set_source_files_properties(../tests/hde32_x64.c PROPERTIES COMPILE_OPTIONS /wd4701)
 endif()
-target_include_directories(gyro4all_tests PRIVATE core engines/unrealEngine engines/unity "${MINHOOK_DIR}/src/hde")
+target_include_directories(gyro4all_tests PRIVATE core engines/unrealEngine engines/unity manager "${MINHOOK_DIR}/src/hde")
 target_link_libraries(gyro4all_tests PRIVATE minhook)
 target_compile_definitions(gyro4all_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE
                            "GYRO4ALL_VERSION=\"${PROJECT_VERSION}\"")

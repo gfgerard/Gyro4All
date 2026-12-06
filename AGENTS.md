@@ -159,6 +159,16 @@ Key rules:
   Engine-neutral: `tools/camtrace/` (`guided.py`: sound-cued read-only search for the view's copies and sources, the
   first step; `camtrace.py`: copies of the view at fixed addresses, write tests, one-hit
   hardware write breakpoints through cdb, code references and signatures).
+- `src/manager/`: `Gyro4AllManager.exe` (x64 build only), the installer window shipped as its own zip. Never loaded by
+  a game and no part of `winmm.dll`.
+  - `manager_core.cpp`: no window, unit-tested (`tests/manager_tests.cpp`). Finds the games (Steam, Epic, GOG, exes the
+    user added), picks each game's exe (shipped profile or `docs/GAMES.md` row, `*-Shipping.exe`, Unity player, named
+    like the game, largest), refuses anti-cheat, installs / removes from its `payload\x64|x86` folder, base settings,
+    the report zip and the prefilled issue URL.
+  - `manager_main.cpp`: the window (our own build of the panel's ImGui tag on D3D11, the panel's font and style). No
+    disabled controls: a click that can't do its job says what to do.
+  - It reads `docs/GAMES.md`'s table from its payload (status and "What to know" per game, the exe named in backticks):
+    keep that table's five columns, and name each game's exe in backticks in its notes.
 - `tests/`: unit tests of the parts that need no game (`profile_tests.cpp`, target `gyro4all_tests`, never shipped).
 - `bench/`: benchmark method and results.
 - `build/release/`: installable release zips, `Gyro4All-v<version>.zip` (git-ignored, like all of `build/`).
@@ -192,6 +202,9 @@ Key rules:
   MinHook 1.3.4, ImGui 1.92.9b, Vulkan-Headers 1.4.309) and keeps what is already there. MinHook is only used for
   protected exes (inline hooks). It then runs `tools/build-gyrolib-x86.sh`: GyroLib ships no x86 SDK, so it is built
   from GyroLib's source at the pinned tag with the same patched SDL (`tools/gyrolib-x86/*.patch`: our Win32 fixes).
+- Manager zip: `bash tools/package-manager.sh` after `package-only-gyro4all.sh` (x64, and x86 when built): packs
+  `Gyro4AllManager.exe` with the release zips' files as `payload/x64` and `payload/x86` into
+  `build/release/Gyro4All-v<version>-manager.zip`.
 - x86 (32-bit games): `ARCH=x86` before `build-gyro4all.sh`, `test-gyro4all.sh` or `package-only-gyro4all.sh`
   (`build/Gyro4All-x86`, zip `Gyro4All-v<version>-x86.zip`); `deploy-gyro4all.sh` picks x86 or x64 from the exe.
 - To update GyroLib: bump `GYROLIB_VERSION` and `GYROLIB_SDK_SHA256` (from the release's SHA256SUMS) in

@@ -66,4 +66,4 @@ jobs:
           the latest regular release. Check the download against \`SHA256SUMS.txt\` (see the README, "Install").
           NOTES
           gh release create nightly --prerelease --target "$GITHUB_SHA" --title "Nightly ${NAME#Gyro4All-nightly-}" \
-            --notes-file notes.md "dist/$NAME.zip" "dist/$NAME-x86.zip" dist/SHA256SUMS.txt
+            --notes-file notes.md "dist/$NAME.zip" "dist/$NAME-x86.zip" "dist/$NAME-manager.zip" dist/SHA256SUMS.txt

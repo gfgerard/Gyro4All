@@ -5151,3 +5151,34 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
     second store of a hooked method found no start); offsets read from code are believed only below 0x10000 (a wrong
     byte index gave +0xc95a0f00 and then +0x6d848e for the turret pitch; the check sent it to the stick instead).
 
+## 2026-12-06 Gyro4All Manager: a window that finds the games and installs Gyro4All in them
+
+- New `src/manager/` (`Gyro4AllManager.exe`, x64, static CRT, ImGui 1.92.9b built from `third_party/` on its own D3D11
+  device, `AddFontDefaultVector` + `StyleColorsDark` like the panel, Segoe UI merged in for non-Latin game names). Its own
+  zip, `Gyro4All-v<version>-manager.zip` (`tools/package-manager.sh`): the exe plus `payload/x64` and `payload/x86`, the
+  release zips' own files. Portable: `base\` (base settings), `games.txt` (added exes), `reports\` beside the exe.
+- Games: Steam (`HKCU\Software\Valve\Steam` `SteamPath`, `steamapps\libraryfolders.vdf`, `appmanifest_*.acf`), Epic
+  (`%ProgramData%\Epic\EpicGamesLauncher\Data\Manifests\*.item`), GOG (`HKLM\SOFTWARE\WOW6432Node\GOG.com\Games`),
+  plus exes the user adds. Not the Xbox app / Game Pass.
+- The game's exe, best first: a stem with a shipped profile or named in `docs/GAMES.md` ("next to `<exe>`"),
+  `*-Shipping.exe`, a Unity player (`<stem>_Data`), an exe named like the game, the largest exe that isn't a tool. Walk
+  limited to 6 levels, without `Content`, `Paks`, `*_Data`, redistributables.
+- Anti-cheat: refused when the install folder has `EasyAntiCheat`, `EasyAntiCheat_EOS`, `BattlEye`, `AntiCheat`,
+  `EAAntiCheat` folders, `start_protected_game.exe`, `*_BE.exe` or an `*anticheat*.exe`; VAC leaves no file, so Steam
+  apps 730, 570, 440 and 1422450 are listed by id. No override.
+- Install = the deploy script's rules: never over another mod's `winmm.dll` (goes in as `version.dll`), one proxy of
+  ours per folder, the proxy copied last, the x86 payload for a 32-bit exe (PE machine 0x14C). Base settings
+  (`Gyro4All.ini`, `gyrolib.ini`) are copied only where the game has none.
+- Play button: `steam://rungameid/<appid>` for Steam games, `com.epicgames.launcher://apps/<AppName>?action=launch&silent=true`
+  for Epic (untested: no Epic library on the dev PC), else the exe started from its own folder.
+- Report: the game's `*.ini`, `*.log`, `*.csv`, `*.txt` and its own profiles, with `%USERPROFILE%`'s path replaced,
+  zipped by Windows' `tar.exe`; then the `game_support.md` issue form with title and body prefilled. The user attaches
+  and submits; the manager sends nothing.
+- Tested: 1651 + 32 unit checks pass (store file parsing, exe choice, install / base / remove / report on a temporary
+  tree). On the dev PC the scan listed 19 Steam games with the right exe (after two fixes: EA's anti-cheat exe, and
+  Yakuza Kiwami 2, where a mod manager was the largest exe). Install, report and remove were clicked through on a
+  fake game folder. **Not tested:** an install into a real game followed by a game start, Epic and GOG libraries
+  (none on the dev PC), 32-bit installs (no x86 build on the dev PC), gamepad navigation of the window.
+- Found on the way: `tools/build-gyro4all.sh` wipes the build folder when its `grep -qiF` on `CMakeCache.txt` aborts
+  (seen in one shell here), and a first `cmake` on PATH from another toolchain defaults to Ninja; `CMAKE_GENERATOR="Visual
+  Studio 18 2026"` worked around it. Not fixed.
