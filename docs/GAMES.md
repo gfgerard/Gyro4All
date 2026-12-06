@@ -46,7 +46,7 @@
 | Days Gone | ✅ Works (tested on the Steam version) | Unreal Engine 4 | x64 | Install in `BendGame\Binaries\Win64`, next to `DaysGone.exe`. Aim has its own view in settings. Bike has its own `Vehicle` view in the `F10` panel: set its Activation to Off to keep the gyro off on the bike. |
 | Dead Island 2 | ✅ Works (tested on the Epic version) | Unreal Engine 4 | x64 | Install in `DeadIsland\Binaries\Win64`. Single-player only: never play online co-op with it. |
 | Dead Space (2023) | ✅ Works (tested on the Steam version) | Frostbite | x64 | Install next to `Dead Space.exe` in the game's main folder.|
-| Death Stranding Director's Cut | ✅ Works (tested on the Epic version) | Decima | x64 | Install next to `DeathStranding.exe` in the game's main folder.|
+| Death Stranding Director's Cut | ✅ Works (tested on the Epic version & Steam) | Decima | x64 | Install next to `DeathStranding.exe`/`ds.exe` in the game's main folder.|
 | Death Stranding 2: On the Beach | ✅ Works (tested on the Steam version) | Decima | x64 | Install next to `DS2.exe` in the game's main folder. |
 | Deus Ex: Mankind Divided | ✅ Works (tested on the GOG version, 1.19) | Dawn | x64 | Install in `retail`, next to `DXMD.exe`. |
 | Dishonored (Definitive Edition) | ✅ Works (tested on the Epic version) | Unreal Engine 3 | x64 | Install in `Binaries\Win64`, next to `Dishonored.exe`. |
