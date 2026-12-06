@@ -73,6 +73,7 @@
 | Kingdom Come: Deliverance | ✅ Works (tested on the Epic version, 1.9.7) | CryEngine (Warhorse's) | x64 | Install in `bin\Win64MasterMasterEpicPGO`, next to `KingdomCome.exe`, **as `version.dll`** (rename `winmm.dll`). Gyro4All shows your controller to the game as an Xbox one. `F10` panel works (DX11). |
 | Life is Strange Remastered | ✅ Works | Unreal Engine 4.23.1 | x64 | DX11: the `F10` panel isn't verified in this game yet; you can always change settings in `gyrolib.ini` (see [Using it](../README.md#using-it)). |
 | Luto | ✅ Works | Unreal Engine 5.5.4 | x64 | |
+| Mafia II: Definitive Edition | ⚠️ Works on foot and in cover (tested on the Steam version with a Steam Controller under Steam Input); not in cars yet | Illusion Engine | x64 | Install in `pc`, next to `Mafia II Definitive Edition.exe`. The gyro waits in the pause menu, in cutscenes and while driving. Zoom compensation (*Adapt to Zoom*) follows the game's FOV when aiming, also from cover. |
 | Marvel's Guardians of the Galaxy | ✅ Works (tested on the Epic version) | Dawn | x64 | Install in `retail`, next to `gotg.exe`. Needs renaming `msvcp140.dll` to `msvcp140.dll.bak`|
 | Mass Effect (Legendary Edition) | ✅ Works (tested on the Steam version) | Unreal Engine 3 | x64 | Install in `Game\ME1\Binaries\Win64`. |
 | Mass Effect 2 (Legendary Edition) | ✅ Works (tested on the Steam version) | Unreal Engine 3 | x64 | Install in `Game\ME2\Binaries\Win64`. |
