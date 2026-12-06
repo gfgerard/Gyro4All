@@ -621,7 +621,7 @@ bool start_gyro() {
     if (gl_setting_get(ctx, "calibration.active_residual_limit_dps", &residual) == GL_OK &&
         gl_setting_get(ctx, "calibration.active_time_constant_s", &time_constant) == GL_OK &&
         gl_setting_get(ctx, "calibration.manual_reference_limit_dps", &reference) == GL_OK)
-        log("gyro: automatic calibration %.0f, during play residual limit %.2f deg/s, time constant %.0f s, "
+        log("gyro: automatic calibration %.0f, during play residual limit %.2f deg/s, time constant %.2f s, "
             "manual reference limit %.2f deg/s", calibration, residual, time_constant, reference);
 
     // Recenter is offered from the start, so the panel shows it in the main menu too; a gameplay view that can't

@@ -68,7 +68,7 @@ wanders during play. Saved in `gyrolib.ini`:
 | Panel name | `gyrolib.ini` key | Default (range) | Meaning |
 |---|---|---|---|
 | Active drift limit | `calibration.active_residual_limit_dps` | 0.15 deg/s (0-2) | The largest leftover drift it learns while the gyro is in use. Higher values follow a worn controller's wandering bias, but can absorb very slow turns. |
-| Active calibration time | `calibration.active_time_constant_s` | 8 s (1-30) | How fast that correction is applied. Lower adapts faster. |
+| Active calibration time | `calibration.active_time_constant_s` | 8 s (0.5-30, in 0.25 s steps) | How fast that correction is applied. Lower adapts faster; it still needs at least one second of stillness first (0.5-1 s since GyroLib 1.4.1). |
 | Manual reference range | `calibration.manual_reference_limit_dps` | 0.5 deg/s (0-2) | How far it may move away from a finished manual calibration ("Recalibrate gyro"). |
 
 ### Slow-motion filters

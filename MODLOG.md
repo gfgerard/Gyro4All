@@ -5,6 +5,20 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-06 **GyroLib 1.4.1 (finer active calibration time, GyroLib issue #3).** Only change since 1.4.0 (commit
+  `6d5e54b`): `calibration.active_time_constant_s` now takes 0.5-30 s in 0.25 s steps (was 1-30 in 1 s steps; default 8
+  unchanged). Below 1 s it only speeds up the correction: automatic calibration still needs at least one second of
+  accepted stillness first. ABI 1 and INI schema 0.2.0 unchanged; a `gyrolib.ini` saved with a value below 1 s is
+  refused by 1.4.0 (`GL_INVALID`), so a downgrade needs that value raised first. x64 SDK from the v1.4.1 release, its
+  zip and `gyrolib.dll` OK against the release's `SHA256SUMS.txt`; pinned in `tools/gyrolib-sdk.sh`. x86 SDK built by
+  `tools/build-gyrolib-x86.sh` from tag `v1.4.1` (commit `83b6714`, matches the x64 SDK's `BUILD_INFO.txt`), same
+  SDL 3.4.16 and patches, GyroLib's 49 tests pass on Win32. Fix in that script: its build folders
+  (`build/gyrolib-x86/gyrolib-build`, `sdl-build`) are shared across versions, and CMake refused the 1.4.0 cache
+  ("does not match the source ... used to generate cache"); `fresh_build_dir` now drops a folder whose
+  `CMAKE_HOME_DIRECTORY` is another source. Gyro4All: the start log prints the time constant with two decimals
+  (`time constant %.2f s`, was `%.0f`, which showed 0.75 as 1); docs (`ADVANCED.md` range, `CREDITS.md` version and
+  commit). Unit checks pass on x64 and x86 (1612 + 32 each). Not tested in game yet.
+
 - 2026-12-03 **Flick stick under Steam Input.** Before: Gyro4All declared `GL_HOST_NATIVE_STICK_SUPPRESSION` only while
   it showed the pad as its own XInput controller or the game read the Sony reports itself (`NativeFlickStick=1`). With
   Steam Input `xinput::frame` stands aside ("Steam Input handles the controller") and the game polls Steam's virtual pad
