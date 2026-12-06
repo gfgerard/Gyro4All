@@ -4,7 +4,9 @@
 // aim-camera verdict (unity_profile.cpp, unity_aim.hpp) and zoom compensation (zoom.hpp). Built with Gyro4All (target
 // gyro4all_tests); run with tools/test-gyro4all.sh.
 #include "camera_match.hpp"
+#include "com.hpp"
 #include "fov.hpp"
+#include "illusion_camera.hpp"
 #include "sensor_pacer.hpp"
 #include "stick_camera.hpp"
 #include "stick_fallback.hpp"
@@ -2233,9 +2235,40 @@ void test_unity_pitch_state() {
     CHECK(empty.hopeless());
 }
 
+// A slot hook set aside right after it is patched (overlay.cpp's patch_swapchain_slot inside a swapchain creation): a
+// hooker reading the vtable meanwhile sees the original, and what it writes there becomes our original afterwards.
+void test_slot_set_aside() {
+    int original = 0, hook = 0, foreign = 0;
+    void* vtable[2] = {&original, &original};
+    void* object = vtable;  // a COM object: its first field points to the vtable
+    void* saved = nullptr;
+    CHECK(com::patch_slot(vtable, 0, &hook, &saved) && saved == &original && vtable[0] == &hook);
+    CHECK(com::unhook_slot(&vtable[0], &hook) && vtable[0] == &original);
+    CHECK(!com::unhook_slot(&vtable[0], &hook));  // aside already
+    CHECK(com::rehook_slot(&vtable[0], &hook) == nullptr && vtable[0] == &hook);
+    CHECK(com::original_of(&object, 0, static_cast<void*>(nullptr)) == &original);
+    CHECK(com::unhook_slot(&vtable[0], &hook));
+    vtable[0] = &foreign;
+    CHECK(com::rehook_slot(&vtable[0], &hook) == &foreign && vtable[0] == &hook);
+    CHECK(com::original_of(&object, 0, static_cast<void*>(nullptr)) == &foreign);
+}
+
+// Illusion (Mafia II): which player camera modes zoom, and the yaw kept in [-pi, pi].
+void test_illusion_camera() {
+    using namespace gyro4all::illusion;
+    for (uint32_t mode : {1u, 3u, 5u, 7u, 9u, 10u, 11u, 12u}) CHECK(is_aim_mode(mode));
+    for (uint32_t mode : {0u, 2u, 4u, 6u, 8u, 13u, 14u, 15u, 0xFFFFFFFFu}) CHECK(!is_aim_mode(mode));
+    CHECK(is_reference_mode(0) && is_reference_mode(2) && !is_reference_mode(8) && !is_reference_mode(9));
+    CHECK(wrap_pi(1.0f) == 1.0f && wrap_pi(-3.0f) == -3.0f);
+    CHECK(std::fabs(wrap_pi(3.2f) - (3.2f - 6.2831853f)) < 1e-5f);
+    CHECK(std::fabs(wrap_pi(-3.2f) - (6.2831853f - 3.2f)) < 1e-5f);
+}
+
 void run_update_rotation_x86_tests(int& checks, int& failed);  // update_rotation_x86_tests.cpp
 
 int main() {
+    test_slot_set_aside();
+    test_illusion_camera();
     test_unity_pitch_state();
     test_unity_profile();
     test_unity_aim_check();

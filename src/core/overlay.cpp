@@ -596,8 +596,12 @@ bool patch_swapchain_slot(void** vtable, int index, void* replacement, void** or
     std::lock_guard lock(g_sc_slots_mutex);
     if (!patch_vtable(vtable, index, replacement, original)) return false;
     void** const slot = &vtable[index];
-    if (std::none_of(g_sc_slots.begin(), g_sc_slots.end(), [slot](const SwapchainSlot& s) { return s.slot == slot; }))
-        g_sc_slots.push_back({slot, replacement});
+    auto it = std::find_if(g_sc_slots.begin(), g_sc_slots.end(), [slot](const SwapchainSlot& s) { return s.slot == slot; });
+    if (it == g_sc_slots.end()) it = g_sc_slots.insert(it, {slot, replacement});
+    // Patched inside a creation still in progress (a wrapper's real swapchain, captured before the game's creation
+    // returns): the hook waits for that creation's end too. NVIDIA's NvPresent64 makes two real swapchains inside one
+    // D3D11 creation; with our hook in the slot after the first, Steam detoured it at the second (Mafia II DE).
+    if (g_sc_creating > 0 && com::unhook_slot(slot, replacement)) it->unhooked = true;
     return true;
 }
 
@@ -937,8 +941,8 @@ void release_before_create(HWND hwnd) {
     release_captured("the game creates a new swapchain for this window");
 }
 
-HRESULT STDMETHODCALLTYPE hk_create_swapchain(IDXGIFactory* f, IUnknown* device, DXGI_SWAP_CHAIN_DESC* desc,
-                                              IDXGISwapChain** out) {
+HRESULT create_swapchain(const char* whose, IDXGIFactory* f, IUnknown* device, DXGI_SWAP_CHAIN_DESC* desc,
+                         IDXGISwapChain** out) {
     if (desc && !lazy_native_factory(f)) release_before_create(desc->OutputWindow);
     if (t_create_depth == 0) t_inner_other = false;
     ++t_create_depth;
@@ -946,15 +950,14 @@ HRESULT STDMETHODCALLTYPE hk_create_swapchain(IDXGIFactory* f, IUnknown* device,
     const HRESULT hr = original_of(f, 10, g_create_swapchain)(f, device, desc, out);
     rehook_swapchain_slots();
     --t_create_depth;
-    if (FAILED(hr)) log("overlay: the game's CreateSwapChain failed (0x%08lX)", static_cast<unsigned long>(hr));
+    if (FAILED(hr)) log("overlay: %s CreateSwapChain failed (0x%08lX)", whose, static_cast<unsigned long>(hr));
     if (SUCCEEDED(hr) && out && *out && desc) swapchain_created(f, device, desc->OutputWindow, *out);
     return hr;
 }
 
-HRESULT STDMETHODCALLTYPE hk_create_swapchain_hwnd(IDXGIFactory2* f, IUnknown* device, HWND hwnd,
-                                                   const DXGI_SWAP_CHAIN_DESC1* desc,
-                                                   const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fs, IDXGIOutput* output,
-                                                   IDXGISwapChain1** out) {
+HRESULT create_swapchain_hwnd(const char* whose, IDXGIFactory2* f, IUnknown* device, HWND hwnd,
+                              const DXGI_SWAP_CHAIN_DESC1* desc, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fs,
+                              IDXGIOutput* output, IDXGISwapChain1** out) {
     if (!lazy_native_factory(f)) release_before_create(hwnd);
     if (t_create_depth == 0) t_inner_other = false;
     ++t_create_depth;
@@ -962,9 +965,38 @@ HRESULT STDMETHODCALLTYPE hk_create_swapchain_hwnd(IDXGIFactory2* f, IUnknown* d
     const HRESULT hr = original_of(f, 15, g_create_swapchain_hwnd)(f, device, hwnd, desc, fs, output, out);
     rehook_swapchain_slots();
     --t_create_depth;
-    if (FAILED(hr)) log("overlay: the game's CreateSwapChainForHwnd failed (0x%08lX)", static_cast<unsigned long>(hr));
+    if (FAILED(hr)) log("overlay: %s CreateSwapChainForHwnd failed (0x%08lX)", whose, static_cast<unsigned long>(hr));
     if (SUCCEEDED(hr) && out && *out) swapchain_created(f, device, hwnd, *out);
     return hr;
+}
+
+// Two functions per slot, by vtable: the game's factory (hk_*) and the System32 factory hooked under a wrapper
+// (hk_native_*). NVIDIA's NvPresent64 (Smooth Motion) detours the code of the function it finds in the System32
+// factory's slot and makes its second swapchain there. With one function of ours in both vtables its detour also ran
+// around ReShade's proxy factory: every swapchain made twice, ReShade wrapping NvPresent's own, a crash in nvcuda64 at
+// the first ResizeBuffers (Mafia II DE). The different text keeps the linker from folding the pairs into one function.
+HRESULT STDMETHODCALLTYPE hk_create_swapchain(IDXGIFactory* f, IUnknown* device, DXGI_SWAP_CHAIN_DESC* desc,
+                                              IDXGISwapChain** out) {
+    return create_swapchain("the game's", f, device, desc, out);
+}
+
+HRESULT STDMETHODCALLTYPE hk_native_create_swapchain(IDXGIFactory* f, IUnknown* device, DXGI_SWAP_CHAIN_DESC* desc,
+                                                     IDXGISwapChain** out) {
+    return create_swapchain("the System32 factory's", f, device, desc, out);
+}
+
+HRESULT STDMETHODCALLTYPE hk_create_swapchain_hwnd(IDXGIFactory2* f, IUnknown* device, HWND hwnd,
+                                                   const DXGI_SWAP_CHAIN_DESC1* desc,
+                                                   const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fs, IDXGIOutput* output,
+                                                   IDXGISwapChain1** out) {
+    return create_swapchain_hwnd("the game's", f, device, hwnd, desc, fs, output, out);
+}
+
+HRESULT STDMETHODCALLTYPE hk_native_create_swapchain_hwnd(IDXGIFactory2* f, IUnknown* device, HWND hwnd,
+                                                          const DXGI_SWAP_CHAIN_DESC1* desc,
+                                                          const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fs,
+                                                          IDXGIOutput* output, IDXGISwapChain1** out) {
+    return create_swapchain_hwnd("the System32 factory's", f, device, hwnd, desc, fs, output, out);
 }
 
 // game_path: a factory of the DX12 path (the game's, Streamline's, or the System32 one in system mode), as opposed to the
@@ -980,8 +1012,9 @@ void hook_factory(void* factory, bool game_path = true) {
             if (std::find(g_game_factory_vtables.begin(), g_game_factory_vtables.end(), v) == g_game_factory_vtables.end())
                 g_game_factory_vtables.push_back(v);
     }
-    patch_vtable(vtable, 10, reinterpret_cast<void*>(&hk_create_swapchain), reinterpret_cast<void**>(&g_create_swapchain));
-    patch_vtable(vtable, 15, reinterpret_cast<void*>(&hk_create_swapchain_hwnd),
+    patch_vtable(vtable, 10, reinterpret_cast<void*>(game_path ? &hk_create_swapchain : &hk_native_create_swapchain),
+                 reinterpret_cast<void**>(&g_create_swapchain));
+    patch_vtable(vtable, 15, reinterpret_cast<void*>(game_path ? &hk_create_swapchain_hwnd : &hk_native_create_swapchain_hwnd),
                  reinterpret_cast<void**>(&g_create_swapchain_hwnd));
     f2->Release();
 }
