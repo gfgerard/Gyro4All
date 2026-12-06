@@ -5,6 +5,37 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-06 **Mafia II: Definitive Edition crashed at start with Gyro4All (ReShade as `dxgi.dll`, Steam overlay, NVIDIA
+  `NvPresent64.dll`); two fixes in `overlay.cpp`.** D3D11, Illusion Engine, x64 (`Mafia II Definitive Edition.exe` in
+  `pc\`); no engine module (`engine: none detected`, `view: none`, notice "this game isn't supported yet"): only the
+  crashes are fixed, the gyro does not turn the camera. The game runs without Gyro4All. WER dumps read without a
+  debugger (Python `minidump`: return addresses of the faulting stack by module; dbghelp's `SymFromAddr` for our PDB).
+  - **Crash 1: stack overflow `0xC00000FD`** ~1 s in, ~7,960 cycles of `hk_resize` (ResizeBuffers 2, 2560x1440, format
+    28, flags 0x802) on the game thread, first called from `NvPresent64.dll+0x450E6`. NVIDIA's driver layer NvPresent64
+    (window class `InvisibleWindowClassNvPresent`; Smooth Motion) makes **two real swapchains inside one
+    CreateSwapChainForHwnd** of the game: the game's, and one for its own invisible window. The first was captured
+    nested (`on_other_swapchain`), which patched dxgi's shared swapchain vtable at once; the second creation was nested
+    too, so `unhook_swapchain_slots` did nothing (`g_sc_creating` already > 0) and Steam's overlay detoured our hooks
+    (the 2026-10-23 Metro loop, here on slot 13). Fix: `patch_swapchain_slot` sets a hook aside right away when a
+    creation is in progress; `rehook_swapchain_slots` puts it in when the outermost creation returns.
+  - **Crash 2 (behind the first): access violation in `ntdll` under `nvcuda64.dll` / `NvPresent64.dll`** at the game's
+    first ResizeBuffers, ~3 s in. NvPresent64 detours the code of the function it finds in the System32 factory's
+    CreateSwapChain / CreateSwapChainForHwnd slots (`describe_function`: our hook "starts with a jump"; our body's
+    caller `NvPresent64.dll+0x3844E`, and `+0x384FF` for its second swapchain). ReShade 6.6.1 gives the game a proxy
+    factory, so the same `hk_create_swapchain_hwnd` sat in two vtables (ReShade's proxy: the game's factory import; the
+    System32 one: `ensure_native_factory`) and NvPresent's detour ran at both levels: four real swapchains instead of
+    two, and ReShade wrapped NvPresent's own one (a second runtime, `ReShade2.ini` in `ReShade.log`). Without Gyro4All
+    ReShade logs one CreateSwapChainForHwnd. Fix: the System32 factory hooked under a wrapper gets its own functions
+    (`hk_native_create_swapchain`, `hk_native_create_swapchain_hwnd`, same body `create_swapchain[_hwnd]`), so a detour
+    of one never runs for the other vtable.
+  - Not a fault: of NvPresent's three ResizeBuffers per resize, the middle one returns `0x887A0001` also when all works.
+  - **Verified in game** (title screen, 75 s; Steam Controller under Steam Input, Steam overlay on, ReShade 6.6.1,
+    NVIDIA driver 621.14): no crash, two swapchains captured, the panel moves to the one that presents, D3D11 panel
+    ready. Not tested: gameplay, the panel opened with F10, other pads. Unit test `test_slot_set_aside` (com.hpp's
+    set-aside and rehook).
+  - Tool note: in a shell where Git Bash's `grep -qiF` aborts (exit 134), `build-gyro4all.sh` takes it for a stale
+    CMake cache and deletes the build folder on every run.
+
 - 2026-12-06 **GyroLib 1.4.1 (finer active calibration time, GyroLib issue #3).** Only change since 1.4.0 (commit
   `6d5e54b`): `calibration.active_time_constant_s` now takes 0.5-30 s in 0.25 s steps (was 1-30 in 1 s steps; default 8
   unchanged). Below 1 s it only speeds up the correction: automatic calibration still needs at least one second of
