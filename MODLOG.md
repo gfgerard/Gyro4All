@@ -5,6 +5,187 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-06 **Steam Input mouse with a Steam Controller 2026 in Red Dead Redemption 2 (DX12, 1.13.1): the trackpad's
+  mouse still reaches the game with the row on Convert (keyboard and mouse glyphs); `MouseLog=1` diagnostic added.**
+  - Log: `steam mouse: left to GyroLib's own option (DX12 panel) (view 1)`: with GyroLib's DX12 overlay, `steammouse.cpp`
+    stands aside and only GyroLib's mouse bridge acts. `overlay: no Steam Input mouse row in the panel (GyroLib's bridge:
+    One overlay per context)` is expected there (the DX12 overlay already carries the bridge). The selected pad is
+    Steam's virtual one (`#SettingsController_SteamController`, the game reads it through DirectInput as `28DE:11FF`), so
+    GyroLib's `steam_input_available()` holds (the row is shown; `context.1.input.steam_mouse=2`). The game opens a
+    DirectInput mouse (cooperative level 0x6). One view (view 1).
+  - GyroLib 1.4.1's bridge (`mouse_route.hpp`, `mouse_bridge.cpp`) confirms Steam's mouse only from 3 device-less
+    relative Raw Input packets that reach the window as WM_INPUT together with injected motion (`LLMHF_INJECTED`)
+    within 100 ms, and never routes packets carrying buttons. Open: whether the trackpad's motion arrives as
+    hardware (the controller's own HID mouse,
+    `hDevice` set, not injected), whether only its clicks switch the glyphs, or whether WM_INPUT misses the window.
+  - `MouseLog=1` (`steammouse.cpp`, off by default, read at start): starts the low-level mouse hook and the Raw Input read
+    hooks and logs every 10 s, while the game is in front, the injected and hardware moves and button presses seen by
+    the low-level hook (with the last injected `dwExtraInfo`), the WM_INPUT messages at the subclassed game window and
+    how many a panel kept (`overlay::take_wm_input`), and the Raw Input mouse packets read in the process per device
+    (hardware ID from `RIDI_DEVICENAME`). Counts only.
+  - `MouseLog=1` in HITMAN 3 (DX12, GyroLib's panel, same controller and setting) settles it: every trackpad motion is
+    injected (`421 injected moves, 0 hardware moves`), the Raw Input packets the game reads have no device
+    (`device 0 (no device: injected): 421 motion`), and **no WM_INPUT reaches the game window** (`WM_INPUT at the game
+    window 0`): the game reads Raw Input itself (DirectInput mouse, cooperative level 0xA, and its own reads). GyroLib's
+    bridge confirms Steam's mouse only from WM_INPUT at that window, so it never confirms, never blocks and never
+    converts. Nothing in that path depends on the controller model (inferred from the code; a DualSense in a DX12
+    game that reads Raw Input itself not checked).
+  - Fix (`steammouse.cpp`): Block and Convert are applied by Gyro4All with GyroLib's DX12 panel too (the
+    `gyrolib_panel` gate and `overlay::gyrolib_panel()` removed; log `left to GyroLib's own option (DX12 panel)` gone).
+    Its Raw Input hooks empty the injected packets for every caller, GyroLib's bridge's own `GetRawInputData` reads
+    included, so the bridge never confirms Steam's mouse and never converts it a second time.
+  - In game, RDR2 (Vulkan, presented through a D3D12 swapchain that Gyro4All captures, so GyroLib's DX12 panel is
+    there; DualSense touchpad as mouse under Steam Input, Convert): `steam mouse: converted (Convert movement)`, 886
+    motions blocked and 2658 packets emptied in 10 s (each packet read about three times: Gyro4All's pump, GyroLib's
+    bridge, the game), Convert turns the camera, **but the glyphs still switch to keyboard and mouse**: an emptied
+    WM_INPUT still tells RAGE a mouse was used; GyroLib's bridge, when it confirms, consumes the whole message.
+  - Fix (`steammouse::filter_message`, from `dllmain.cpp`'s PeekMessageW/A hooks): while Block or Convert acts, a
+    WM_INPUT whose packet is only Steam's motion (mouse, no device, relative, no button or wheel flags) becomes WM_NULL
+    in the message the game took; with PM_REMOVE it is counted for Convert, gets `DefWindowProcW`'s WM_INPUT cleanup and
+    is logged (`steam mouse: in the last 10 s, N injected WM_INPUT messages kept from the game`). Engines with their own
+    frame source (RAGE) returned before the PeekMessage hooks were registered: they are now registered there too, for
+    this filter only (`g_engine_frames`: no frame and no game-thread choice from them; log `hook: PeekMessageW/A hooks
+    registered (Steam Input mouse messages only)`). `MouseLog` also counts the mouse packets read through
+    `GetRawInputBuffer` (a game reading that way gets no WM_INPUT to filter). Builds (x64, x86) and unit tests pass.
+    In game, RDR2 (Vulkan through the D3D12 swapchain, DualSense touchpad as mouse under Steam Input, Convert): the
+    touchpad turns the camera and the glyphs stay on the controller's. Cronos: The New Dawn (UE5, DX12, GyroLib's DX12
+    panel, frame from the core's PeekMessageW hook, same pad and setting): `steam mouse: converted (Convert movement)`,
+    `360 injected mouse motions blocked, 720 injected Raw Input packets emptied` and `360 injected WM_INPUT messages
+    kept from the game` in 10 s; Convert turns the camera, no regression.
+  - Steam's in-game overlay (Steam button, Shift+Tab) draws inside the game window, which keeps the focus, and its
+    cursor moves with the same injected mouse: with Block or Convert acting in every game, a trackpad mapped as mouse
+    no longer moved the overlay's cursor (only a physical mouse did). Fix: `host::game_has_focus()` is also false while
+    the overlay is open, so Gyro4All's block, GyroLib's own mouse bridge (it observes only while `host.focused`) and the
+    gyro pause with it. Detection: `GameOverlayRenderer64.dll` (`GameOverlayRenderer.dll` on x86) exports, no arguments,
+    `SteamOverlayIsUsingMouse` (true while open in its desktop mode, or within 400 ms of a change) and
+    `SteamOverlayIsUsingGamepad` (true while open in either mode); looked up every 5 s until Steam injects the
+    renderer, module pinned. Logs: `steam overlay: GameOverlayRenderer found (...)` once, `focus: lost to the Steam
+    overlay`, and the steam mouse state `passes through (no focus, or the Steam overlay is open)`. Builds (x64, x86)
+    and unit tests pass. In game (Steam Controller, trackpad as mouse under Steam Input, Convert): the overlay's cursor
+    follows the trackpad again, and Convert turns the camera once the overlay closes.
+
+- 2026-12-06 **GTA IV Complete Edition (`GTAIV.exe`, PE32, RAGE, D3D9; Steam): the gyro turns the on-foot camera,
+  panel on RTX Remix.** Install with Fusion Fix, gta4-rtx (`a_gta4-rtx.asi`), RTX Remix bridge (`d3d9.dll` in the game folder,
+  `.trex\NvRemixBridge.exe`) and Ultimate ASI Loader (`dinput8.dll`); ReShade's files are there but it isn't loaded.
+  - `winmm.dll` next to the exe is never loaded: the process maps System32's `WINMM.dll` although the exe
+    imports `WINMM.dll` and its load config has no `DependentLoadFlags` (cause not found; started through
+    `PlayGTAIV.exe`/the Rockstar launcher). Installed instead as `gyro4all.asi` next to the exe (the ASI loader loads it;
+    `Gyro4All\` beside it). Engine: RAGE, `src/engines/rage/gta4_engine.cpp` (x86 build; `GTAIV.exe` with `pc` and
+    `common` next to it).
+  - The game reads the pad through XInput and DirectInput (`GetDeviceState` DIJOYSTATE2 from `a_gta4-rtx.asi+0x32B05C`).
+  - Panel (`panel_host.cpp`), three findings, all only where the game has a `d3d9.dll` loaded from outside System32 when
+    Gyro4All starts (inline mode, `hook_native_d3d9_thread`); a game on System32's d3d9.dll and import-hook games keep
+    the old path:
+    - Remix's bridge client turns every `IDirect3D9` made in the process into an object of its 64-bit server, even
+      System32's d3d9.dll loaded by full path (`D3D9 Module destroyed` in `bridge64.log` when ours were released). With
+      the throwaway objects the inline mode made to find the vtables, the server crashed (exit `0xc0000005`, ~0.7 s)
+      after the game's next Reset with a display mode change (Alt+Tab in exclusive fullscreen, 165 then 120 Hz). Not the
+      cause, tested one by one: the panel's per-frame device calls, the Ex and swapchain queries on the device. Fix: no
+      throwaway objects there; the `Direct3DCreate9(Ex)` exports of both the loaded d3d9.dll and System32's are hooked
+      inline, so the objects the game and its mods make get the CreateDevice hooks.
+    - gta4-rtx wraps the device: the game's device is its proxy (vtable in `a_gta4-rtx.asi`), which never presents
+      through its own `Present`; it made the real Remix device past our hooks and hands out that device's swapchain.
+      `device_created` now asks the swapchain for its device and, when it is another one, draws on it (hooks its Reset
+      and Present; log `hands out the swapchain of device ...: the panel draws on that`). A plain device or a wrapper
+      with its own swapchain is unchanged.
+    - A hooked Present now counts as "inside a present" only for the panel's own device, so the proxy's Present around
+      the real one doesn't stop the draw.
+    Works in game with Remix and gta4-rtx: the panel opens on F10 and draws, Alt+Tab with it closed resets without a
+    crash. Not tested: Alt+Tab with the panel open, the game without Fusion Fix.
+  - Without Remix (System32's d3d9.dll, Steam overlay on), two more panel findings:
+    - Start-up crash (stack overflow `0xc00000fd` in a loop between `gameoverlayrenderer!OverlayHookD3D3+0x5124` and our
+      swapchain Present hook; the game's crash handler then faults in `KERNELBASE`). The device's vtable is already a heap
+      copy (the overlay's) when CreateDevice returns. The overlay inline-patches d3d9.dll's `CSwapChain::Present` entry
+      and later hooks again whatever the swapchain vtable slot holds (ours by then), keeping only that last trampoline as
+      its single "original" (`[gameoverlayrenderer+0x146744]`): its patched d3d9.dll entry leads back into our hook. Not a
+      fix, tried in turn: a private vtable copy for heap devices, calling d3d9.dll's own Present/Reset (read from the
+      file's vtable) on re-entry. Fix: on re-entry the hooks call d3d9.dll's function past the inline patch, through a
+      stub (`push ebp; mov ebp,esp; jmp entry+5`), made only when the file's entry is the hot-patch prologue
+      `8B FF 55 8B EC` and the bytes after it are unchanged (`past_entry_hook`, x86 only). The overlay runs once per frame
+      (the outer call).
+    - A second D3D9 device on another window, created after the game's, never presents and took the panel's target. A
+      device that presents while the target has not for 500 ms now becomes the target, with its window (`adopt`, log
+      `presents while the captured device ... has not for 500 ms`), as the DXGI path's `adopt_presented` does.
+  - Camera search so far: `guided.py --up z` lists the view's direction copies (heap `0x282c0aa0`, many static ones
+    around `exe+0xd5de..`) and yaw in radians at `exe+0xd8f4b4`, `exe+0xe8e3a0`, `exe+0x1193bb8`; no pitch. All three
+    yaws are copies (a write is undone within 30 ms). `exe+0xe8e3a0` is +0x90 of a global object at VA 0x128e310 used as
+    `this` by much code; the code around it builds constants with xor/or, slow to read offline. A cdb breakpoint on it
+    never hit and the game died during the attach: no debugger here; next step `WriteWatch` (on in this install's
+    `Gyro4All.ini`) on a yaw copy or forward from the pad input.
+  - Camera, found with `WriteWatch` and write tests (no debugger): the view's matrix is copied down a chain of 0x500-byte
+    camera objects with their matrix at +0x10 (right +0x10, forward +0x20, up +0x30, position +0x40): `CCamFinal`
+    (vtable `exe+0xAC8FA0`) <- `CCamGame` (`exe+0xAAA588`) <- the active camera, on foot `CCamFollowPed` (`exe+0xA9B4A8`).
+    `CCamFollowPed` fields: pitch +0x304 and heading +0x308 (radians; heading grows to the left, pitch up), turn rates
+    +0x30C (heading) and +0x310 (pitch), last frame's pitch +0x314 and heading +0x318, heading copy +0x334, frame counter
+    +0x130, flags +0x38C..+0x38E. Its update is vtable +0x10 (`exe+0x61F9D0`, thiscall, no arguments):
+    - it derives the heading it follows (`exe+0x6226F0`, added to the heading's rate as `(desired - heading) / dt`) and a
+      pitch target (a local at `[esp+0x1C]`, from the look-at point minus the camera's position +0x230) from the
+      camera's last position;
+    - the pad's turn: heading += rate * dt (`exe+0x6205ED`); the pitch's rate goes into the target, and the pitch (+0x304)
+      chases the target (`exe+0x62078B`); the mouse path (pad +0x3289, unsmoothed with +0x328D) adds to the pitch
+      directly;
+    - pitch clamp `exe+0x61EC50` (thiscall, two float limits; only caller `exe+0x6207D4`), then `exe+0x61F950`: an angle
+      that changed by under 1e-4 rad since last frame gets its old value back, a larger change becomes the new old value;
+    - then the matrix from +0x304/+0x308 and the new position (+0x230) from the heading and the pitch target.
+    Dead ends: writing the angles before the update (or from outside the game) is pulled back, the pitch fully and the
+    heading in part, standing still too, because the targets come from the old position; a pitch written without its
+    target is chased back to it.
+    The module hooks the update (gyro frame, which camera) and the clamp: there, after the pad's step, the gyro's turn
+    goes into each angle and its last-frame copy (nothing small to undo), and the pitch's into the target too (the
+    clamp's caller's frame: return address + 8 + 0x1C, kept within the clamp's limits). Found by RTTI and a pattern from
+    the target's store to the clamp's call. Other cameras (car, other aims, cutscenes) get the gyro as right stick
+    (blind fallback; none with `StickFallback=0`).
+  - Aiming, read offline from the exe (capstone): `CCamAimWeapon` (vtable `exe+0xA9B98C`, update `exe+0x626BC0`) calls
+    its stick step `exe+0x623BE0` (Fusion Fix's `AimFree`; thiscall, six arguments, ret 0x18) from `exe+0x627233`.
+    Without a lock-on (fifth argument 0) the step adds the turn to heading +0x21C and pitch +0x218 (radians, same senses
+    as on foot); locked on, to offsets +0x264 (heading) and +0x260 (pitch), within limits. After it the update wraps the
+    heading (`exe+0x4D5130`), calls `exe+0x625230` and builds the direction (`exe+0x4D4E60`) from both. The step also
+    eases the camera's FOV +0x60 (degrees) halfway each frame to 45 (`[exe+0xBE8B64]`) minus the weapon's zoom from a
+    table at `exe+0xA9B814` (25, 0, 10, 0, 15, 25, 30, 10), indexed by the ped's +0x2B0, when the camera's +0x200 bit 0
+    is set. The module hooks the update and the step (found by the pattern of its call), adds the gyro's turn before the
+    step, and reports +0x60 against 45 for zoom compensation.
+  - Scopes: `CCamFpsWeapon` (vtable `exe+0xAC9A9C`, update `exe+0x84BF30`): pitch +0x144 and heading +0x148 (radians),
+    copied from `CCamFollowPed`'s +0x304/+0x308 while its first-frame flag +0x16C is set; then the update smooths the
+    stick into rates +0x14C (pitch) and +0x150 (heading), adds rate * dt to the angles, wraps the heading and clamps both
+    to limits from a table; nothing derives them back, so the gyro's turn is added before the update. FOV +0x60, eased to
+    +0x164.
+  - Vehicles: `CCamFollowVehicle` (vtable `exe+0xA9AF3C`, update `exe+0x6150A0`) runs while driving and while aiming
+    from the vehicle (L1) alike; no other camera's update runs then (call counts of its stick readers, temporary
+    diagnostic hooks): each frame it calls `exe+0x618FE0` (the right stick into two rates) and `exe+0x614880` (the ped's
+    head look, not the camera). `CCamAimWeaponVeh`, `CCam1stPerson` and `CCamWeaponAiming` have a no-op update slot;
+    `exe+0x9536C0`, which also reads the stick, is `CCamFree`'s (debug camera). Angles: heading +0x194 (rate +0x198,
+    with an auto-follow term from `exe+0x618510`; wrapped by `exe+0x4D5130`) and pitch +0x190 (rate +0x19C chasing a
+    target derived each frame, plus the stick's), last frame's +0x1AC and +0x1A8. `exe+0x614B40` (thiscall, no
+    arguments; only caller `exe+0x61644E`) is the same small-change filter as on foot; right after it the view's
+    direction is built from +0x190/+0x194 (`exe+0x4D4E60`). The module hooks the update and that filter (found by the
+    pattern of its call) and adds the gyro's turn into each angle and its last-frame copy there. The car camera's
+    auto-follow and pitch target pull a turn back over time, as they do the stick's.
+    The vehicle camera turns with the gyro only during the player's drive-by: `CTaskSimpleNewGangDriveBy` (vtable
+    `exe+0xACB434`; per-frame process at +0x44, `exe+0x860310`, thiscall with the ped, ret 4) runs for the player's ped
+    while the weapon is out in a vehicle (the game's FindPlayerPed, `exe+0x4D69E0`, cdecl, found by pattern). The
+    vehicle filter hook still takes the turn every frame and drops it outside a drive-by: the core hands the engine the
+    gyro's turn while GyroLib's activation holds (an L2 activation is the brake in a vehicle), even with no camera. The
+    drive-by is its own view (2, "Drive-by", parent 1) whose activation defaults to an L1 hold (`gyro.activation` 3,
+    `activation.button` 10): `ViewInfo::defaults`
+    (new) sets `context.<id>.<key>` before `gyrolib.ini` is read, so a saved value wins. Driving without a drive-by
+    (the vehicle camera updating, no drive-by task) is no gameplay view (`view_id` 0), not `no_camera`: reported as
+    no camera, the core's blind stick fallback (on unless `StickFallback=0`) turned the gyro into right-stick input
+    while driving.
+    The vehicle's interior (first-person) view is still `CCamFollowVehicle` (no other camera class starts updating; the
+    classes named for it, `CCam1stPerson` and `CCamAimWeaponVeh`, have an empty update, `exe+0x1690`). In that mode the
+    update never calls the small-change filter (`exe+0x614B40`), and a cued read-only sample of the object shows the
+    stick's turn in +0x194 (heading) and +0x190 (pitch), mirrored at +0x1B4/+0x1B0, with the last-frame copies
+    (+0x1AC/+0x1A8) unchanged. When a camera's last update didn't call the filter, the gyro's turn goes into both pairs,
+    +0x194/+0x190 and +0x1B4/+0x1B0, at the start of its next update (into +0x194/+0x190 alone it was lost: the update
+    rebuilds them from the other pair). The drive-by view has no parent view (none of the default's settings).
+  - Leads not used yet, from Fusion Fix's source (1.2.0.x patterns): `eCamMode` (CAM_FOLLOW_PED 1,
+    CAM_FOLLOW_VEHICLE 2, CAM_AIM_WEAPON 9, CAM_1ST_PERSON 17), `CCamAimWeapon::AimFree`
+    (`F3 0F 11 54 24 18 F3 0F 11 54 24 1C F3 0F 11 4C 24 10 84 C0`; rate fields cam+0x220 pitch, +0x224 yaw),
+    `rage::grcViewport` (0x3F0; `mFov` at +0x2B8 by declared layout, unverified), `CMenuManager::m_MenuActive`
+    (`80 3D ? ? ? ? ? 74 4B E8 ? ? ? ? 84 C0`, +2), `CCutsceneManager::ms_State`
+    (`83 3D ? ? ? ? ? 75 ? 83 F8 ? 75 ? F3 0F 10 05 ? ? ? ? EB`, +2); the last two from a summary, to check
+    against the exe. No stored heading/pitch field found in the mods' sources.
+
 - 2026-12-06 **GyroLib 1.4.1 (finer active calibration time, GyroLib issue #3).** Only change since 1.4.0 (commit
   `6d5e54b`): `calibration.active_time_constant_s` now takes 0.5-30 s in 0.25 s steps (was 1-30 in 1 s steps; default 8
   unchanged). Below 1 s it only speeds up the correction: automatic calibration still needs at least one second of
@@ -5151,3 +5332,10 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
     second store of a hooked method found no start); offsets read from code are believed only below 0x10000 (a wrong
     byte index gave +0xc95a0f00 and then +0x6d848e for the turret pitch; the check sent it to the stick instead).
 
+
+## 2026-12-06 Death Stranding Director's Cut on Steam: detection (issue #114)
+- The Steam build's exe is `ds.exe` (version 1.004, Steam build 13300582), not `DeathStranding.exe` (Epic): the Decima
+  detector missed it, the Unreal fallback ran its data-section search and its faulting guarded reads tripped the game's
+  crash reporter ("Access Violation", `error.txt` blaming WINMM.dll). `Engine=Decima` in `Gyro4All.ini` works around it.
+- Fix: `ds` added to the Decima module's exe stems (still requires `data\*.bin` next to the exe). Not tested on the
+  Steam build here.

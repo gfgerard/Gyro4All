@@ -1,7 +1,7 @@
 # RAGE module (Rockstar). x64: Red Dead Redemption 2 (no camera hook yet: the gyro as right stick, XInput).
-# x86: Max Payne 3 (camControlHelper::Update hooked).
+# x86: Max Payne 3 (camControlHelper::Update hooked), GTA IV (CCamFollowPed's update hooked).
 if(GYRO4ALL_X86)
-    add_library(gyro_rage OBJECT mp3_engine.cpp)
+    add_library(gyro_rage OBJECT mp3_engine.cpp gta4_engine.cpp)
 else()
     add_library(gyro_rage OBJECT rage_engine.cpp)
 endif()

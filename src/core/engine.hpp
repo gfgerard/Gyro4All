@@ -12,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace gyro4all {
@@ -22,6 +23,9 @@ struct ViewInfo {
     std::string label;
     uint32_t parent = 0; // settings inheritance (0 = none)
     bool zoom_available = false;  // the engine can report this view's current and unzoomed vertical FOV
+    // GyroLib settings this view starts with (keys without the "context.<id>." prefix, e.g. "gyro.activation"); a saved
+    // gyrolib.ini overrides them, as it does the mod's other defaults.
+    std::vector<std::pair<std::string, double>> defaults = {};
 };
 
 struct ZoomFov {
