@@ -63,6 +63,7 @@
 | Ghostrunner | ✅ Works | Unreal Engine 4.26.2 | x64 | |
 | Ghostrunner II | ✅ Works | Unreal Engine 4.27.2 | x64 | |
 | Ghostwire: Tokyo | ✅ Works | Unreal Engine 4.27.2 | x64 | |
+| Grand Theft Auto V Enhanced | ✅ Works (tested on the Epic version) | RAGE | x64 | Install next to `GTA5_Enhanced.exe` in the game's main folder. Story Mode only, with BattlEye turned off in the Rockstar Games Launcher: never play GTA Online with it. Third person, aiming, vehicles, first person (on foot and in vehicles), cover, the sniper scope and the phone camera. |
 | Halo: The Master Chief Collection | ✅ Works (tested on the Xbox app / Game Pass version) | Blam! | x64 | Install in `Content\mcc\binaries\win64`, next to `MCCWinStore-Win64-Shipping.exe`. Start MCC without anti-cheat. Gyro tested in Halo CE, Halo 2 (campaign and multiplayer) and Halo 2: Anniversary multiplayer; Halo 3, ODST, Reach and Halo 4. Zoom compensation (*Adapt to Zoom*) in all seven games, following MCC's FOV settings |
 | Hitman 3 (World of Assassination) | ✅ Works (tested on the Epic version) | Glacier 2 | x64 | Install in `Retail`, next to `HITMAN3.exe`. Offline / single-player only: never play the online modes with it. |
 | Hogwarts Legacy | ✅ Works | Unreal Engine 4 | x64 | Needs custom profile |
