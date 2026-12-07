@@ -1,10 +1,34 @@
-# Sourced by build/deploy scripts: the GyroLib SDK this project builds and ships with.
+# Sourced by the dependency, build and deploy scripts: the GyroLib this project builds and ships with. Its source at a
+# pinned commit, built by tools/build-gyrolib-x64.sh and tools/build-gyrolib-x86.sh.
+# Our fork for now: the SDL3.dll inside the official 1.4.1 gyrolib.dll lacks GyroLib's Steam controller patches, so stick
+# touch and grip sensors are missing (https://github.com/lud-berthe/GyroLib/pull/5). Go back to lud-berthe/GyroLib once
+# it has that fix.
 GYROLIB_VERSION=1.4.1
-# SHA256 of GyroLib-$GYROLIB_VERSION-sdk-windows-x64.zip (the release's SHA256SUMS.txt), checked by tools/fetch-deps.sh.
-GYROLIB_SDK_SHA256=96da6ac6dced419f372600f7dc4ad81e87e4bcac2389bf63fc4c3bc9af5a3e0c
-GYROLIB_SDK="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/third_party/GyroLib-$GYROLIB_VERSION/sdk/GyroLib-$GYROLIB_VERSION-sdk-windows-x64"
-# GyroLib's source at the same tag and the Win32 SDK built from it by tools/build-gyrolib-x86.sh (no official x86 SDK).
-GYROLIB_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/third_party/GyroLib-$GYROLIB_VERSION/src"
-GYROLIB_SDK_X86="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/third_party/GyroLib-$GYROLIB_VERSION/sdk/GyroLib-$GYROLIB_VERSION-sdk-windows-x86"
-# The patched x64 SDL3.dll for GyroLib's sensor worker (tools/build-sdl-worker.sh), shipped as Gyro4All/sensor_worker/.
-SDL_WORKER_DLL="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/third_party/GyroLib-$GYROLIB_VERSION/sdl-worker-x64/SDL3.dll"
+GYROLIB_REPO=https://github.com/gfgerard/GyroLib
+GYROLIB_COMMIT=dfd6193056870bcc9b08bc9bb89a59d0f42c8fd5
+GYROLIB_NAME="GyroLib-$GYROLIB_VERSION-${GYROLIB_COMMIT:0:7}"
+GYROLIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/third_party/$GYROLIB_NAME"
+GYROLIB_SRC="$GYROLIB_DIR/src"
+GYROLIB_SDK="$GYROLIB_DIR/sdk-x64"
+GYROLIB_SDK_X86="$GYROLIB_DIR/sdk-x86"
+
+# GyroLib's source at that commit, kept when it is already there.
+fetch_gyrolib_src() {
+    if [ ! -f "$GYROLIB_SRC/CMakeLists.txt" ]; then
+        rm -rf "$GYROLIB_SRC"
+        git init -q "$GYROLIB_SRC"
+        git -C "$GYROLIB_SRC" fetch -q --depth 1 "$GYROLIB_REPO" "$GYROLIB_COMMIT"
+        git -C "$GYROLIB_SRC" -c advice.detachedHead=false checkout -q FETCH_HEAD
+    fi
+    local got
+    got="$(git -C "$GYROLIB_SRC" rev-parse HEAD)"
+    [ "$got" = "$GYROLIB_COMMIT" ] || { echo "GyroLib source at $got, expected $GYROLIB_COMMIT (tools/gyrolib-sdk.sh)"; return 1; }
+}
+
+# GyroLib's build and its bundled-runtime packaging test (runtime_three_file_distribution) want PowerShell 7. Without pwsh
+# Windows PowerShell configures the build and that one test is skipped (the rest run).
+gyrolib_powershell() {
+    GL_PWSH="$(command -v pwsh || true)"
+    GL_SKIP_TESTS='^$'
+    if [ -z "$GL_PWSH" ]; then GL_PWSH="$(command -v powershell)"; GL_SKIP_TESTS='^runtime_three_file_distribution$'; fi
+}

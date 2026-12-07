@@ -30,7 +30,6 @@
 #include <SDL3/SDL.h>
 #include <gyrolib/gyrolib.hpp>
 #include <gyrolib/overlay.h>
-#include <gyrolib/runtime.h>
 #include <gyrolib/steam.h>
 #include <gyrolib/version.h>
 
@@ -43,7 +42,6 @@
 #include <cstring>
 #include <cwchar>
 #include <exception>
-#include <filesystem>
 #include <format>
 #include <optional>
 #include <string>
@@ -272,7 +270,8 @@ bool profile_button_down(SDL_Gamepad* pad, int button) {
 // We mark the Steam Controller's capacitive buttons on its SDL joystick: the stick touches (raw 19 left, 18 right)
 // and the grips (raw 21 left, 20 right), so GyroLib offers its STICK TOUCH and GRIP SENSOR activations for them.
 // This is needed because SDL reports them as plain buttons and GyroLib only treats a button as a stick touch or
-// a grip when this property is set.
+// a grip when this property is set. GyroLib's patched SDL already sets them for the Steam Controller, also in the sensor
+// worker that reads it under Steam Input (out of our reach here); the Steam Deck has only this.
 void mark_pad_touch_sensors(SDL_Gamepad* pad) {
     constexpr std::uint16_t kValveVendorId = 0x28DE;
     // Only the Steam Controller (2026: wired, Bluetooth and its two dongles) and the Steam Deck, which maps its stick
@@ -615,39 +614,6 @@ const char* windows_language() {
     }
 }
 
-// Under Steam Input GyroLib reads the real controller in a hidden helper process (its sensor worker), with the SDL3.dll
-// beside it. GyroLib 1.4.0's own SDL lacks its physical-origin patch, so the helper reports no stick touch and no grip
-// sensors, and the panel hides STICK TOUCH and GRIP SENSOR (MODLOG 2026-12-05). When Gyro4All\sensor_worker\SDL3.dll
-// (the patched build of tools/build-sdl-worker.sh) is there, GyroLib's own helper is copied beside it from GyroLib's
-// runtime cache (same build as gyrolib.dll, so the same pipe protocol) and GyroLib starts that copy instead.
-void use_patched_sensor_worker() {
-    const std::filesystem::path dir = std::filesystem::path(settings::install_dir()) / L"sensor_worker";
-    std::error_code ec;
-    if (!std::filesystem::exists(dir / L"SDL3.dll", ec)) return;
-    if (gl_runtime_prepare_sensor_worker() != GL_OK) {
-        log("gyro: sensor worker: GyroLib's helper not prepared (%s): GyroLib's own is used", gl_runtime_error());
-        return;
-    }
-    const char* cache = gl_runtime_directory();
-    if (!cache || !*cache) {
-        log("gyro: sensor worker: GyroLib gave no runtime folder: GyroLib's own helper is used");
-        return;
-    }
-    const std::filesystem::path worker = dir / L"gyrolib_sensor_worker.exe";
-    const std::filesystem::path source =
-        std::filesystem::path(reinterpret_cast<const char8_t*>(cache)) / L"gyrolib_sensor_worker.exe";
-    // Another game may run the copy right now (the file is then in use): its copy is from the same cache, keep it.
-    std::filesystem::copy_file(source, worker, std::filesystem::copy_options::overwrite_existing, ec);
-    if (ec && !std::filesystem::exists(worker)) {
-        log("gyro: sensor worker: cannot copy GyroLib's helper (%s): GyroLib's own is used", ec.message().c_str());
-        return;
-    }
-    const int32_t r = gl_sdl_set_sensor_worker(g_input->get(), narrow(worker.wstring()).c_str());
-    log("gyro: sensor worker: %s", r == GL_OK ? "GyroLib's helper runs with Gyro4All's patched SDL (stick touch and grip "
-                                                "sensors of the Steam Controller under Steam Input)"
-                                              : "GyroLib refused the helper's path: GyroLib's own is used");
-}
-
 bool start_gyro() {
     unhide_steam_controller();
     const std::wstring dll = settings::install_dir() + L"\\gyrolib.dll";
@@ -702,7 +668,6 @@ bool start_gyro() {
     g_recenter_supported = true;
 
     g_input.emplace(*g_gyro);
-    use_patched_sensor_worker();
     gl_set_sample_observer(ctx, &on_sample, nullptr);  // delivery status (and the motion trace) need every sample
     log("gyro: SDL reader started");
     return true;
@@ -1153,6 +1118,7 @@ void restore_after_reopen(const gl_diagnostics& d, ULONGLONG now, bool reopened,
 // calibration) and the sensor stream. A gyro that stops while Gyro4All still says "gyro on" shows up here.
 void log_gyro_changes(bool focused, const gl_gyro_state& gs) {
     static StateLog focus, enabled, motion, still, source;
+    static StateLog touch{0};  // logged only once a controller has touch sensors
     static uint64_t last_samples = 0;
     static gl_vec3 last_bias{};
     gl_diagnostics d{};
@@ -1171,6 +1137,17 @@ void log_gyro_changes(bool focused, const gl_gyro_state& gs) {
     if (motion.changed(gs.motion_available != 0, now, 1000))
         log("gyro: motion data %s", gs.motion_available ? "available" : "lost (no controller with a gyro)");
     if (source.changed(int(d.source), now, 0)) log("gyro: motion source %u", d.source);
+    // Which touch sensors GyroLib sees (under Steam Input through its sensor worker): the panel offers STICK TOUCH and
+    // GRIP SENSOR only for these.
+    uint32_t stick = 0, grip = 0;
+    for (uint32_t i = 0, n = gl_endpoint_count(g_gyro->get()); i < n; ++i) {
+        gl_endpoint e{};
+        if (gl_get_endpoint(g_gyro->get(), i, &e) != GL_OK || !e.connected) continue;
+        stick |= e.caps.stick_touch;
+        grip |= e.caps.grip_touch;
+    }
+    if (touch.changed(int(stick | grip << 8), now, 0))
+        log("gyro: touch sensors: sticks %u, grips %u (0 none, 1 left, 2 right, 3 both)", stick, grip);
     if (still.changed(d.stationary != 0, now, 3000))
         log("gyro: the controller %s", d.stationary ? "reads as lying still" : "moves");
     const bool reopened = d.accepted_samples < last_samples;

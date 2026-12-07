@@ -30,7 +30,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: third_party
-          key: third-party-${{ hashFiles('tools/gyrolib-sdk.sh', 'tools/fetch-deps.sh', 'tools/build-sdl-worker.sh', 'tools/build-gyrolib-x86.sh', 'tools/gyrolib-x86/*.patch') }}
+          key: third-party-${{ hashFiles('tools/gyrolib-sdk.sh', 'tools/fetch-deps.sh', 'tools/build-gyrolib-x64.sh', 'tools/build-gyrolib-x86.sh', 'tools/gyrolib-x86/*.patch') }}
 
       - name: Fetch dependencies
         run: bash tools/fetch-deps.sh
