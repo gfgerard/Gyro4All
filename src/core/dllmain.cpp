@@ -39,6 +39,28 @@ LARGE_INTEGER g_freq{}, g_last_frame{};
 bool session_taken_over();
 void session_turned();
 
+// Engine::locks_install_folder: the settings files, held open for writing (and shared) from DllMain to the first gyro
+// frame. An open without write sharing fails meanwhile; Gyro4All's own reads and writes share, so they don't. GyroLib
+// replaces its file when it saves, which an open handle would refuse: hence only until then.
+HANDLE g_ini_guards[2] = {};
+
+void guard_inis(const std::wstring& dir) {
+    const wchar_t* const files[] = {L"\\Gyro4All.ini", L"\\gyrolib.ini"};
+    for (int i = 0; i < 2; ++i) {
+        const HANDLE h = CreateFileW((dir + files[i]).c_str(), FILE_WRITE_DATA,
+                                     FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0,
+                                     nullptr);
+        if (h != INVALID_HANDLE_VALUE) g_ini_guards[i] = h;
+    }
+    gyro4all::log("settings: Gyro4All.ini %s, gyrolib.ini %s until the first gyro frame, so the game can't lock them",
+                  g_ini_guards[0] ? "held" : "not held", g_ini_guards[1] ? "held" : "not held");
+}
+
+void release_inis() {
+    for (HANDLE& h : g_ini_guards)
+        if (h) CloseHandle(std::exchange(h, nullptr));
+}
+
 // One gyro frame, on the game thread: from the PeekMessageW hook, or from the engine module (Engine::frame_source).
 void run_frame() {
     if (g_in_frame || g_handed_over || session_taken_over()) return;
@@ -48,7 +70,7 @@ void run_frame() {
     if (now.QuadPart - g_last_frame.QuadPart < g_freq.QuadPart / 2000) return;
     g_last_frame = now;
     g_in_frame = true;
-    g_frames_started = true;
+    if (!g_frames_started.exchange(true)) release_inis();
     const int64_t start = gyro4all::perf::now();
     const bool active = gyro4all::host_frame();
     if (active && !g_turned.exchange(true)) session_turned();
@@ -486,6 +508,7 @@ void attach(HMODULE self, bool late) {
         !gyro4all::hooks::hook_function(create_w, reinterpret_cast<void*>(&hooked_create_w),
                                         reinterpret_cast<void**>(&g_real_create_w)))
         gyro4all::log("session: CreateProcess hook failed: a relaunched game exe won't run Gyro4All");
+    if (engine.locks_install_folder()) guard_inis(data_dir);
     engine.extra_frames(&run_extra_frame);
     if (engine.frame_source(&run_frame)) {
         gyro4all::log("hook: the %s module runs the gyro frame on its game thread", engine.name());

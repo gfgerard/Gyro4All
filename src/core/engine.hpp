@@ -127,6 +127,11 @@ public:
     // the game it starts.
     virtual bool is_launcher(const std::wstring& /*exe_path*/) const { return false; }
 
+    // DllMain: at start the game may open every file of its folder and keep it open without write sharing (GTA V
+    // Enhanced), so Gyro4All's settings couldn't be saved: until the first gyro frame, the core holds its INI files open
+    // for writing, which refuses such opens.
+    virtual bool locks_install_folder() const { return false; }
+
     // Game thread, once per frame: read the scene and pick the view.
     virtual EngineFrame read_frame() = 0;
     // Game thread, after read_frame: views() changed since the last call (e.g. the profile file was edited, or the

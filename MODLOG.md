@@ -5,6 +5,145 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-07 **GTA V Enhanced (Steam, 1.0.1158.16): with GTA IV's vehicle rules.
+  Builds, unit tests pass.** Static check of the Steam exe (game closed): every vtable
+  slot the module patches (+0x178, +0x118) holds the function known from the Epic copy in PR #117. Changes to the pull request:
+  - Driving: gyro off (no gameplay view). Drive-by (vehicle aim camera `exe+0x249f060` updating, also hidden behind the
+    first-person view): a settings view of its own, hold L1 by default. In game: the gyro turns the drive-by in both views. The Aiming and First person views are gone: the
+    core's sensitivity profiles apply to the default view.
+  - Each camera object takes its own share of the turn (was: each kind), so both cameras of a blend turn.
+  - The gyro's pitch stops at the third-person cameras' own limits (`+0x448`/`+0x44c`, inferred from the layout below).
+  - `GTA5_Enhanced_BE.exe` counts as a launcher only when its size differs from `GTA5_Enhanced.exe`'s (some installs have
+    a copy of the game under that name). No hooks when `BEClient_x64.dll` is loaded at the first gyro frame.
+  - The log gives the threads of the camera updates and of the gyro frames, and counts both: with ~70 pumps a second and
+    more camera updates, the updates without a gyro frame get no turn (Max Payne 3's shake). In game both run ~82 times
+    a second, 98-99% of the updates turned.
+  - Crash as a save loads (DLSS frame generation on; twice, same null read at `exe+0x1E7F978` on
+    a game thread): the game makes a new swapchain for its window, and `CreateSwapChainForHwnd` fails with `0x80070005`
+    just before. Cause: the panel's references (ours and GyroLib's) keep the old swapchain alive, which the default
+    path never lets go of (the Streamline path does, MODLOG 2026-10-16). Fix (`overlay.cpp`, `release_after_denied`): on E_ACCESSDENIED for a captured window the panel lets
+    go of its swapchains and the creation is tried once more. In game: refused,
+    `released swapchain ... (0 references left)`, created on the second try 20 ms later, and the panel draws on the new one.
+  - Settings panel: `gl_save_settings` failed with -3 (`GL_IO_ERROR`). In that run (exe started as `GTA5_Enhanced_BE.exe`,
+    a copy of the game's) the game held every file under its folder open for reading (`Gyro4All\` too) without write
+    sharing, so `gyrolib.ini` couldn't be replaced. In a later run (`GTA5_Enhanced.exe`) it held none of Gyro4All's files:
+    when it locks them isn't known. `Gyro4All.log`, which Gyro4All holds for writing, was never among the game's handles.
+    Dead ends: widening the sharing of the game's opens (`MoveFileExW` over an open file fails with 5 even with
+    `FILE_SHARE_DELETE`); moving the settings to `%LOCALAPPDATA%` (two copies, and a folder per exe name). Fix
+    (`Engine::locks_install_folder`): both INIs are held for writing from DllMain to the first gyro frame, so opens
+    without write sharing fail (checked outside the game: error 32, Gyro4All's own reads and writes still work; the
+    locked files' handle values are lower than the first gyro frame's). In game the first build held neither (a path typo, fixed) and
+    the panel saved anyway, the game not locking the files in that run: the guard itself not yet run.
+  - The camera updates run on another thread than the gyro frames (the pump thread): `extra_frames` does nothing here.
+  - FOV: every camera's frame holds it at **camera `+0x90`** (degrees; copy at `+0x170`), read with the game running: 50 on
+    foot, and in the sniper scope 45 easing down to 7.5 and back with the zoom. Zoom compensation: the shown camera's
+    against 50; first person's against the widest seen (it has a FOV setting); none in a vehicle's first-person view. In
+    game, Adapt to Zoom on: 50 on foot (gyro x1.000), 45 (x0.888) and 40 (x0.781), first person 46 of 49 (x0.931).
+  - Open: the pause menu (the gyro as right stick there?); turrets.
+
+- 2026-12-06 **GTA V Enhanced (Epic, `GTA5_Enhanced.exe`): supported (third person, aiming, vehicles, first person on foot and in vehicles, cover, sniper scope, phone camera)**. From pull request 117
+  (retwish), its own findings.
+  Gyro4All 1.13.1 loads as `winmm.dll` next to `GTA5_Enhanced.exe` (BattlEye off) but logs `engine: none detected`:
+  the RAGE module's detection wants `common_0.rpf` + `shaders_x64.rpf` (RDR2), GTA V Enhanced has `common.rpf` and
+  `x64*.rpf`. Falls back to Unreal, no camera. Static triage (game closed): both `.text` sections entropy 7.99 (encrypted
+  at rest, like RDR2), no `.?AVcam` RTTI or camera class strings in the file, imports `XINPUT1_4`. DX12 (the log shows
+  a D3D11 swapchain first, then the D3D12 one), window class not checked yet. `BattlEye\` and `GTA5_Enhanced_BE.exe` in
+  the folder: Story Mode with BattlEye turned off in the Rockstar Games Launcher only. Pad: Steam Controller
+  (28DE:1304; the game opens it through HID, and Steam's virtual pad 28DE:11FF through DirectInput). Next:
+  `guided.py --up z` in Story Mode on foot (`games/GTA5Enhanced/run-guided.ps1`), looking for a camera director and a
+  stored front vector as in RDR2 (MODLOG 2026-11-03).
+  - **guided.py --exe-only --up z** (Steam Controller, right stick, 6 poses, ~35 s): the static camera block's rows
+    right `exe+0x2e97630`, forward `exe+0x2e97640` (46 copies in `.data`, the reference); yaw and pitch in radians at
+    `exe+0x2e977bc`/`+0x2e977c0` (heading = atan2(-x, y), pitch = asin(z) of the forward, as in RDR2); yaw radian
+    copies `exe+0x2fa2828`, `+0x434ec00`, `+0x439d880`, `+0x481c92c`. The game runs elevated (Rockstar launcher): the
+    search and write tests need an elevated prompt. The first full (heap) search looked frozen after pose 1 and was
+    closed: with a 4.6 GB snapshot the comparison takes minutes without output.
+  - **Write tests: all seven undone within 30 ms** (copies): the two angles, the four yaw copies, the forward row.
+    `camtrace.py write-test --yaw` turned about Y only; added `--up z` (turn about Z) for RAGE. Next: the full (heap)
+    search with `--ref exe+0x2e97640` for the camera object's stored front (RDR2: `cam+0x7b0`), then `ptrs` to a
+    director global.
+  - The full `guided.py` (4.6 GB per snapshot) was closed twice during its long, silent comparison. Replaced for this
+    game by two focused scripts (`games/GTA5Enhanced/`, git-ignored): `findfront.py` (every copy of the forward row by
+    `find-vec`-style scans, ~12 s each, intersected over cued turns, then a 20 deg Z write test on each) and
+    `findangle.py` (float32 values whose change equals the view's change in degrees, radians or turns, either sign,
+    wrapped; one 4.6 GB snapshot, one pass for all units, then only candidates; 5 moves).
+  - `findfront.py`: 112 heap copies of the forward followed two turns; 80 write-tested: about half undone, half kept
+    but the view never moved (stale copies). **No stored unit front like RDR2's `cam+0x7b0` found.**
+  - `findangle.py`: ~400k candidates after move 1, **2 after move 5**: yaw and pitch in radians, adjacent in a heap
+    object (`+0x544` yaw = the view's heading; `+0x54c` pitch, offset from the view's pitch). Both undone within
+    0.3 s (copies). Next: WriteWatch on the yaw (`findangle.py --watch` sets it in `Gyro4All.ini`, needs
+    `WriteWatch=on` before the game starts) to find the writer and follow it back to the source.
+  - **`Gyro4All.ini` is locked by the game process while it runs** (Restart Manager: GTA5_Enhanced.exe holds it
+    without write sharing), so `WriteWatch=<address>` can't be set there; the profile `profiles\GTA5_Enhanced.ini`
+    (read first, live, not locked) works (`games/GTA5Enhanced/watch.ps1`).
+  - **WriteWatch on the yaw copy** (10 s of turning, 1359 hits each, once per frame): writers `exe+0x20E099`
+    (`movss [rbx+0x4e4]`, after wrapping to +-pi) and `exe+0x16F4A3` (`[rsi+4]`, `rsi = rbx+0x4e0`). `rbx` = the
+    gameplay camera object, **vtable `exe+0x249faa0`** (on foot, third person); the game makes a new one on camera
+    switches (found again by scanning for that vtable). `+0x4e0`/`+0x4e8`: heading/pitch springs (`exe+0x16f200`),
+    `+0x4e4`/`+0x4ec` their outputs. Camera object layout: frame rows right/forward/up `+0x30/+0x40/+0x50`, position
+    `+0x60` (copy at `+0x110`); `+0x3c0`, `+0x3e0` positions (pivot, camera), `+0x3d0` orbit direction (same heading,
+    pitch clamped; undone within 30 ms), `+0x440` limits heading -pi..pi, pitch -70..45 deg; `+0x600` a unit vector
+    that keeps writes but isn't read.
+  - **The update:** `exe+0x1C5510` (caller) calls the camera's `vtable+0x178` (`exe+0x20a970`) with `rdx = &heading`,
+    `r8 = &pitch` (stack locals, not filled before), then builds the view from sin/cos of them. `exe+0x20a970` reads
+    the global **`[exe+0x2e97778]`** (fields `+0x3d8`, `+0x3e0`, `+0x664`, `+0x670`, `+0x818`, `+0x828`, `+0x860`,
+    `+0x8e6`: likely the camera manager/director), blends two orientations (quaternions from matrices, slerp
+    `exe+0x1c453f0`), takes the forward row through `exe+0x20c3f0`, and stores heading = atan2(-x, y) (`exe+0x20bd2a`),
+    pitch = asin(z) (`exe+0x20bd61`); then adds input through the springs (`exe+0x20d7a0`). Camera fields it reads:
+    `+0x18`, `+0x390..0x398`, `+0x3c0..0x3c8`, `+0x3d0..0x3d8`, `+0x3e0..0x3e8`, `+0x450`, `+0x458`, `+0x4d0`,
+    `+0x51c..0x530`, `+0x528..0x52a`, `+0x5c0`. **No single stored angle found yet:** the view is rebuilt each frame
+    from several rewritten fields (unlike RDR2's `cam+0x7b0`). Options next: find where the two matrices come from
+    (likely the orbit state, maybe in the director), or hook `exe+0x20a970`'s return and add the gyro to `*heading`/
+    `*pitch` before the caller builds the view (an inline hook through the core's MinHook path).
+  - **Why 1.13.1 never logged a gyro line here:** the `DllMain` thread never pumps window messages; another thread pumps
+    the game window (~70 empty pumps a second in play). New engine `rage::gta5_engine()` (`engines/rage/gta5_engine.cpp`,
+    detection `common.rpf` + `x64a.rpf` + `GTA5_Enhanced.exe`, launchers `PlayGTAV.exe`/`GTA5_Enhanced_BE.exe`) returns
+    `adopt_pump_thread() = true`; after that GyroLib starts and the F10 panel opens.
+  - **Third person: vtable hook of slot +0x178** (the angle update `UpdateAngles(cam, float* heading, float* pitch)`):
+    the original runs, then the gyro's turn since the last update is added to both floats (radians, heading grows to the
+    left). The slot belongs to a base class all these vtables share (the shortest has 71 slots), read from the exe's
+    `.rdata`, which is **not encrypted**: `exe+0x249faa0` on foot, **`exe+0x249e5e0` the on-foot aim camera** (found
+    by scanning the heap for camera vtables while walking, then while aiming: `camscan.py`; the scan of the exe had
+    missed it), `exe+0x249fd30` vehicles (third person) and `exe+0x249f060` vehicle aim (both seen in the log),
+    `exe+0x249f2f0/f580/f810/e350/daf0/ffc0` untested relatives. Functions in the slot: `0x20a970`, `0x1fe7b0` (aim),
+    `0x1cb0c0`, `0x219b50`. Each slot is patched only when it holds its known function. Views: Default, Aiming (aim
+    vtables). Tested in game (Steam Controller, Steam Input gyro off): on foot, aiming, vehicles work.
+  - **The generic camera update is `exe+0x1d5620`**: it calls each camera's vtable `+0x120`, `+0xf8`, `+0x110`,
+    `+0x118`, `+0x128` (called from `exe+0x1d6440` < `exe+0x1d96d0`).
+  - **First person on foot: vtable `exe+0x249e210`** (one camera for looking and aiming: no camera appears on aiming;
+    205 slots, shares only the base slots with the third-person family). `+0x598`/`+0x59c` heading/pitch are outputs
+    (write undone). WriteWatch: written once per frame at `exe+0x1E53A4` in its update **slot +0x118 = `exe+0x1e24a0`**,
+    which **starts from its own last frame**: heading = atan2(-x, y), pitch = asin(z) of the forward row `+0x40` (or of
+    the copy `+0x120` when `(+0x7a4 & 0x20)` and `+0x18 != 0`), minus offsets `+0x5f0` and `+0x618`, then the stick
+    (`exe+0x1d5840(cam, &h, &p)`), limits, the result to `+0x598`/`+0x59c` and the frame rebuilt (`exe+0x316e0`).
+    Gyro: slot +0x118 replaced, the frame turned by the gyro's turn just before the original (rows rebuilt from heading
+    and pitch, no roll). `exe+0x1fc160` (slot +0xf0) also writes the angles but rebuilds the frame from the attached
+    entity (not per frame). View "First person". Tested in game: works.
+  - **First person in vehicles: vtable `exe+0x249a950`** (231 slots; appears on switching to first person in a vehicle,
+    stays while aiming; the third-person vehicle camera keeps updating hidden, and on aiming f060 too). Heading and pitch
+    **stored at `+0x43c`/`+0x44c`** (radians, relative to the vehicle, clamped by the game to about +-150 deg and
+    -8..+15 deg): +0.3 written, both kept and the view followed 17.2 deg. **It isn't updated through slot +0x118** (a hook
+    there never ran). Gyro: every slot but the destructor gets a stub (records `rcx` and counts calls, then jumps to the
+    original); while the count grows and the object still has the vtable, `apply` adds the turn to `+0x43c`/`+0x44c`.
+    Each kind of camera (third person, first person, vehicle first person) takes its own share of the turn, and a
+    first-person one is the shown camera while it updates. Tested in game: works (parked and driving, look and aim).
+  - **Cover (look and aim): vtable `exe+0x249e880`** (camscan phases COVER-LOOK/COVER-AIM: a new object each time;
+    shares most slots with the aim camera e5e0). Slot +0x178 = `exe+0x203cc0`: calls `exe+0x1fe7b0` (aim's angle
+    update) directly, then when `exe+0x203f20` says so eases heading/pitch toward the cover's direction (springs at
+    `+0x600`/`+0x608`, `exe+0x16f200`). Hooked like the other third-person cameras (fifth function), view Default.
+    Tested in game: works.
+  - **Sniper scope and phone camera: one vtable `exe+0x249e0d0`** (camscan phases SNIPER-SCOPE and PHONE-CAMERA; a
+    first-person relative, shares slots with e210). Its update slot +0x118 = `exe+0x1d7850` calls `exe+0x1d6a60`, which
+    reads heading/pitch from the camera's own frame (`+0x30/+0x40/+0x50`, atan2(-x, y), asin(z)), turns them with the
+    stick (`exe+0x1d5840(cam, &h, &p)`), clamps them against the ped (`exe+0x1d5b10`) and rebuilds the frame
+    (`exe+0x316e0` on `+0x20`). Hooked like first person on foot (frame turned before the original runs), its own share
+    of the turn (first in priority), view Aiming. Tested in game: works. Also seen in those phases, not cameras for the
+    gyro: `exe+0x24a0340`, `exe+0x24a0380`, `exe+0x24a0470`, `exe+0x248e8f0`, `exe+0x248f4a0`.
+  - Not done: the vehicle turret and the helicopter search camera are untested; a separate first-person aim view (the
+    core's ADS profile on a button does it); cinematic cameras get the right-stick fallback. Research scripts in
+    `games/GTA5Enhanced/` (git-ignored): `camscan.py`, `fpangle.py`, `fpcode.py`, `fpfind.py`, `dis.py`, `disfn.py`,
+    `run-fpwatch.ps1`.
+
 - 2026-12-06 **Steam Input mouse with a Steam Controller 2026 in Red Dead Redemption 2 (DX12, 1.13.1): the trackpad's
   mouse still reaches the game with the row on Convert (keyboard and mouse glyphs); `MouseLog=1` diagnostic added.**
   - Log: `steam mouse: left to GyroLib's own option (DX12 panel) (view 1)`: with GyroLib's DX12 overlay, `steammouse.cpp`

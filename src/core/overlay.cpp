@@ -937,13 +937,32 @@ void release_before_create(HWND hwnd) {
     release_captured("the game creates a new swapchain for this window");
 }
 
+// A window has one flip-model swapchain at a time: creating another fails with E_ACCESSDENIED while any reference keeps the
+// old one alive, ours and GyroLib's included (GTA V Enhanced with DLSS frame generation, as a save loads: the game
+// closed). Then the panel lets go of that window's swapchain. True: try the creation again.
+bool release_after_denied(HRESULT hr, HWND hwnd) {
+    if (hr != E_ACCESSDENIED) return false;
+    {
+        std::lock_guard lock(g_mutex);
+        const bool ours = (g_swapchain && g_hwnd == hwnd) ||
+                          (g_previous_capture.swapchain && g_previous_capture.hwnd == hwnd);
+        if (!ours) return false;
+    }
+    log("overlay: the game's new swapchain for window %p was refused (E_ACCESSDENIED): the panel lets go of the old one and "
+        "the creation is tried again", static_cast<void*>(hwnd));
+    release_captured("the game creates a new swapchain for this window");
+    return true;
+}
+
 HRESULT STDMETHODCALLTYPE hk_create_swapchain(IDXGIFactory* f, IUnknown* device, DXGI_SWAP_CHAIN_DESC* desc,
                                               IDXGISwapChain** out) {
     if (desc && !lazy_native_factory(f)) release_before_create(desc->OutputWindow);
     if (t_create_depth == 0) t_inner_other = false;
     ++t_create_depth;
     unhook_swapchain_slots();
-    const HRESULT hr = original_of(f, 10, g_create_swapchain)(f, device, desc, out);
+    HRESULT hr = original_of(f, 10, g_create_swapchain)(f, device, desc, out);
+    if (desc && !lazy_native_factory(f) && release_after_denied(hr, desc->OutputWindow))
+        hr = original_of(f, 10, g_create_swapchain)(f, device, desc, out);
     rehook_swapchain_slots();
     --t_create_depth;
     if (FAILED(hr)) log("overlay: the game's CreateSwapChain failed (0x%08lX)", static_cast<unsigned long>(hr));
@@ -959,7 +978,9 @@ HRESULT STDMETHODCALLTYPE hk_create_swapchain_hwnd(IDXGIFactory2* f, IUnknown* d
     if (t_create_depth == 0) t_inner_other = false;
     ++t_create_depth;
     unhook_swapchain_slots();
-    const HRESULT hr = original_of(f, 15, g_create_swapchain_hwnd)(f, device, hwnd, desc, fs, output, out);
+    HRESULT hr = original_of(f, 15, g_create_swapchain_hwnd)(f, device, hwnd, desc, fs, output, out);
+    if (!lazy_native_factory(f) && release_after_denied(hr, hwnd))
+        hr = original_of(f, 15, g_create_swapchain_hwnd)(f, device, hwnd, desc, fs, output, out);
     rehook_swapchain_slots();
     --t_create_depth;
     if (FAILED(hr)) log("overlay: the game's CreateSwapChainForHwnd failed (0x%08lX)", static_cast<unsigned long>(hr));
