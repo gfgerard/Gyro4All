@@ -19,6 +19,11 @@
 #include "unity_quat.hpp"
 #include "util.hpp"
 #include "zoom.hpp"
+#if defined(_M_X64)
+#include "insomniac_camera.hpp"
+#include <cstring>
+#include <unordered_map>
+#endif
 
 #include <array>
 #include <windows.h>
@@ -46,6 +51,54 @@ int g_failed = 0, g_checks = 0;
             std::printf("  FAILED %s:%d: %s\n", __FILE__, __LINE__, #cond);        \
         }                                                                          \
     } while (0)
+
+#if defined(_M_X64)
+void test_insomniac_camera() {
+    std::printf("Insomniac: the primary player view must own a live FollowCameraMover\n");
+    constexpr uintptr_t image = 0x140000000;
+    constexpr uintptr_t views = image + 0x60444D0;
+    constexpr uintptr_t table = 0x20000, node = 0x30000, pool = 0x40000, mover = 0x50000;
+    constexpr uintptr_t actor = pool + 0xC0 * 2, slots = 0x60000, descriptor = image + 0x6D04170;
+    constexpr uintptr_t slot = slots + 16 * ((descriptor >> 4) & 3);
+    std::unordered_map<uintptr_t, uint64_t> memory{
+        {views, table}, {views + 0xB0, 1}, {views + 0x106, 0}, {table, node},
+        {node, image + 0x3CF3730}, {node + 8, 1}, {node + 0xB8, 0x00300002},
+        {image + 0x7A44380, pool}, {image + 0x7A4439C, 3}, {actor + 0x10, 3},
+        {actor + 0x80, slots}, {actor + 0x88, 4}, {slot, descriptor}, {slot + 8, mover},
+        {mover, image + 0x3871FD8},
+    };
+    const auto read = [&memory](uintptr_t address, auto& out) {
+        const auto it = memory.find(address);
+        if (it == memory.end()) return false;
+        std::memcpy(&out, &it->second, sizeof out);
+        return true;
+    };
+    CHECK(insomniac::active_camera(image, read).mover == mover);
+    memory[actor + 0x10] = 4;
+    CHECK(!insomniac::active_camera(image, read).mover);
+    memory[actor + 0x10] = 3;
+    memory[image + 0x7A4439C] = 2;
+    CHECK(!insomniac::active_camera(image, read).mover);
+    memory[image + 0x7A4439C] = 3;
+    memory[views + 0x106] = 1;
+    CHECK(!insomniac::active_camera(image, read).mover);
+    memory[views + 0x106] = 0;
+    memory[node + 8] = 2;
+    CHECK(!insomniac::active_camera(image, read).mover);
+    memory[node + 8] = 1;
+    memory[mover] = image + 0x38715C8;
+    CHECK(!insomniac::active_camera(image, read).mover);
+    memory[mover] = image + 0x3871FD8;
+    CHECK(insomniac::active_camera(image, read).mover == mover);
+
+    const auto turned = insomniac::turn({0, 0}, 5, 6);
+    CHECK(std::abs(turned.yaw + 0.10472f) < 0.00001f);
+    CHECK(std::abs(turned.pitch + 0.08727f) < 0.00001f);
+    const auto clamped = insomniac::turn({-3.1f, 0}, -95, 10);
+    CHECK(clamped.yaw > 3.0f);
+    CHECK(std::abs(clamped.pitch - 1.48353f) < 0.00001f);
+}
+#endif
 
 std::wstring temp_profile(const wchar_t* name) {
     wchar_t dir[MAX_PATH];
@@ -2236,6 +2289,9 @@ void test_unity_pitch_state() {
 void run_update_rotation_x86_tests(int& checks, int& failed);  // update_rotation_x86_tests.cpp
 
 int main() {
+#if defined(_M_X64)
+    test_insomniac_camera();
+#endif
     test_unity_pitch_state();
     test_unity_profile();
     test_unity_aim_check();
