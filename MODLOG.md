@@ -5,6 +5,107 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-07 **Tainted Grail: The Fall of Avalon (Steam, v1.31; Unity 6000.0.41, Mono, HDRP, Cinemachine): works in
+  first person with a hand-written `[Unity]` profile** (`profiles/Fall of Avalon.ini`). One code change, for BepInEx
+  (below).
+  - Install: next to `Fall of Avalon.exe`. No anti-cheat files; the game's own file check at start doesn't mind
+    `winmm.dll`.
+  - **Gyro4All stopped BepInEx (Unity Doorstop 4.4.0 as `winhttp.dll`): fixed in `overlay.cpp`.** BepInEx was already
+    in the game's folder and was taken to coexist, unchecked; the user's plugin (WeightControl) had stopped working:
+    `BepInEx\LogOutput.log` was no longer rewritten. Doorstop's `DllMain` finds `UnityPlayer.dll`'s `GetProcAddress`
+    import by the address of the real function and puts its own there (it starts the Mono bootstrap from that hook).
+    `UnityPlayer.dll` imports `WINMM.dll` before `WINHTTP.dll`, so our `DllMain` runs first and our own import hook on
+    `GetProcAddress` (the overlay's run-time graphics lookups) was already in that slot: Doorstop found nothing and did
+    nothing, without a message. Now `doorstop_config.ini` next to the exe means no `GetProcAddress` hook (`overlay: Unity
+    Doorstop next to the exe: GetProcAddress left to it`). Checked in game: the log line, `LogOutput.log` rewritten with
+    `Plugin jonanoj.WeightControl is loaded!`, the D3D11 swapchain still captured. Not checked: the plugin's effect in
+    the inventory (the game's `TG.Main.dll` is newer than BepInEx's last run before this, so its patches may still
+    miss), and a game that needs both the hook and Doorstop (none known).
+  - Without a profile: `gyro on (target Camera.main (Mono))`, then AutoProbe after 45 s on one camera wrote
+    `PitchPath=<HeroCamera>k__BackingField.<CinemachineTargetPitch>k__BackingField` (asked 3.0, moved 3.0, kept),
+    `YawObject=_heroBodyInstance` (`FppArms(Clone) < FppParent < Hero:0[VHeroController]`: asked 3.0, moved 3.0) and
+    `ZoomReference=tppVirtualCamera.m_Lens.FieldOfView`. Pitch is right. The yaw object and the zoom reference are not:
+    see below. The camera's parents (`Cameras < CameraShaker < Root`) and `rvoController` failed the yaw test.
+  - The game's look code, read from `TG.Main.dll` with the Mono.Cecil that BepInEx ships (names and IL only, nothing
+    written to disk): `Awaken.TG.Main.Heroes.Combat.VHeroController.ProcessUpdate` calls
+    `HeroCamera.CameraRotation(dt)`: nothing when the hero is dead; `FinisherCameraRotation` while
+    `finisherVirtualCamera.enabled`; `DialogueCameraRotation` while `dialogueVirtualCamera.enabled` (and no `ShopUI`);
+    `HeroKnockdownCameraRotation` with a `HeroKnockdown` element; else `WorldCameraRotation`:
+    - pitch: `CinemachineTargetPitch += look.y`, clamped with `HeroControllerData.bottomClamp` / `topClamp`
+      (`topClampOnHorse` when mounted), written as `fppParent`'s local `Euler(pitch, 0, roll)` in first person or
+      `tppPivot`'s local `Euler(pitch, yaw, 0)` in third;
+    - yaw: `_rotationVelocity = look.x`, then `HeroTransform.Rotate(up * _rotationVelocity)` when `CanRotateHero`
+      (always, except third person on a mount). `HeroTransform` is the `VHeroController`'s own Transform (its
+      `_transform` field), so the hero's Transform is the yaw state and it is read back every frame;
+    - `_freeLookYaw`: in first person it is added to `_rotationVelocity` and zeroed every frame (the probe's nudge:
+      "camera turned 0.25, value rewritten"); in third person on foot, standing still with free hands, the stick adds to
+      it instead of turning the hero (orbit), and it is damped back to 0 while the hero turns by the same amount once he
+      moves. Third person on a mount: the yaw is `tppPivot`'s own local yaw (`localEulerAngles.y - _freeLookYaw +
+      _rotationVelocity`), the hero isn't turned.
+    - `tppPivot` (`TppPivot < TppParent < Hero`) has a `RotationConstraint` to the body's `HeroBodyData.tppPivot` bone:
+      axes Y and Z while `_freeLookYaw == 0` on foot, Z only otherwise (`UpdateRotationConstraint`).
+  - Profile: `YawObject=_transform` (not the arms: turning `FppArms(Clone)` turns the camera but not the hero, so he
+    would walk where the camera doesn't look), the probe's `PitchPath`, `Look=Target.IsAlive, !Mounted,
+    !dialogueVirtualCamera.enabled, !finisherVirtualCamera.enabled`. All four conditions resolve (`Target` is
+    `View<Hero>`'s property, `Mounted` the controller's own): the view stayed on with them.
+  - FOV: `HeroFoV.FoV = DefaultFoV * _toolFovMultiplier (spyglass) * _bowZoomFovMultiplier (the weapon's
+    RangedZoomModifier)`, times sprint 1.055 / slide 1.1 / dash 1.05, `_weaponFovMultiplier`, `_bowShotFovMultiplier` and
+    `_slowTimeFovMultiplier` when the game's "FOV changes" option allows them. `VHeroController.SetFoV` tweens **both**
+    `baseVirtualCamera` and `tppVirtualCamera` `m_Lens.FieldOfView` to it, so the probe's `tppVirtualCamera` reference is
+    the current FOV, not the unzoomed one (scale always 1). `DefaultFoV` is the FOV option converted to vertical
+    (`FOVSetting.FOV`: `2*atan(tan(h/2)/1.777778)`; option 100 -> 67.67). `ZoomReference=Target.FoV.DefaultFoV`,
+    `ZoomReferenceAxis=Vertical` reads 67.7 (checked against a temporary `ZoomReference=80`: `status: zoom: ... 35.0,
+    unzoomed 80.0 ... gyro x0.376` on the inventory's 35-degree camera, where the gyro is off anyway).
+  - Keys (defaults): perspective `Z`, quick save `F5`, quick load `F9`. Bow zoom is `ToggleCameraZoom`, only with a bow
+    (`VHeroKeys.HasBowToUse`).
+  - **In game** (Steam Controller 2026 through its puck, Steam Input on, 3840x2160 borderless,
+    v1.14.0 with pull requests #105, #109 and #116,
+    driven by synthetic keyboard and mouse with the controller lying on the desk): first person, the controller's
+    residual drift (about 0.11 deg/s applied yaw) turned the view through the profile: `applied yaw` 32.2 -> 39.7
+    between two screenshots, a landmark moved about 6.8 degrees; `camera updates 45/s, 100% turned`, no follow-check
+    complaint. `gyro off: mouse cursor shown` in the inventory and the pause menu. Clean exit, no crash dump.
+  - **Not tested:** a real turn of the controller in hand; third person (the profile's object is found and the view
+    stays on there, `F7`: `tppPivot` and the body share the hero's yaw, but the controller had switched itself off after
+    15 idle minutes, so nothing turned); the mount, dialogue and finisher gates (no horse, NPC or finisher in the
+    test); the bow's and the spyglass's zoom (the save's hero has neither equipped; overloaded, so no sprint FOV either).
+  - User's first session (same controller, in hand): the gyro turns the view; off on the horse, which is what the user
+    wants (no shooting from horseback). Their report: the counter shows 60 but the camera feels like 30 while animations
+    look smooth; they remember NVIDIA's 2x frame generation (Smooth Motion) on in this game before.
+    - What the mod does per frame, from the code: pitch goes into the game's own float, read in `ProcessUpdate` every
+      frame; yaw into the hero's Transform before the frame. The hero moves with a `CharacterController` (no Rigidbody
+      interpolation to break). The game sets `Time.fixedDeltaTime = max(0.0033, 0.033 * timeScale)`
+      (`GlobalTime.UpdateTimeScale`): a 30 Hz fixed step. The first-person virtual camera aims with a
+      `CinemachineComposer` (damping from a setting, `HeroCamera.UpdateDamping`). If the brain runs SmartUpdate (its
+      constructor default; the serialized value wasn't read), its `UpdateTracker` would pick the fixed clock only when a
+      window of 30 frames has more than 3 moves seen after FixedUpdate and fewer than a third as many seen in LateUpdate:
+      our yaw is seen after FixedUpdate only on frames that have one, and the pitch pivot changes in Update every frame,
+      so at 45-60 fps it stays on LateUpdate. No way found for the mod to halve the camera's rate.
+    - NVIDIA: `NvPresent64.dll` isn't in the game's process (module list at the title screen, with Gyro4All), and the
+      driver's profile for `fall of avalon.exe` holds no user setting but "Enable Streamline override" (NvAPI DRS, read
+      only: 3 settings in the game's profile, 2 user settings in the base profile, neither Smooth Motion). Driver 621.14,
+      installed 2026-11-05, after the user's last session with it on. So Smooth Motion was off for the game. The
+      session's `Gyro4All.log` (presents 46-63/s, one PeekMessageW pump per frame, `camera updates
+      32-47/s, 100% turned`) was overwritten by the next start: copy a user's log before starting the game again.
+  - User's second session, two runs (same controller, Steam Input on, the build with the Doorstop fix, `MotionTrace=120`):
+    "everything works well", the camera smooth in both; BepInEx loaded in both.
+    - Without Smooth Motion: 4,785 `F` rows, game-thread frames 12.5 ms (median; p95 12.6, p99 13.0), a turn in every one.
+    - With Smooth Motion on for the game (NVIDIA app): `NvPresent64.dll` in the process, frames 16.7 ms (p95 16.8) and
+      about 120 presents a second (`perf: present: n=3594` in 30 s), a turn in every frame, `camera updates 59-60/s`.
+      No crash next to Gyro4All; that build has the fix for `NvPresent64`'s second swapchain (Mafia II: Definitive
+      Edition, pull request #116). Without that fix: not tested.
+    - So the first session's choppy camera wasn't seen again and isn't explained (that session's log is gone).
+    - In the second run's fight the stick fallback came on six times, for 1.5 to 29 s (`stick fallback: the game undid
+      the gyro's camera writes 8 frames in a row`, then `stick fallback off` at one of its direct writes, every 90
+      frames): the game turns the view itself there. Which code isn't known (`HeroKnockdownCameraRotation`,
+      `FollowRotation` and the target lock `_lockedTarget` are candidates). No probe started and the profile wasn't
+      changed. The user noticed nothing; the hero died at the end (`gameplay view off: Target.IsAlive is false`).
+  - Open: gyro on a mount in third person would need `tppPivot` as the yaw object, which one `[Unity]` section can't
+    switch to (not wanted so far). What undoes the writes in a fight, and a `Look=` condition for it. Third person and
+    the bow's zoom: still no log of them (FOVs seen: 67.7, and 68.1 to 70.5 while sprinting).
+  - Test notes: Gyro4All's Steam mouse blocker (`input.steam_mouse=1`, Block) drops synthetic mouse input while the
+    controller is under Steam Input: set to 0 for the test, restored after. Synthetic wheel and arrow keys don't move the
+    game's settings lists; dragging the scrollbar does. The game autosaves on a timer (two autosave slots rewritten
+    during the test).
 - 2026-12-07 **GTA V Enhanced (Steam, 1.0.1158.16): with GTA IV's vehicle rules.
   Builds, unit tests pass.** Static check of the Steam exe (game closed): every vtable
   slot the module patches (+0x178, +0x118) holds the function known from the Epic copy in PR #117. Changes to the pull request:

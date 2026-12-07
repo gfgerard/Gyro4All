@@ -1692,6 +1692,15 @@ RuntimeExport g_runtime_exports[] = {
     {"d3d9.dll", "Direct3DCreate9Ex", nullptr, nullptr},
 };
 
+// doorstop_config.ini next to the exe: Unity Doorstop is installed there (BepInEx and other Unity mod loaders).
+bool doorstop_installed() {
+    wchar_t path[MAX_PATH];
+    const DWORD len = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    wchar_t* slash = len ? wcsrchr(path, L'\\') : nullptr;
+    return slash && lstrcpynW(slash + 1, L"doorstop_config.ini", MAX_PATH - int(slash + 1 - path)) &&
+           GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES;
+}
+
 FARPROC WINAPI hk_get_proc_address(HMODULE module, LPCSTR name) {
     if (!g_get_proc) g_get_proc = &GetProcAddress;  // only a delay-load import was patched so far
     const FARPROC real = g_get_proc(module, name);
@@ -1797,8 +1806,14 @@ void install(const std::wstring& settings_path, bool late) {
                reinterpret_cast<void**>(&g_create_factory1));
     hooks::add("dxgi.dll", "CreateDXGIFactory2", reinterpret_cast<void*>(&hk_create_factory2),
                reinterpret_cast<void**>(&g_create_factory2));
-    hooks::add("kernel32.dll", "GetProcAddress", reinterpret_cast<void*>(&hk_get_proc_address),
-               reinterpret_cast<void**>(&g_get_proc));
+    // Unity Doorstop (BepInEx's loader, winhttp.dll or version.dll) finds the engine module's GetProcAddress import by
+    // the real function's address, in its DllMain. winmm.dll initialises first (UnityPlayer.dll imports it before
+    // winhttp.dll), so with our hook in that slot Doorstop found nothing and BepInEx never started (Tainted Grail).
+    // shortcut: no run-time graphics lookups hooked next to Doorstop; hook after its DllMain if a game needs both.
+    if (doorstop_installed()) log("overlay: Unity Doorstop next to the exe: GetProcAddress left to it");
+    else
+        hooks::add("kernel32.dll", "GetProcAddress", reinterpret_cast<void*>(&hk_get_proc_address),
+                   reinterpret_cast<void**>(&g_get_proc));
     if (no_streamline) g_sl_mode = -1;
     else if (!watch_streamline()) log("overlay: cannot watch DLL loads: Streamline's factory not available to the panel");
     log("overlay: enabled (%s); DXGI factory hooks registered%s", why.c_str(),
