@@ -83,7 +83,8 @@ bool decima_layout(const std::wstring& exe_path) {
     if (nixxes_layout(dir)) return true;
     std::wstring stem = lower(slash == std::wstring::npos ? exe_path : exe_path.substr(slash + 1));
     if (const size_t dot = stem.rfind(L'.'); dot != std::wstring::npos) stem.resize(dot);
-    static const wchar_t* const stems[] = {L"deathstranding", L"horizonzerodawn"};
+    // Death Stranding Director's Cut: DeathStranding.exe (Epic), ds.exe (Steam).
+    static const wchar_t* const stems[] = {L"deathstranding", L"ds", L"horizonzerodawn"};
     return std::any_of(std::begin(stems), std::end(stems), [&](const wchar_t* s) { return stem == s; }) &&
            has_hashed_data(dir);
 }

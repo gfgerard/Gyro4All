@@ -94,7 +94,7 @@ with its registers, callers and code bytes, then how often each wrote: the same 
 | `find-vec x,y,z` | Every copy of a direction in memory (stride 1, 2, 4 floats); thread stacks marked | No |
 | `ptrs <addr> [--range R] [--outer R]` | Pointer paths to an object from the exe's static data: `[exe+X]+off` and through one heap object, `[[exe+X]+a]+off` (`--range`: how far before addr the object may start; `--outer`: the same for the holding object). Check the candidates survive a level change | No |
 | `dump <addr>` / `watch <addr>` | Memory around an address; values while you move | No |
-| `write-test <addr> --add R` or `--yaw D` | Waits for the game in front, writes once, shows whether the game kept it | **Yes** |
+| `write-test <addr> --add R` or `--yaw D [--up z]` | Waits for the game in front, writes once, shows whether the game kept it (`--up z`: turn about Z, for Z-up engines such as RAGE and Blam!) | **Yes** |
 | `bp <addr>` | One-hit hardware write breakpoint through cdb (`-pd`), prints who wrote it, detaches | No (debugger) |
 | `bp <addr> --exec [--cond EXPR]` | The same when the instruction at addr runs (registers there, e.g. right after a getter returns); `--cond` lets hits go until a cdb expression holds (`"poi(@rcx+0x70) == 0x..."`) | No (debugger) |
 | `bp <addr> --read [--skip BASE:SIZE]` | The same on reads too (cdb `ba r`): who uses a value, e.g. a controller's stick in its device object; `--skip` its writer | No (debugger) |

@@ -3,6 +3,7 @@
 #include "com.hpp"
 #include "hooks.hpp"
 #include "log.hpp"
+#include "mem.hpp"
 #include "panel_gl.hpp"
 #include "panel_vk.hpp"
 #include "settings.hpp"
@@ -31,8 +32,8 @@ std::atomic<uint32_t> g_color_space{G4A_COLOR_SPACE_UNKNOWN};
 std::atomic<const g4a_api*> g_api{nullptr};
 bool g_load_failed = false;  // game thread
 HWND g_panel_window = nullptr;  // game thread: the window the panel's input is on
-// Inside one of our D3D9 present hooks: a Present nested in it (the device's Present calling its swapchain's) draws
-// nothing, so the panel is drawn once per frame.
+// Inside one of our D3D9 present hooks of the panel's device: a Present nested in it (the device's Present calling its
+// swapchain's) draws nothing, so the panel is drawn once per frame. A proxy device's Present around it doesn't count.
 ThreadValue<int> t_presenting;
 
 void log_line(const char* line) { log("panel: %s", line); }
@@ -107,6 +108,8 @@ using SwapChainPresent_t = HRESULT(STDMETHODCALLTYPE*)(IDirect3DSwapChain9*, con
 
 Direct3DCreate9_t g_create9 = nullptr;
 Direct3DCreate9Ex_t g_create9ex = nullptr;
+Direct3DCreate9_t g_system_create9 = nullptr;  // System32's exports when the game's d3d9.dll is another (inline mode)
+Direct3DCreate9Ex_t g_system_create9ex = nullptr;
 CreateDevice_t g_create_device = nullptr;
 CreateDeviceEx_t g_create_device_ex = nullptr;
 Reset_t g_reset = nullptr;
@@ -125,8 +128,34 @@ T resolve(T& original, const char* function) {
     return hooks::resolve_original(original, function, "d3d9.dll");
 }
 
+// A device that presents while the captured one has not for kAdoptIdleMs (or never did) becomes the panel's: a device
+// created after the game's that never presents (GTA IV without RTX Remix: a second device on another window) would
+// otherwise keep the panel out for good.
+constexpr ULONGLONG kAdoptIdleMs = 500;
+
+void adopt(IDirect3DDevice9* device) {
+    HWND window = nullptr;
+    IDirect3DSwapChain9* sc = nullptr;
+    if (SUCCEEDED(device->GetSwapChain(0, &sc))) {
+        D3DPRESENT_PARAMETERS pp{};
+        if (SUCCEEDED(sc->GetPresentParameters(&pp))) window = pp.hDeviceWindow;
+        sc->Release();
+    }
+    D3DDEVICE_CREATION_PARAMETERS cp{};
+    if (!window && SUCCEEDED(device->GetCreationParameters(&cp))) window = cp.hFocusWindow;
+    const void* previous = g_target.exchange(device);
+    if (previous == device) return;
+    g_target_has_presented = false;
+    log("panel: D3D9 device %p presents while the captured device %p has not for %llu ms: the panel draws on it (window %p)",
+        static_cast<void*>(device), previous, GetTickCount64() - g_target_presented.load(), static_cast<void*>(window));
+    if (window) g_window = window;
+}
+
 void draw(IDirect3DDevice9* device) {
-    if (static_cast<void*>(device) != g_target.load()) return;
+    if (static_cast<void*>(device) != g_target.load()) {
+        if (!device || GetTickCount64() - g_target_presented.load() < kAdoptIdleMs) return;
+        adopt(device);
+    }
     // overlay::attach loads the panel only for a target that presents (the DXGI path records it in dxgi_present);
     // without this a D3D9 device never got the panel (Resident Evil 5).
     g_target_presented = GetTickCount64();
@@ -136,25 +165,157 @@ void draw(IDirect3DDevice9* device) {
     a->dx9_present(device);
 }
 
+// d3d9.dll's own Reset and Present (from a device vtable that held them when we hooked it), and how deep this thread is
+// in our hooks of them. Called back while already inside (another hooker that took our hook for its "original" while we
+// call it: the Steam overlay in GTA IV without RTX Remix, on devices our hooks reached through vtable copies), the hooks
+// call d3d9.dll's function instead of the chain: the hookers on the way in have run, and the loop ends.
+std::atomic<Reset_t> g_d3d9_reset{nullptr};
+std::atomic<Present_t> g_d3d9_present{nullptr};
+std::atomic<SwapChainPresent_t> g_d3d9_swapchain_present{nullptr};
+std::atomic<void*> g_past_reset{nullptr}, g_past_present{nullptr}, g_past_swapchain_present{nullptr};
+ThreadValue<int> t_in_present, t_in_reset, t_in_swapchain_present;
+
+// `size` bytes at `address` in a loaded module named `name` as its file holds them (a mapping of the loaded module would
+// show what others patched since), and the file's preferred image base. False for another module or an unreadable file.
+bool file_bytes(const void* address, const wchar_t* name, void* out, DWORD size, uintptr_t& image_base) {
+    HMODULE module = nullptr;
+    wchar_t path[MAX_PATH];
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCWSTR>(address), &module) ||
+        !GetModuleFileNameW(module, path, MAX_PATH))
+        return false;
+    const wchar_t* slash = wcsrchr(path, L'\\');
+    if (_wcsicmp(slash ? slash + 1 : path, name) != 0) return false;
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    const auto read_at = [file](DWORD offset, void* to, DWORD n) {
+        DWORD got = 0;
+        return SetFilePointer(file, LONG(offset), nullptr, FILE_BEGIN) != INVALID_SET_FILE_POINTER &&
+               ReadFile(file, to, n, &got, nullptr) && got == n;
+    };
+    // The headers and the section that holds the address's RVA.
+    bool ok = false;
+    IMAGE_DOS_HEADER dos{};
+    IMAGE_NT_HEADERS nt{};
+    const uintptr_t rva = reinterpret_cast<uintptr_t>(address) - reinterpret_cast<uintptr_t>(module);
+    if (read_at(0, &dos, sizeof dos) && read_at(DWORD(dos.e_lfanew), &nt, sizeof nt) &&
+        nt.OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR_MAGIC) {
+        image_base = nt.OptionalHeader.ImageBase;
+        const DWORD sections = DWORD(dos.e_lfanew) + offsetof(IMAGE_NT_HEADERS, OptionalHeader) +
+                               nt.FileHeader.SizeOfOptionalHeader;
+        for (WORD k = 0; k < nt.FileHeader.NumberOfSections; ++k) {
+            IMAGE_SECTION_HEADER section{};
+            if (!read_at(sections + k * DWORD(sizeof section), &section, sizeof section)) break;
+            if (rva < section.VirtualAddress || rva + size > section.VirtualAddress + section.SizeOfRawData) continue;
+            ok = read_at(DWORD(section.PointerToRawData + (rva - section.VirtualAddress)), out, size);
+            break;
+        }
+    }
+    CloseHandle(file);
+    return ok;
+}
+
+// What a vtable slot in a module's image (named `name`) holds in that module's file, relocated: the module's own function,
+// whoever patched the slot since. Null for a slot elsewhere (a heap copy), another module, or an unreadable file.
+void* image_original(void** slot, const wchar_t* name) {
+    uintptr_t value = 0, image_base = 0;
+    if (!file_bytes(slot, name, &value, sizeof value, image_base) || value <= image_base) return nullptr;
+    HMODULE module = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCWSTR>(slot), &module);
+    void* const relocated = reinterpret_cast<void*>(value - image_base + reinterpret_cast<uintptr_t>(module));
+    return com::is_code(relocated) ? relocated : nullptr;
+}
+
+// A way into a module's function (named module `name`) past an inline hook on its entry: the function itself while its
+// first bytes are still the file's, else, for a hot-patchable entry (`mov edi,edi; push ebp; mov ebp,esp`, the first 5
+// bytes a hooker's jmp takes), a stub that runs `push ebp; mov ebp,esp` and jumps to the rest. Null when neither applies.
+// The Steam overlay in GTA IV without RTX Remix patches d3d9.dll's swapchain Present and, later, the hook it then finds
+// in the vtable (ours), keeping only the latter as its "original": its patched d3d9.dll entry leads back to our hook.
+void* past_entry_hook(void* code, const wchar_t* name) {
+    if (!code) return nullptr;
+    uint8_t file[16] = {};
+    uintptr_t image_base = 0;
+    if (!file_bytes(code, name, file, sizeof file, image_base)) return nullptr;
+    uint8_t live[sizeof file] = {};
+    if (!mem::rd(reinterpret_cast<uintptr_t>(code), live)) return nullptr;
+    if (std::memcmp(live, file, sizeof file) == 0) return code;
+#if defined(_M_IX86)
+    constexpr uint8_t kHotPatch[] = {0x8B, 0xFF, 0x55, 0x8B, 0xEC};
+    if (std::memcmp(file, kHotPatch, sizeof kHotPatch) != 0 ||
+        std::memcmp(live + sizeof kHotPatch, file + sizeof kHotPatch, sizeof file - sizeof kHotPatch) != 0)
+        return nullptr;
+    auto* stub = static_cast<uint8_t*>(VirtualAlloc(nullptr, 16, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    if (!stub) return nullptr;
+    const uint8_t* rest = static_cast<const uint8_t*>(code) + sizeof kHotPatch;
+    stub[0] = 0x55;  // push ebp
+    stub[1] = 0x8B;  // mov ebp,esp
+    stub[2] = 0xEC;
+    stub[3] = 0xE9;  // jmp rest
+    const int32_t rel = int32_t(rest - (stub + 8));
+    std::memcpy(stub + 4, &rel, sizeof rel);
+    DWORD old = 0;
+    VirtualProtect(stub, 16, PAGE_EXECUTE_READ, &old);
+    FlushInstructionCache(GetCurrentProcess(), stub, 16);
+    return stub;
+#else
+    return nullptr;
+#endif
+}
+
+// d3d9.dll's function (past an inline hook on its entry, which may lead back to us) for a hook called back from inside
+// itself; the chain when there is none. `past` keeps the way in, found at the first call back.
+template <class T>
+T loop_breaker(const std::atomic<T>& d3d9, std::atomic<void*>& past, T chain, const char* what) {
+    const T own = d3d9.load();
+    if (!own) return chain;
+    void* way = past.load();
+    if (!way) {
+        way = past_entry_hook(reinterpret_cast<void*>(own), L"d3d9.dll");
+        if (!way) way = reinterpret_cast<void*>(own);
+        past = way;
+        log("panel: D3D9 %s called back from inside our hook (another hooker calls ours as its original): d3d9.dll's "
+            "own %s called instead (%s)",
+            what, what,
+            way == reinterpret_cast<void*>(own) ? "its entry"
+                                                : "past an inline hook on its entry, through a stub");
+    }
+    return reinterpret_cast<T>(way);
+}
+
 HRESULT STDMETHODCALLTYPE hk_present(IDirect3DDevice9* d, const RECT* src, const RECT* dst, HWND w, const RGNDATA* dirty) {
-    draw(d);
-    ++t_presenting;
-    const HRESULT hr = com::original_of(d, 17, g_present)(d, src, dst, w, dirty);
-    --t_presenting;
+    Present_t next = com::original_of(d, 17, g_present);
+    if (t_in_present > 0) next = loop_breaker(g_d3d9_present, g_past_present, next, "Present");
+    else draw(d);
+    const bool outer = static_cast<void*>(d) == g_target.load();
+    if (outer) ++t_presenting;
+    ++t_in_present;
+    const HRESULT hr = next(d, src, dst, w, dirty);
+    --t_in_present;
+    if (outer) --t_presenting;
     return hr;
 }
 
 HRESULT STDMETHODCALLTYPE hk_present_ex(IDirect3DDevice9Ex* d, const RECT* src, const RECT* dst, HWND w,
                                         const RGNDATA* dirty, DWORD flags) {
     draw(d);
-    ++t_presenting;
+    const bool outer = static_cast<void*>(d) == g_target.load();
+    if (outer) ++t_presenting;
     const HRESULT hr = com::original_of(d, 121, g_present_ex)(d, src, dst, w, dirty, flags);
-    --t_presenting;
+    if (outer) --t_presenting;
     return hr;
 }
 
 HRESULT STDMETHODCALLTYPE hk_swapchain_present(IDirect3DSwapChain9* sc, const RECT* src, const RECT* dst, HWND w,
                                                const RGNDATA* dirty, DWORD flags) {
+    SwapChainPresent_t next = com::original_of(sc, 3, g_swapchain_present);
+    if (t_in_swapchain_present > 0) {
+        next = loop_breaker(g_d3d9_swapchain_present, g_past_swapchain_present, next, "swapchain Present");
+        ++t_in_swapchain_present;
+        const HRESULT hr = next(sc, src, dst, w, dirty, flags);
+        --t_in_swapchain_present;
+        return hr;
+    }
     if (!t_presenting) {
         IDirect3DDevice9* device = nullptr;
         if (SUCCEEDED(sc->GetDevice(&device))) {
@@ -163,7 +324,9 @@ HRESULT STDMETHODCALLTYPE hk_swapchain_present(IDirect3DSwapChain9* sc, const RE
         }
     }
     ++t_presenting;
-    const HRESULT hr = com::original_of(sc, 3, g_swapchain_present)(sc, src, dst, w, dirty, flags);
+    ++t_in_swapchain_present;
+    const HRESULT hr = next(sc, src, dst, w, dirty, flags);
+    --t_in_swapchain_present;
     --t_presenting;
     return hr;
 }
@@ -174,8 +337,12 @@ void before_reset(IDirect3DDevice9* d) {
 }
 
 HRESULT STDMETHODCALLTYPE hk_reset(IDirect3DDevice9* d, D3DPRESENT_PARAMETERS* pp) {
-    before_reset(d);
-    const HRESULT hr = com::original_of(d, 16, g_reset)(d, pp);
+    Reset_t next = com::original_of(d, 16, g_reset);
+    if (t_in_reset > 0) next = loop_breaker(g_d3d9_reset, g_past_reset, next, "Reset");
+    else before_reset(d);
+    ++t_in_reset;
+    const HRESULT hr = next(d, pp);
+    --t_in_reset;
     log("panel: D3D9 Reset -> 0x%08lX", static_cast<unsigned long>(hr));
     return hr;
 }
@@ -185,6 +352,29 @@ HRESULT STDMETHODCALLTYPE hk_reset_ex(IDirect3DDevice9Ex* d, D3DPRESENT_PARAMETE
     const HRESULT hr = com::original_of(d, 132, g_reset_ex)(d, pp, mode);
     log("panel: D3D9 ResetEx -> 0x%08lX", static_cast<unsigned long>(hr));
     return hr;
+}
+
+// A device's Reset and Present hooks. A vtable in a module's image is patched (shared by its devices); one on the heap is
+// another hooker's copy (GTA IV without RTX Remix: one per device, with the Steam overlay's hooks), which may be copied
+// again with our hook in it and call it as that hooker's "original" while we call the hooker: an endless loop (stack
+// overflow at the game's second device). Such a device gets a private copy of it with our hooks (com::make_private): the
+// hooker never sees ours, and ours call what its copy holds now.
+void hook_device(IDirect3DDevice9* device) {
+    void** const vtable = com::vtable_of(device);
+    // d3d9.dll's own functions (the loop breaker's), from a vtable in its image.
+    if (!g_d3d9_reset.load()) g_d3d9_reset = reinterpret_cast<Reset_t>(image_original(&vtable[16], L"d3d9.dll"));
+    if (!g_d3d9_present.load()) g_d3d9_present = reinterpret_cast<Present_t>(image_original(&vtable[17], L"d3d9.dll"));
+    HMODULE module = nullptr;
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(vtable), &module)) {
+        com::patch_slot(vtable, 16, reinterpret_cast<void*>(&hk_reset), reinterpret_cast<void**>(&g_reset));
+        com::patch_slot(vtable, 17, reinterpret_cast<void*>(&hk_present), reinterpret_cast<void**>(&g_present));
+        return;
+    }
+    const com::SlotHook hooks[] = {{16, reinterpret_cast<void*>(&hk_reset)}, {17, reinterpret_cast<void*>(&hk_present)}};
+    const bool ok = com::make_private(device, hooks, std::size(hooks));
+    log("panel: D3D9 device %p's vtable is on the heap (another hooker's copy): %s", static_cast<void*>(device),
+        ok ? "a private copy with our hooks" : "no private copy made, not hooked");
 }
 
 void device_created(IDirect3DDevice9* device, HWND window, const char* via) {
@@ -197,8 +387,7 @@ void device_created(IDirect3DDevice9* device, HWND window, const char* via) {
     }
     if (nested) t_inner_device = true;
     void** vtable = com::vtable_of(device);
-    com::patch_slot(vtable, 16, reinterpret_cast<void*>(&hk_reset), reinterpret_cast<void**>(&g_reset));
-    com::patch_slot(vtable, 17, reinterpret_cast<void*>(&hk_present), reinterpret_cast<void**>(&g_present));
+    hook_device(device);
     IDirect3DDevice9Ex* ex = nullptr;
     if (SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&ex)))) {
         void** ex_vtable = com::vtable_of(ex);
@@ -207,16 +396,37 @@ void device_created(IDirect3DDevice9* device, HWND window, const char* via) {
         ex->Release();
     }
     IDirect3DSwapChain9* sc = nullptr;
+    IDirect3DDevice9* wrapped = nullptr;
     if (SUCCEEDED(device->GetSwapChain(0, &sc))) {
+        if (!g_d3d9_swapchain_present.load())
+            g_d3d9_swapchain_present =
+                reinterpret_cast<SwapChainPresent_t>(image_original(&com::vtable_of(sc)[3], L"d3d9.dll"));
         com::patch_slot(com::vtable_of(sc), 3, reinterpret_cast<void*>(&hk_swapchain_present),
                         reinterpret_cast<void**>(&g_swapchain_present));
+        // A proxy device that hands out the real device's swapchain (gta4-rtx over RTX Remix, GTA IV): the frames reach
+        // the real device, whose CreateDevice the proxy called past the hooks. The panel draws on that one.
+        if (SUCCEEDED(sc->GetDevice(&wrapped)) && wrapped == device) {
+            wrapped->Release();
+            wrapped = nullptr;
+        }
         sc->Release();
+    }
+    if (wrapped) {
+        void** inner = com::vtable_of(wrapped);
+        hook_device(wrapped);
+        log("panel: D3D9 device %p (%s, vtable %s) hands out the swapchain of device %p (vtable %s): the panel draws on that",
+            static_cast<void*>(device), via, mem::module_offset(reinterpret_cast<uintptr_t>(vtable)).c_str(),
+            static_cast<void*>(wrapped), mem::module_offset(reinterpret_cast<uintptr_t>(inner)).c_str());
+        device = wrapped;
+        vtable = inner;
+        wrapped->Release();  // the proxy holds it
     }
     if (g_target.exchange(device) != device) g_target_has_presented = false;
     g_target_presented = GetTickCount64();
     g_window = window;
-    log("panel: captured D3D9%s device %p (%s) for window %p", ex ? "Ex" : "", static_cast<void*>(device), via,
-        static_cast<void*>(window));
+    log("panel: captured D3D9%s device %p (%s, vtable %s, Present %s) for window %p", ex ? "Ex" : "",
+        static_cast<void*>(device), via, mem::module_offset(reinterpret_cast<uintptr_t>(vtable)).c_str(),
+        mem::module_offset(reinterpret_cast<uintptr_t>(vtable[17])).c_str(), static_cast<void*>(window));
 }
 
 HRESULT STDMETHODCALLTYPE hk_create_device(IDirect3D9* d3d, UINT adapter, D3DDEVTYPE type, HWND focus, DWORD flags,
@@ -275,8 +485,44 @@ void hook_native_d3d9() {
 // import table (Resident Evil 5's SteamStub). The System32 d3d9.dll's object vtables are hooked instead, on a thread
 // (not under the loader lock), before the game makes its device. A d3d9.dll wrapper next to the exe (ReShade) is loaded
 // first, so the game still gets it: once System32's is loaded by full path, the name "d3d9.dll" resolves to it.
+// A d3d9.dll the game already loaded from elsewhere (an ASI loader brings Gyro4All in after the imports): its
+// Direct3DCreate9(Ex) exports and System32's are hooked inline, so the objects the game and its mods make get the
+// device creation hooks, and no throwaway IDirect3D9 is made. With RTX Remix's bridge client such objects live in the
+// bridge's 64-bit server (even System32's, loaded by full path: "D3D9 Module destroyed" in its log), and with them the
+// server crashed at the game's next Reset with a display mode change (Alt+Tab, GTA IV).
+IDirect3D9* WINAPI hk_direct3d_create9(UINT sdk);
+HRESULT WINAPI hk_direct3d_create9ex(UINT sdk, IDirect3D9Ex** out);
+
+IDirect3D9* WINAPI hk_system_create9(UINT sdk) {
+    IDirect3D9* d3d = g_system_create9(sdk);
+    if (d3d) hook_d3d9_object(d3d, false);
+    return d3d;
+}
+
+HRESULT WINAPI hk_system_create9ex(UINT sdk, IDirect3D9Ex** out) {
+    const HRESULT hr = g_system_create9ex(sdk, out);
+    if (SUCCEEDED(hr) && out && *out) hook_d3d9_object(*out, true);
+    return hr;
+}
+
+// Inline hooks on one d3d9.dll's Direct3DCreate9(Ex) exports; true when Direct3DCreate9 is hooked.
+bool hook_exports(HMODULE d3d9, void* create9, void** original9, void* create9ex, void** original9ex) {
+    void* create = d3d9 ? reinterpret_cast<void*>(GetProcAddress(d3d9, "Direct3DCreate9")) : nullptr;
+    void* create_ex = d3d9 ? reinterpret_cast<void*>(GetProcAddress(d3d9, "Direct3DCreate9Ex")) : nullptr;
+    if (create_ex) hooks::hook_function(create_ex, create9ex, original9ex);
+    return create && hooks::hook_function(create, create9, original9);
+}
+
+bool in_system_dir(HMODULE module) {
+    wchar_t path[MAX_PATH] = {}, system[MAX_PATH] = {};
+    const DWORD n = GetModuleFileNameW(module, path, MAX_PATH);
+    const UINT m = GetSystemDirectoryW(system, MAX_PATH);
+    return n && m && n > m && path[m] == L'\\' && CompareStringOrdinal(path, int(m), system, int(m), TRUE) == CSTR_EQUAL;
+}
+
 DWORD WINAPI hook_native_d3d9_thread(void*) {
-    if (!GetModuleHandleW(L"d3d9.dll")) {
+    HMODULE loaded = GetModuleHandleW(L"d3d9.dll");
+    if (!loaded) {
         wchar_t local[MAX_PATH];
         const DWORD len = GetModuleFileNameW(nullptr, local, MAX_PATH);
         wchar_t* slash = len ? wcsrchr(local, L'\\') : nullptr;
@@ -284,8 +530,23 @@ DWORD WINAPI hook_native_d3d9_thread(void*) {
             GetFileAttributesW(local) != INVALID_FILE_ATTRIBUTES)
             log("panel: the game's own d3d9.dll (a wrapper, e.g. ReShade) %s first",
                 LoadLibraryW(local) ? "loaded" : "could not be loaded");
+        return hook_native_d3d9(), 0;
     }
-    hook_native_d3d9();
+    if (in_system_dir(loaded)) return hook_native_d3d9(), 0;
+    g_native_hooked = true;  // no System32 throwaway, now or on the game's Direct3DCreate9
+    wchar_t name[MAX_PATH] = {}, system[MAX_PATH] = {};
+    GetModuleFileNameW(loaded, name, MAX_PATH);
+    const UINT n = GetSystemDirectoryW(system, MAX_PATH);
+    lstrcpynW(system + n, L"\\d3d9.dll", MAX_PATH - int(n));
+    const bool game = hook_exports(loaded, reinterpret_cast<void*>(&hk_direct3d_create9), reinterpret_cast<void**>(&g_create9),
+                                   reinterpret_cast<void*>(&hk_direct3d_create9ex), reinterpret_cast<void**>(&g_create9ex));
+    const bool native = hook_exports(LoadLibraryW(system), reinterpret_cast<void*>(&hk_system_create9),
+                                     reinterpret_cast<void**>(&g_system_create9),
+                                     reinterpret_cast<void*>(&hk_system_create9ex),
+                                     reinterpret_cast<void**>(&g_system_create9ex));
+    log("panel: the game's loaded d3d9.dll (%s): Direct3DCreate9 %s, System32's %s (the objects made from then on get "
+        "the device creation hooks; no throwaway objects)",
+        narrow(name).c_str(), game ? "hooked" : "not hooked", native ? "hooked" : "not hooked");
     return 0;
 }
 

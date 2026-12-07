@@ -32,13 +32,6 @@ cp "$DLL" "$STAGE/winmm.dll"
 cp "$SDK/bin/gyrolib.dll" "$STAGE/Gyro4All/gyrolib.dll"
 # The settings panel of D3D11/D3D10/D3D9 games (loaded by winmm.dll only there). Its ImGui is under GyroLib's ImGui.txt.
 cp "$BUILD/panel/Release/gyro4all.dll" "$STAGE/Gyro4All/gyro4all.dll"
-# x64: the patched SDL for GyroLib's sensor worker (tools/build-sdl-worker.sh): stick touch and grip sensors of the
-# Steam Controller under Steam Input. Gyro4All copies GyroLib's helper beside it at start (host.cpp, use_patched_sensor_worker).
-if [ "${ARCH:-x64}" = x64 ]; then
-    [ -f "$SDL_WORKER_DLL" ] || { echo "no patched SDL for the sensor worker: run tools/build-sdl-worker.sh first"; exit 1; }
-    mkdir -p "$STAGE/Gyro4All/sensor_worker"
-    cp "$SDL_WORKER_DLL" "$STAGE/Gyro4All/sensor_worker/SDL3.dll"
-fi
 # Empty profiles are left out: they set nothing.
 for f in "$ROOT/profiles/"*.ini; do
     if [ -s "$f" ]; then cp "$f" "$STAGE/Gyro4All/profiles/"; else echo "skipped empty profile: $(basename "$f")"; fi

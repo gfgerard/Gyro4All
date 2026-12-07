@@ -33,8 +33,9 @@ void filter_raw_input(void* raw_input);
 // A controller read through the game's old Steam Input (SDL ordinals): its d-pad, cross and circle drive GyroLib's panel
 // as keys while the panel captures the controller. Game thread (the window thread), once per frame.
 void steam_pad_navigation(uint32_t sdl_buttons, uint64_t now_ns);
-// True once GyroLib's DX12 panel is attached (it brings GyroLib's own Steam Input mouse option).
-bool gyrolib_panel();
+// MouseLog (steammouse.cpp): the WM_INPUT messages that reached the subclassed game window since the last call, and how
+// many of them a panel kept from the game (GyroLib's mouse bridge routes Steam's motion that way).
+void take_wm_input(unsigned& seen, unsigned& kept);
 // Game thread: poll the configured F-key (gl_get_menu_key) and toggle the panel on its press.
 // Window messages for that key are no longer forwarded to GyroLib, so it never toggles twice.
 void poll_menu_key(gl_context* ctx, bool focused);

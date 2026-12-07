@@ -670,6 +670,10 @@ bool start_gyro() {
     gl_setting_set(ctx, "gyro.activation", 0);
     gl_setting_set(ctx, "calibration.automatic", 1);
     gl_setting_set(ctx, "flick.mode", 0);
+    for (const ViewInfo& v : g_engine->views())
+        for (const auto& [key, value] : v.defaults)
+            if (gl_setting_set(ctx, ("context." + std::to_string(v.id) + "." + key).c_str(), value) != GL_OK)
+                log("gyro: view %u '%s' default %s=%g not taken by GyroLib", v.id, v.label.c_str(), key.c_str(), value);
     const char* system_language = windows_language();
     gl_set_language(ctx, system_language);
     const std::string dir = narrow(settings::mod_dir());
@@ -689,7 +693,7 @@ bool start_gyro() {
     if (gl_setting_get(ctx, "calibration.active_residual_limit_dps", &residual) == GL_OK &&
         gl_setting_get(ctx, "calibration.active_time_constant_s", &time_constant) == GL_OK &&
         gl_setting_get(ctx, "calibration.manual_reference_limit_dps", &reference) == GL_OK)
-        log("gyro: automatic calibration %.0f, during play residual limit %.2f deg/s, time constant %.0f s, "
+        log("gyro: automatic calibration %.0f, during play residual limit %.2f deg/s, time constant %.2f s, "
             "manual reference limit %.2f deg/s", calibration, residual, time_constant, reference);
 
     // Recenter is offered from the start, so the panel shows it in the main menu too; a gameplay view that can't
@@ -1156,7 +1160,10 @@ void log_gyro_changes(bool focused, const gl_gyro_state& gs) {
     const ULONGLONG now = GetTickCount64();
     // With the bias, so a drift that stops after an Alt+Tab can be told apart: bias learned while unfocused, or not the gyro.
     if (focus.changed(focused, now, 500))
-        log("focus: %s (bias=(%.2f %.2f %.2f))", focused ? "the game window is in front" : ("lost to " + foreground_window()).c_str(),
+        log("focus: %s (bias=(%.2f %.2f %.2f))",
+            focused                ? "the game window is in front"
+            : host::steam_overlay_open() ? "lost to the Steam overlay"
+                                   : ("lost to " + foreground_window()).c_str(),
             d.bias.x, d.bias.y, d.bias.z);
     if (enabled.changed(gs.enabled != 0, now, 1000))
         log("gyro: GyroLib %s", gs.enabled ? "enables the gyro"
@@ -1866,7 +1873,6 @@ void frame() {
         m.view = profile ? profile : f.view_id;
         m.focused = host.focused;
         m.camera = view && host.camera_allowed && host.focused && !f.paused && !g_engine->hold_gyro();
-        m.gyrolib_panel = overlay::gyrolib_panel();
         m.panel_mouse = (panel_capture & GL_OVERLAY_CAPTURE_MOUSE) != 0;
         m.legacy_steam = legacy_steam::g_reader && legacy_steam::g_pads_connected > 0;
         steammouse::frame(m, mouse_pitch, mouse_yaw);
@@ -2090,10 +2096,35 @@ void frame() {
 
 namespace host {
 
+bool steam_overlay_open() {
+    // Steam's in-game overlay (Shift+Tab, the Steam button) draws inside the game window, which keeps the focus, and is
+    // driven with the same injected mouse Steam Input makes from a trackpad or the gyro: blocking that mouse while it is
+    // open leaves the overlay without a cursor (MODLOG 2026-12-06). GameOverlayRenderer's exports, no arguments: true
+    // while the overlay is open (SteamOverlayIsUsingMouse: in its desktop mode; ...Gamepad: in either mode). Looked up
+    // again every 5 s until Steam has injected the renderer.
+    using Fn = bool(__cdecl*)();
+    static Fn mouse = nullptr, gamepad = nullptr;
+    static ULONGLONG next_look = 0;
+    if (!mouse && !gamepad) {
+        const ULONGLONG now = GetTickCount64();
+        if (now < next_look) return false;
+        next_look = now + 5000;
+        HMODULE renderer = nullptr;
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN,
+                                sizeof(void*) == 8 ? L"GameOverlayRenderer64.dll" : L"GameOverlayRenderer.dll", &renderer))
+            return false;
+        mouse = reinterpret_cast<Fn>(GetProcAddress(renderer, "SteamOverlayIsUsingMouse"));
+        gamepad = reinterpret_cast<Fn>(GetProcAddress(renderer, "SteamOverlayIsUsingGamepad"));
+        log("steam overlay: GameOverlayRenderer found (%s%s); the gyro and the Steam Input mouse rows pause while it is open",
+            mouse ? "SteamOverlayIsUsingMouse" : "", gamepad ? (mouse ? ", SteamOverlayIsUsingGamepad" : "SteamOverlayIsUsingGamepad") : "");
+    }
+    return (mouse && mouse()) || (gamepad && gamepad());
+}
+
 bool game_has_focus() {
     DWORD pid = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &pid);
-    return pid == GetCurrentProcessId();
+    return pid == GetCurrentProcessId() && !steam_overlay_open();
 }
 
 bool right_stick_moving(bool* available) {

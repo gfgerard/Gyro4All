@@ -1,7 +1,8 @@
 #pragma once
-// Steam Input's mouse (gyro to mouse, touchpad or stick as mouse) blocked or converted, in the games where GyroLib's
-// own option (input.steam_mouse) doesn't act: its mouse bridge comes only with the DX12 panel, and even attached it
-// confirms Steam's stream from Raw Input packets, which DirectInput games (DOOM 2016) never get (MODLOG 2026-10-31).
+// Steam Input's mouse (gyro to mouse, touchpad or stick as mouse) blocked or converted, per GyroLib's own option
+// (input.steam_mouse), in every game: GyroLib's mouse bridge comes only with the DX12 panel, and even attached it
+// confirms Steam's stream from WM_INPUT messages at the game window, which DirectInput games (DOOM 2016) and games that
+// read Raw Input themselves (RDR2, HITMAN 3) never get (MODLOG 2026-10-31, 2026-12-06).
 // Same route as GyroLib's: a low-level mouse hook on a thread of its own drops injected mouse motion (LLMHF_INJECTED)
 // before Windows applies it to the cursor and legacy mouse messages. Raw Input still carries it (DirectInput 8 reads its
 // mouse that way), so GetRawInputData/GetRawInputBuffer (inline, every caller) also empty device-less relative mouse
@@ -12,6 +13,7 @@
 
 struct SDL_Gamepad;
 struct gl_context;
+struct tagMSG;
 
 namespace gyro4all::steammouse {
 
@@ -19,12 +21,10 @@ struct Frame {
     gl_context* ctx = nullptr;
     SDL_Gamepad* pad = nullptr;  // GyroLib's selected controller (Steam's mouse is only taken while it's under Steam Input)
     uint32_t view = 0;           // the view GyroLib was given this frame (0: none; the last one's setting applies)
-    bool focused = false;        // the game window is in front
+    bool focused = false;        // the game window is in front (Steam's in-game overlay closed: host::game_has_focus)
     bool camera = false;         // the camera may turn (Convert's turn is dropped otherwise)
-    bool gyrolib_panel = false;  // GyroLib's DX12 panel is attached: its own bridge applies the setting there
     // A controller read through Gyro4All's reader for old Steamworks DLLs (host.cpp, legacy_steam): under Steam Input, with
-    // no SDL pad to show it. GyroLib's bridge never confirms Steam's mouse there (Horizon Zero Dawn), so this takes it over
-    // even with GyroLib's panel.
+    // no SDL pad to show it (Horizon Zero Dawn).
     bool legacy_steam = false;
     bool panel_mouse = false;    // a panel has the mouse (its Raw Input filter then hooks every caller's reads)
 };
@@ -34,5 +34,10 @@ struct Frame {
 // while it is focused; blocking lapses 150 ms after the last frame that allows it. pitch/yaw: Convert's turn
 // this frame, in degrees (0 otherwise).
 void frame(const Frame& f, double& pitch, double& yaw);
+
+// PeekMessage hooks (dllmain.cpp), the message the game just took (remove: its PM_ flags): while Block or Convert acts, a
+// WM_INPUT carrying only Steam's motion (relative, no device, no buttons or wheel) becomes WM_NULL, so the game never
+// sees a mouse used. Taken from the queue (PM_REMOVE): counted for Convert and cleaned up as a handled WM_INPUT.
+void filter_message(tagMSG* msg, unsigned remove);
 
 }  // namespace gyro4all::steammouse

@@ -19,6 +19,11 @@ if [ -f "$GYROLIB_SDK_X86/bin/gyrolib.dll" ] && [ -z "${REBUILD:-}" ]; then
     echo "have GyroLib $GYROLIB_VERSION Win32 SDK"; exit 0
 fi
 
+# A build folder is reused across GyroLib and SDL versions: drop it when its CMake cache belongs to another source.
+fresh_build_dir() {  # build dir, source dir
+    grep -qxF "CMAKE_HOME_DIRECTORY:INTERNAL=$(cygpath -m "$2")" "$1/CMakeCache.txt" 2>/dev/null || rm -rf "$1"
+}
+
 # GyroLib's source at the pinned tag, checked against the commit the x64 SDK was built from (its BUILD_INFO.txt).
 if [ ! -f "$SRC/CMakeLists.txt" ]; then
     git -c advice.detachedHead=false clone -q --depth 1 --branch "v$GYROLIB_VERSION" \
@@ -54,6 +59,7 @@ if [ ! -f "$SDL_PREFIX/cmake/SDL3Config.cmake" ]; then
     done
     cp "$SRC/third_party/SDL/gyrolib_controls.h" "$W/sdl-source/$SDL_DIR/src/joystick/hidapi/"
     cp "$SRC/third_party/SDL/gyrolib_mouse.h" "$W/sdl-source/$SDL_DIR/src/video/windows/"
+    fresh_build_dir "$W/sdl-build" "$W/sdl-source/$SDL_DIR"
     "$CMAKE" -S "$W/sdl-source/$SDL_DIR" -B "$W/sdl-build" -A Win32 -DSDL_SHARED=ON -DSDL_STATIC=OFF \
         -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF "-DCMAKE_INSTALL_PREFIX=$(cygpath -m "$SDL_PREFIX")" >/dev/null
     "$CMAKE" --build "$W/sdl-build" --config Release --parallel 6 >/dev/null
@@ -66,6 +72,7 @@ fi
 PWSH="$(command -v pwsh || true)"
 SKIP_RE='^$'
 if [ -z "$PWSH" ]; then PWSH="$(command -v powershell)"; SKIP_RE='^runtime_three_file_distribution$'; fi
+fresh_build_dir "$W/gyrolib-build" "$SRC"
 "$CMAKE" -S "$SRC" -B "$W/gyrolib-build" -A Win32 "-DGL_POWERSHELL=$(cygpath -m "$PWSH")" -DGL_SINGLE_DLL=ON -DGL_BUILD_SDL=ON -DGL_BUILD_PANEL=ON \
     -DGL_BUILD_OVERLAY=ON -DGL_USE_BUNDLED_SDL=OFF -DGL_BUILD_EXAMPLES=OFF \
     "-DSDL3_DIR=$(cygpath -m "$SDL_PREFIX/cmake")" "-DCMAKE_INSTALL_PREFIX=$(cygpath -m "$GYROLIB_SDK_X86")" >/dev/null

@@ -344,7 +344,13 @@ def cmd_write_test(p, a):
     if not p.wait_front(): sys.exit("the game never came to the front: nothing written")
     if a.yaw is not None:
         x, y, z = struct.unpack("<3f", p.read(at, 12)); c, s = math.cos(math.radians(a.yaw)), math.sin(math.radians(a.yaw))
-        new = struct.pack("<3f", c * x + s * z, y, -s * x + c * z); shown = lambda b: "heading %.1f pitch %.1f" % heading_pitch(*struct.unpack("<3f", b))
+        if a.up == "z":  # Z-up engines (RAGE, Blam!): turn about Z
+            new = struct.pack("<3f", c * x - s * y, s * x + c * y, z)
+        else:
+            new = struct.pack("<3f", c * x + s * z, y, -s * x + c * z)
+        def shown(b):
+            x, y, z = struct.unpack("<3f", b)
+            return "heading %.1f pitch %.1f" % (heading_pitch(x, z, y) if a.up == "z" else heading_pitch(x, y, z))
         n = 12
     else:
         fmt = {"f32": "f", "f64": "d"}[a.type]; n = struct.calcsize(fmt)
@@ -492,6 +498,7 @@ def main():
     s = sub.add_parser("write-test", help="write once with the game in front; kept or undone?"); s.add_argument("addr")
     g = s.add_mutually_exclusive_group(required=True); g.add_argument("--add", type=float, help="add to a float (e.g. 0.35 rad)"); g.add_argument("--yaw", type=float, help="turn a direction vector about the vertical by degrees")
     s.add_argument("--type", choices=["f32", "f64"], default="f32"); s.add_argument("--watch", action="append", help="also show this vec3 (e.g. the view's forward)")
+    s.add_argument("--up", choices=["y", "z"], default="y", help="the engine's up axis, for --yaw (z: RAGE, Blam!)")
     s = sub.add_parser("bp", help="one-hit hardware write breakpoint (cdb -pd), then detach"); s.add_argument("addr")
     s.add_argument("--len", type=int, choices=[1, 2, 4, 8], default=4); s.add_argument("--back", type=lambda x: int(x, 0), default=0x180); s.add_argument("--lines", type=int, default=110); s.add_argument("--out")
     s.add_argument("--skip", help="base:size (hex) of code whose writes are ignored, e.g. a mod DLL's")
