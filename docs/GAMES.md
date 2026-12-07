@@ -74,6 +74,7 @@
 | Life is Strange Remastered | ✅ Works | Unreal Engine 4.23.1 | x64 | DX11: the `F10` panel isn't verified in this game yet; you can always change settings in `gyrolib.ini` (see [Using it](../README.md#using-it)). |
 | Luto | ✅ Works | Unreal Engine 5.5.4 | x64 | |
 | Marvel's Guardians of the Galaxy | ✅ Works (tested on the Epic version) | Dawn | x64 | Install in `retail`, next to `gotg.exe`. Needs renaming `msvcp140.dll` to `msvcp140.dll.bak`|
+| Marvel's Spider-Man: Miles Morales | ✅ Works (Steam build `23986141`, exe 4.0630.0.0) | Insomniac | x64 | Install next to `MilesMorales.exe`. Tested with a Steam Controller (2026) through its wireless receiver, with Steam Input active. The standard gameplay camera responds on both axes and the gyro stops in pause. |
 | Marvel's Spider-Man Remastered | ✅ Works (Steam build `23986256`, exe 4.0630.0.0) | Insomniac | x64 | Install next to `Spider-Man.exe`. Tested with a Steam Controller through its wireless receiver, with Steam Input active. The standard gameplay camera responds on both axes and the gyro stops in pause. |
 | Mass Effect (Legendary Edition) | ✅ Works (tested on the Steam version) | Unreal Engine 3 | x64 | Install in `Game\ME1\Binaries\Win64`. |
 | Mass Effect 2 (Legendary Edition) | ✅ Works (tested on the Steam version) | Unreal Engine 3 | x64 | Install in `Game\ME2\Binaries\Win64`. |

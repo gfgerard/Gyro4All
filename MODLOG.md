@@ -5,6 +5,38 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-07 **Marvel's Spider-Man: Miles Morales (Steam build `23986141`, exe 4.0630.0.0).**
+  `MilesMorales.exe` imports `WINMM.dll`. The process loaded the game-local proxy, GyroLib and panel DLLs.
+  The DX12 panel initialized and the Steam Controller with Steam Input delivered up to 243 motion samples/s
+  in an observed sample. Engine detection used the Unreal fallback, which found no `GUObjectArray`.
+  The status stayed at `view=none` with zero camera updates. The previous Insomniac module only recognized
+  `Spider-Man.exe`. The Remastered getter RVAs do not point to the same functions in this executable.
+  The x64 PE fingerprint is timestamp `0x6A43D053`, image size `0x9016000`, entry point `0x3B5EE00`.
+  Offline triage found .text entropy 6.396 and no Denuvo, Themida, EasyAntiCheat or BattlEye strings.
+  `Hero::HeroCameraManager` (vtable `exe+0x3E101F0`) slot 16 (`exe+0xAB1320`) passes the table
+  `exe+0x6A4B920` to the view getter at `exe+0x1B4CBA0`. It copies the transform at node `+0x0C`.
+  The camera actor getter at `exe+0x1B4D2A0` uses count `+0xB0`, alternate flag `+0x106`, and
+  the handle at `+0xB8` on kind `1` nodes (`Camera2::CameraTreeNodeCamera`, vtable `exe+0x43E9A00`).
+  Actor resolver `exe+0x1AA8E20` checks the pool at `exe+0x83FA000`, count at `exe+0x83FA01C`,
+  stride `0xC0` and generation at record `+0x10`. The component table at actor `+0x80` with capacity
+  `+0x88` mapped descriptors `exe+0x7763C20` and `exe+0x85C3320` to the same
+  `Camera2::FollowCameraMover` (vtable `exe+0x3DC8708`) in all 120 gameplay samples.
+  The read-only turn crossed the yaw wrap with little pitch movement. It did not establish the pitch response.
+  A +6° test on mover `float +0x2B4` moved the live view +6.01° and the user confirmed the movement.
+  After restoring the original value, the view was within 0.02° of baseline. Pitch candidate `float +0x2B8`
+  and additive offsets at `+0x2BC/+0x2C0` are also present. The two `Camera2::FollowCamera`
+  descriptors `exe+0x7E12220` and `exe+0x7763110` pointed to objects with vtable `exe+0x3DC7CF8`.
+  Their `float +0x74` read 1.134464 rad (65°) during standard gameplay and 1.609734 rad in an earlier sample.
+  The projection axis and zoom compensation are unverified.
+  Added both executable layouts to the x64 Insomniac module. It matches the executable name and PE metadata and
+  checks the view and actor getter bytes before using the camera addresses for that executable.
+  The x64 unit and proxy suites passed 1,638 and 32 checks. Replaced only the installed `winmm.dll` after backing up
+  the saves and prior DLL and verifying their SHA-256 hashes. Steam then detected Insomniac, verified the Miles
+  Morales camera layout and initialized the DX12 renderer. The user verified both axes and that the gyro stops
+  in pause with a Steam Controller (2026) through its wireless receiver and Steam Input active. One log sample
+  recorded 26 camera updates/s and cumulative motion of 23.7° yaw and 24.9° pitch. The local update carries
+  version 1.14.0.
+
 - 2026-12-07 **Marvel's Spider-Man Remastered (Steam build `23986256`, exe 4.0630.0.0).**
   The primary view table at `exe+0x60444D0` holds a `Camera2::CameraTreeNodeCamera`. Its actor handle
   (`+0xB8`) resolves through `[exe+0x7A44380]` with a `0xC0` stride and a generation check at actor `+0x10`.
