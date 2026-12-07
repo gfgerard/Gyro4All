@@ -25,7 +25,8 @@ struct UnityProfile {
     std::string camera_field;     // CameraField: path to the Camera (FOV, follow check); "" = Camera.main
     std::vector<std::string> path;        // PitchYawPath: a value type with float pitch and yaw fields
     std::vector<std::string> pitch_path;  // PitchPath: a float
-    std::vector<std::string> yaw_path;    // YawPath: a float
+    std::vector<std::string> yaw_path;    // YawPath: a float, or YawQuaternionPath: a UnityEngine.Quaternion
+    bool yaw_quaternion = false;
     // PitchObject=/YawObject=: a path to a Unity object (component or GameObject) whose Transform holds the angle, for
     // games whose look state is a Transform the game reads back every frame and isn't the camera or one of its parents
     // (MOUSE: P.I. For Hire: the camera rig's pitch, the character controller's yaw; the camera follows through

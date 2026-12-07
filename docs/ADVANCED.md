@@ -515,6 +515,7 @@ YawPath=_state.yaw
 | `YawObjectType` | `YawPath`'s class, when yaw lives in another object than pitch. |
 | `ObjectName`, `YawObjectName` | Optional: the name of the GameObject the `ObjectType` (`YawObjectType`) instance sits on, when the game has several instances of the class (Neon White: one `MouseLook` per axis, so `YawObjectType` repeats the class). Default: the first instance whose paths resolve. |
 | `PitchPath`, `YawPath` | Paths to two float fields. |
+| `YawQuaternionPath` | A writable `UnityEngine.Quaternion` field that stores the player's heading. Each gyro turn rotates it around world up, in degrees. Valheim uses `m_lookYaw` with `PitchPath=m_lookPitch`. |
 | `PitchYawPath` | Instead of those: a path to a value type with float `pitch` and `yaw` fields (`_cameraMode.DebugGetInstanceData(@).pitchYaw`). |
 | `PitchPerDegree`, `YawPerDegree` | The value's units for one degree up and right. Default `-1` and `1`: degrees, with pitch counting down. Radians are `0.0174533`; a negative number runs the other way. |
 | `YawParent` | Instead of `YawPath`: yaw turns the Transform this many levels above the camera (the player's body, or a head or pivot between the camera and the body). Alone, without `ObjectType`, pitch stays on the camera's own Transform. |

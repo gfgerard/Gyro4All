@@ -5,6 +5,15 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-07 **Valheim 1.0.32 (Steam public build 27032906, Unity Mono, x64).** The game rebuilds
+  `Camera.main` from the local player's eye rotation. The probe verified `Player.m_lookPitch` at
+  -1 field unit per degree up. `Character.m_lookYaw`, inherited by `Player`, tracks world yaw
+  as a quaternion. The candidate `Player.m_eye` Transform did not keep a yaw write. The
+  `Player.SetMouseLook` pitch limit is ±89°. The profile checks ownership and input availability
+  before driving the two fields. Both axes were confirmed in a single-player world with a
+  Gyro4All 1.14.0 test build, a Steam Controller and Steam Input enabled. The connection type was
+  not recorded.
+
 - 2026-12-07 **GTA V Enhanced (Steam, 1.0.1158.16): with GTA IV's vehicle rules.
   Builds, unit tests pass.** Static check of the Steam exe (game closed): every vtable
   slot the module patches (+0x178, +0x118) holds the function known from the Epic copy in PR #117. Changes to the pull request:

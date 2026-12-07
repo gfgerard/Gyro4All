@@ -39,6 +39,7 @@ ULONGLONG g_api_first = 0, g_api_next = 0;
 
 struct Api {
     void* main = nullptr;
+    void* quaternion = nullptr;
     void* transform = nullptr;
     void* get_rotation = nullptr;
     void* set_rotation = nullptr;
@@ -67,6 +68,7 @@ bool resolve_api() {
     void* time = g_runtime.find_class("UnityEngine", "Time");
     void* cursor = g_runtime.find_class("UnityEngine", "Cursor");
     g_api.main = g_runtime.find_method(camera, "get_main", 0);
+    g_api.quaternion = g_runtime.find_class("UnityEngine", "Quaternion");
     g_api.transform = g_runtime.find_method(component, "get_transform", 0);
     g_api.get_rotation = g_runtime.find_method(transform, "get_rotation", 0);
     g_api.set_rotation = g_runtime.find_method(transform, "set_rotation", 1);
@@ -396,6 +398,45 @@ bool write_axis(uintptr_t address, double per_degree, double degrees) {
     return address && std::isfinite(value) && mem::guarded_store(address, &value, sizeof(value));
 }
 
+bool yaw_address(void* root, uintptr_t& address) {
+    if (!g_profile.yaw_quaternion) return float_address(g_yaw_path, root, address);
+    static std::string told;
+    FieldValue value;
+    if (!g_yaw_path.resolve(g_runtime, root, value)) return false;
+    if (!value.address || value.copy || value.type != kTypeValueType || !g_api.quaternion || value.klass != g_api.quaternion) {
+        once(told, "YawQuaternionPath must end at a writable UnityEngine.Quaternion field");
+        return false;
+    }
+    address = value.address;
+    return true;
+}
+
+bool read_yaw_rotation(uintptr_t address, Quaternion& rotation) {
+    NativeQuaternion native{};
+    return address && mem::rd(address, native) && unpack_unit_rotation(native, rotation);
+}
+
+bool read_yaw(uintptr_t address, double& degrees) {
+    if (!g_profile.yaw_quaternion) return read_axis(address, g_profile.yaw_per_degree, degrees);
+    Quaternion rotation;
+    if (!read_yaw_rotation(address, rotation)) return false;
+    degrees = unity::view_angles(rotation).yaw;
+    return true;
+}
+
+bool turn_yaw_field(uintptr_t address, double yaw) {
+    if (!g_profile.yaw_quaternion) {
+        double current = 0;
+        return read_axis(address, g_profile.yaw_per_degree, current) &&
+               write_axis(address, g_profile.yaw_per_degree, current + yaw);
+    }
+    if (yaw == 0) return true;
+    Quaternion rotation;
+    if (!std::isfinite(yaw) || !read_yaw_rotation(address, rotation)) return false;
+    const NativeQuaternion turned = to_native(add_turn(rotation, 0, yaw));
+    return mem::guarded_store(address, &turned, sizeof(turned));
+}
+
 void* profile_camera(void* root) {
     if (g_camera_path.empty()) return main_camera();
     void* camera = g_camera_path.read_object(g_runtime, root);
@@ -413,7 +454,7 @@ bool main_object_valid(void* object) {
         if (!pitch) return false;
         if (g_profile.yaw_parent == 0 && g_profile.yaw_object_type.empty()) {
             const bool yaw = g_profile.yaw_on_object() ? object_transform(g_yaw_object_path, object) != nullptr
-                                                       : float_address(g_yaw_path, object, axes.yaw);
+                                                       : yaw_address(object, axes.yaw);
             if (!yaw) return false;
         }
     }
@@ -423,7 +464,7 @@ bool main_object_valid(void* object) {
 bool yaw_object_valid(void* object) {
     if (g_profile.yaw_on_object()) return object_transform(g_yaw_object_path, object) != nullptr;
     uintptr_t address = 0;
-    return float_address(g_yaw_path, object, address);
+    return yaw_address(object, address);
 }
 
 // Look=: the first condition that doesn't hold, or "" when they all do (or none is set). One that can't be read is false.
@@ -551,8 +592,7 @@ public:
         pitch_body_ = yaw_object_body_ = nullptr;
         look_off_ = false;
         if (profile) {
-            // The yaw's own root: a float or an object of YawObjectType; YawParent hangs from the camera instead.
-            const bool yaw_float = g_profile.yaw_parent == 0 && !g_profile.yaw_on_object();
+            const bool yaw_field = g_profile.yaw_parent == 0 && !g_profile.yaw_on_object();
             root_ = g_main_object.get(main_object_valid);
             yaw_root_ = g_profile.yaw_parent > 0 || g_profile.yaw_object_type.empty() ? root_ : g_yaw_object.get(yaw_object_valid);
             axes_ = {};
@@ -563,12 +603,12 @@ public:
             } else if (found) {
                 found = g_profile.pitch_on_object() ? (pitch_body_ = object_transform(g_pitch_object_path, root_)) != nullptr
                                                     : float_address(g_pitch_path, root_, axes_.pitch);
-                if (found && yaw_float) found = float_address(g_yaw_path, yaw_root_, axes_.yaw);
+                if (found && yaw_field) found = yaw_address(yaw_root_, axes_.yaw);
                 if (found && g_profile.yaw_on_object())
                     found = (yaw_object_body_ = object_transform(g_yaw_object_path, yaw_root_)) != nullptr;
             }
             state_pitch_ = state_yaw_ = 0;
-            if (!found || !read_pitch(state_pitch_) || (yaw_float && !read_axis(axes_.yaw, g_profile.yaw_per_degree, state_yaw_))) {
+            if (!found || !read_pitch(state_pitch_) || (yaw_field && !read_yaw(axes_.yaw, state_yaw_))) {
                 lose_camera();
                 return f;
             }
@@ -689,14 +729,13 @@ public:
     bool apply(double pitch, double yaw) override {
         if (g_profile.enabled()) {
             if (look_off_) return false;
-            double current_pitch = 0, current_yaw = 0;
+            double current_pitch = 0;
             if (!pitch_body_ && (!read_axis(axes_.pitch, g_profile.pitch_per_degree, current_pitch) ||
                                  !write_axis(axes_.pitch, g_profile.pitch_per_degree, current_pitch + pitch)))
                 return false;
             if (yaw_body_) {
                 if (!turn_body(yaw)) return false;
-            } else if (!read_axis(axes_.yaw, g_profile.yaw_per_degree, current_yaw) ||
-                       !write_axis(axes_.yaw, g_profile.yaw_per_degree, current_yaw + yaw)) {
+            } else if (!turn_yaw_field(axes_.yaw, yaw)) {
                 return false;
             }
             // PitchObject=: after the yaw, which it may hang from (it is read again, so its world pitch turns locally).
@@ -730,7 +769,7 @@ public:
                 if (!camera_) return false;
                 yaw = unity::view_angles(rotation_).yaw;
             }
-            else if (!read_axis(axes_.yaw, g_profile.yaw_per_degree, yaw)) return false;
+            else if (!read_yaw(axes_.yaw, yaw)) return false;
             camera = reinterpret_cast<uintptr_t>(root_);
             return true;
         }
@@ -815,10 +854,11 @@ private:
                                                              : fov_axis_name(g_profile.zoom_axis));
         pitch_body_ = yaw_object_body_ = nullptr;
         look_off_ = false;
-        if (g_profile.enabled() && (g_profile.pitch_on_object() || g_profile.yaw_on_object() || !g_profile.look.empty()))
+        if (g_profile.enabled() && (g_profile.pitch_on_object() || g_profile.yaw_on_object() || g_profile.yaw_quaternion || !g_profile.look.empty()))
             log("unity: profile: pitch %s, yaw %s, %zu Look= condition(s)",
                 g_profile.pitch_on_object() ? "on PitchObject's Transform" : "a float",
-                g_profile.yaw_on_object() ? "on YawObject's Transform" : g_profile.yaw_parent > 0 ? "on YawParent" : "a float",
+                g_profile.yaw_on_object() ? "on YawObject's Transform" : g_profile.yaw_parent > 0 ? "on YawParent" :
+                g_profile.yaw_quaternion ? "on YawQuaternionPath" : "a float",
                 g_profile.look.size());
         g_pair_class = nullptr;
         g_main_object.reset(g_profile.object_type, g_profile.object_name);
@@ -981,7 +1021,7 @@ private:
         log("unity: the camera turned with the stick or mouse but %s didn't: it isn't the look state, looking again", what.c_str());
         const std::wstring& path = settings::profile_path();
         for (const wchar_t* key : {L"ObjectType", L"YawObjectType", L"ObjectName", L"YawObjectName", L"CameraField", L"PitchPath", L"YawPath", L"PitchPerDegree",
-                                   L"YawPerDegree", L"YawParent", L"PitchTransform", L"PitchObject", L"YawObject", L"YawFromCamera",
+                                   L"YawPerDegree", L"YawQuaternionPath", L"YawParent", L"PitchTransform", L"PitchObject", L"YawObject", L"YawFromCamera",
                                    L"Source"})
             WritePrivateProfileStringW(L"Unity", key, nullptr, path.c_str());
         std::string list = settings::profile_string(L"Unity", L"Rejected");

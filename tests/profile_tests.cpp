@@ -1825,6 +1825,20 @@ void test_unity_profile() {
     CHECK(std::abs(separate.pitch_per_degree - 0.0174533) < 1e-9 && separate.yaw_per_degree == -1);
     CHECK(!(separate == profile) && load_unity_profile(floats) == separate);
     CHECK(!separate.pitch_transform && !separate.yaw_from_camera);
+    // Valheim keeps pitch in degrees and yaw in a UnityEngine.Quaternion on the same player.
+    write_file(floats, "[Unity]\r\nObjectType=Player\r\nPitchPath=m_lookPitch\r\nYawQuaternionPath=m_lookYaw\r\n");
+    const auto valheim = load_unity_profile(floats);
+    CHECK(valheim.enabled() && valheim.yaw_quaternion && valheim.yaw_path == std::vector<std::string>{"m_lookYaw"});
+    CHECK(!separate.yaw_quaternion && !profile.yaw_quaternion);
+    {
+        using namespace gyro4all::unity;
+        Quaternion heading;
+        CHECK(!unpack_unit_rotation({}, heading));
+        CHECK(!unpack_unit_rotation({0, NAN, 0, 1}, heading));
+        CHECK(unpack_unit_rotation(to_native(from_euler(-15, 179, 11)), heading));
+        const auto angles = view_angles(from_native(to_native(add_turn(heading, 0, 3))));
+        CHECK(std::abs(angles.yaw + 178) < 1e-4 && std::abs(angles.pitch - 15) < 1e-4);
+    }
     // A yaw relative to a body the game turns itself, through a LinkedList (Firewatch's camera mode stack).
     write_file(floats, "[Unity]\r\nObjectType=vgCameraController\r\nPitchPath=cameraModeStack[vgCameraModeInstance].localOffset.y\r\n"
                        "PitchPerDegree=1\r\nYawPath=cameraModeStack[vgCameraModeInstance].localOffset.x\r\nYawFromCamera=1\r\n");

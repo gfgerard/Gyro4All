@@ -22,6 +22,15 @@ struct NativeQuaternion {
 inline Quaternion from_native(const NativeQuaternion& q) { return {q.x, q.y, q.z, q.w}; }
 inline NativeQuaternion to_native(const Quaternion& q) { return {float(q.x), float(q.y), float(q.z), float(q.w)}; }
 
+// An uninitialized managed field can still be all zeros before the player starts looking around.
+inline bool unpack_unit_rotation(const NativeQuaternion& value, Quaternion& rotation) {
+    const Quaternion q = from_native(value);
+    const double norm2 = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+    if (!(norm2 >= 0.99 && norm2 <= 1.01)) return false;
+    rotation = q;
+    return true;
+}
+
 inline Quaternion normalize(Quaternion q) {
     const double length = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
     if (!std::isfinite(length) || length < 1e-12) return {};
