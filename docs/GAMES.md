@@ -48,6 +48,7 @@
 | Dead Space (2023) | ✅ Works (tested on the Steam version) | Frostbite | x64 | Install next to `Dead Space.exe` in the game's main folder.|
 | Death Stranding Director's Cut | ✅ Works (tested on the Epic version & Steam) | Decima | x64 | Install next to `DeathStranding.exe`/`ds.exe` in the game's main folder.|
 | Death Stranding 2: On the Beach | ✅ Works (tested on the Steam version) | Decima | x64 | Install next to `DS2.exe` in the game's main folder. |
+| Deep Rock Galactic |  ✅ Works  | Unreal Engine 4 | x64 | Install next to the exe in `FSD\Binaries\Win64`. |
 | Deus Ex: Mankind Divided | ✅ Works (tested on the GOG version, 1.19) | Dawn | x64 | Install in `retail`, next to `DXMD.exe`. |
 | Dishonored (Definitive Edition) | ✅ Works (tested on the Epic version) | Unreal Engine 3 | x64 | Install in `Binaries\Win64`, next to `Dishonored.exe`. |
 | DOOM (2016) | ✅ Works (tested on the Steam version, Vulkan and OpenGL) | id Tech 6 | x64 | Install in the game's main folder, next to `DOOMx64vk.exe` and `DOOMx64.exe`. Gyro turns off in the pause menu, the map and during glory kills. Campaign only: never play multiplayer or SnapMap online with it. |
@@ -125,7 +126,6 @@
 | Star Wars Jedi: Fallen Order | ✅ Works | Unreal Engine 4 | x64 | |
 | Stellar Blade | ✅ Works | Unreal Engine 4 | x64 | Install next to the `*-shipping.exe` |
 | Subnautica | ✅ Works | Unity (Mono) | x64 | Install next to `Subnautica.exe` in the game's main folder. |
-| Tainted Grail: The Fall of Avalon | ⚠️ Works in first person (tested on the Steam version with a Steam Controller under Steam Input); third person and the bow's zoom not tested yet | Unity 6 (Mono) | x64 | Install next to `Fall of Avalon.exe` in the game's main folder (BepInEx mods can stay). Needs the profile provided. Gyro off on a mount, in dialogue and during finishers. |
 | Terminator: resistance | ✅ Works | Unreal Engine 4 | x64 | DX11: the `F10` panel isn't verified in this game yet |
 | Titanfall 2 | ✅ Works (tested on the EA app and Steam versions) | Source (Respawn) | x64 | EA app version: install in `bin\x64_retail`, **not** next to `Titanfall2.exe` (it never loads a `winmm.dll` from the main folder). Steam version: install next to `Titanfall2.exe` in the game's main folder (Steam's overlay, loaded even when it's turned off, takes Windows' own `winmm.dll` before the game would load the one in `bin\x64_retail`). If Gyro4All fails to load, close the game, go to **EA app → Settings → Application → In-game overlay → Turn it off** | 
 | Tomb Raider (2013) | ✅ Works (tested on the GOG version) | Foundation | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Needs win32 [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader): Next to `TombRaider.exe`: the ASI Loader's DLL named `xinput9_1_0.dll`, Gyro4All's `winmm.dll` renamed to `gyro4all.asi`. |

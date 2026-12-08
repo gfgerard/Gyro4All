@@ -71,6 +71,72 @@ or gyro to stick.
   - User's first session (same controller, in hand): the gyro turns the view; off on the horse, which is what the user
     wants (no shooting from horseback). Their report: the counter shows 60 but the camera feels like 30 while animations
     look smooth; they remember NVIDIA's 2x frame generation (Smooth Motion) on in this game before.
+- 2026-12-08 **DX12 panel closing by itself (GTA V Enhanced): fix written, not tested in game.** GyroLib's DX12 overlay
+  closes the panel when the owner thread publishes nothing for 250 ms. On some PCs the game's message loop stalls longer
+  than that unless window messages keep coming (moving the mouse keeps the panel open). While the panel is open, the
+  render worker now posts `WM_NULL` to the game window (at most one pending, every 8 ms). Second cause: installing the
+  inline mouse hooks on the first opening blocked that thread (286 ms frame); the first menu-key press now installs them
+  and the panel opens on the next frame. Opening with the pad shortcut still installs them after opening.
+- 2026-12-08 **Mafia: Definitive Edition (2020, Fusion Engine): camera input found by reading the exe, new engine
+  module `src/engines/fusion/` ("Fusion"). Runs in game (DualSense, Steam Input off for the game).**
+  GOG build, `mafiadefinitiveedition.exe` in the game's root beside `sds_retail\`, time stamp `0x6092B6F8`, x64, D3D11,
+  image base `0x140000000` with no ASLR. Not packed (`.text` entropy 6.4); imports XInput 9.1.0, DirectInput 8, `winmm.dll`
+  and `version.dll`. The engine grew out of Mafia II's Illusion Engine, but none of that module's signatures match. No RTTI, but the
+  reflection, Lua and evaluator names are in the exe. The thread that pumps window messages spins (~1.4 million empty
+  `PeekMessageW` a second).
+  - **Objects:** camera manager pointer at `exe+0x622e340` (cameras: pointers in `[+8, +0x10)`, aspect `+0x24`); update
+    `exe+0x9b5b70`, per camera `exe+0x9b51c0` (dt, paused). `C_Camera`: eye `+0x48`, target `+0x54`, up `+0x60`,
+    horizontal FOV on screen `+0x6c` (degrees), mode stack `[+0x1b0, +0x1b8)`, the top one drives the view. A mode: camera
+    `+0x60`, evaluator lists `+0x88`, `+0xa0` and `+0xb8`, view data `+0xd0`, this update's input `+0xd8`; its vtable
+    `+0x38` returns the `E_GCM_` id (PLAYER 9, COVER 11, AIM 12, MELEE 29, LADDER 52, SWIM 53), `+0x58` the FOV.
+  - **View data** (`mode+0xd0`): pivot `+0x158`, distance `+0x1ac`, direction pivot to eye `+0x1b4` (so the reverse of the
+    view) and the one before collisions and blends `+0x1c0`, yaw `+0x1cc`, pitch `+0x1d0` (radians: yaw = atan2(x, y),
+    growing turning right; pitch growing looking down), pitch limits `+0x224`/`+0x228`, yaw limits `+0x22c`/`+0x230` with
+    their flag `+0x234`, the 4:3 FOV `+0x1e0` (`exe+0x9abae0` widens it to the screen's aspect). `SetRotation(yaw, pitch)`
+    = `exe+0x9b4640`.
+  - **`ApplyInput`** (evaluator type `0x25`, constructor `exe+0x996170`, vtable `exe+0x4b6ac10`, run slot `+0x20` =
+    `exe+0x9a2640`): yaw and pitch of `+0x1c0`, plus the input's (`input+0`, `+4`, capped by a speed), clamped and
+    stored. Does nothing while `input+0x1f` or `data+0x220` is set. In every on-foot mode (PLAYER, AIM, COVER, MELEE, LADDER,
+    SWIM), in LIMITEDCONTROL and in some vehicle modes (which ones isn't known); the driving cameras use `CarFollow` or
+    `StickBasedInput` instead.
+  - **Module:** the run slot is hooked (constructor and run function found by signature, one match each); the turn is
+    added to `+0x1c0` right before the original reads it, so the game's own limits apply. Gate: view 1 while `ApplyInput`
+    has taken input in the last 150 ms. Zoom compensation: `C_Camera+0x6c` with the window's aspect, reference = the last
+    FOV unchanged for 0.6 s in PLAYER, or `ZoomReferenceFOV=`.
+  - Open: PLAYER starts with `ActivateFollowCam`, which turns the view by itself when there is no camera input for a
+    while (`input+0x27c`/`+0x280`, read by `exe+0x9aeba0`): the gyro doesn't count as input there.
+  - **In game (log):** hooked at the first gyro frame; the camera updates on the game thread. Modes seen: 9 on foot, 12
+    aiming. FOV on foot 96.4 horizontal = 64.4 vertical at 16:9.
+  - **The gyro stood still for some tenths of a second when a gun was drawn:** two causes. First, the blend between two modes. The camera's
+    update (`exe+0x9b51c0`) has two kinds of blend, and byte `C_Camera+0x320`, set in the constructor (`exe+0x9963d0`) and
+    cleared nowhere found, picks the second (`exe+0x9b6480`): every mode in the stack with a weight (`mode+0x70`) runs, oldest first, and the
+    view is the sum of their views by weight. Weights: `exe+0x99cff0`, over the new mode's `+0x78` seconds (0.15 into AIM, 0.35
+    back to PLAYER) with the curve in its `+0x80`. Each mode has its own direction, so the old mode took the whole gyro turn
+    and the new one none. Fix: each mode takes the whole turn (`TurnShares`, unit-tested); right but not enough. With kind 1 or 2
+    in the new mode's `+0x81` the old mode's view is replaced by a stored one (`mode+0x85`): not handled; on foot and aiming
+    it is 0. PLAYER, COVER and AIM can blend into another mode of their own kind (`exe+0x9affb0`).
+    Second, and the one that remained: "preserve aim" (`/config/game_camera/preserve_aim.xml`; object at `C_Camera+0x198`, vtable
+    `exe+0x4e74308`, process `exe+0x2b01990`, run right after the sum). Measured: AIM's direction stood still for ~0.35 s
+    from its start while PLAYER's turned. After a change of mode it counts down (`+0x44`, from the config's `+0x18`) and until
+    then sets the top mode's direction (`exe+0x2b01fa0`) to the one from a held world point, `C_Camera+0x23c`, to the pivot; `+0x5c` = it
+    did so on this update. Fix: its process is hooked and the held point turns around the pivot with the gyro. Works in game.
+    Dead end: turning the view shown last (`C_Camera+0x48`) by the weight `C_Camera+0x1cc`. That is the first blend
+    (`exe+0x9b5c30`), which doesn't run.
+  - **Scoped rifles, from the exe only:** no `E_GCM_` mode for a scope; the weapon data has a FOV factor and a look speed for it
+    (`m_FovModifierScope`, `m_ScopeMoveSensitivity`), so it is likely AIM, which the module covers. FPV (37) has no
+    `ApplyInput`: if the scope uses it, the log has "no camera takes the player's input" while scoped.
+  - **The view moved with the gyro while L1 was held, with no such activation set:** not Gyro4All (its log has the gyro's
+    share of the right stick at 0.00 with L1 pressed). Likely cause: Steam was running and its desktop layout for the
+    DualSense, which applies to games Steam didn't start, had the gyro as mouse on L1 (`gyro_to_mouse`,
+    `gyro_ratchet_button_mask` 0x100008 in `413080/controller_ps5.vdf`; the mask's 0x8 is the left bumper). Not yet
+    checked with Steam closed.
+
+- 2026-12-08 **Adapt to Zoom (`gyro.zoom_compensation`) on by default in new installs.** Set with the other mod defaults
+  in `start_gyro` before `gyrolib.ini` loads, for every view without a parent; GyroLib ignores it in views with no zoom
+  support. Existing installs keep their value: GyroLib writes the key for every such view, and resets a view found in the
+  file to its own defaults (off) before reading it. The panel's reset also returns to GyroLib's default, off. Not yet run
+  in a game.
+
     - What the mod does per frame, from the code: pitch goes into the game's own float, read in `ProcessUpdate` every
       frame; yaw into the hero's Transform before the frame. The hero moves with a `CharacterController` (no Rigidbody
       interpolation to break). The game sets `Time.fixedDeltaTime = max(0.0033, 0.033 * timeScale)`
@@ -140,7 +206,56 @@ or gyro to stick.
     foot, and in the sniper scope 45 easing down to 7.5 and back with the zoom. Zoom compensation: the shown camera's
     against 50; first person's against the widest seen (it has a FOV setting); none in a vehicle's first-person view. In
     game, Adapt to Zoom on: 50 on foot (gyro x1.000), 45 (x0.888) and 40 (x0.781), first person 46 of 49 (x0.931).
+  - 2026-12-08: as a passenger (taxi) the gyro turns the vehicle cameras (`exe+0x249fd30`, `exe+0x249a950`), with the default
+    view's settings. Passenger: the driver's seat of the ped's vehicle (ped `+0xd10`, vehicle `+0xca8`) holds another ped
+    (offsets read from a taxi just left: `+0xca8` held another ped, and the ped itself was at `+0xd40`, not `+0xca8`). Builds,
+    not yet run in game. A passenger aiming (L2) updates the vehicle aim camera (`exe+0x249f060`), which
+    took the drive-by view (hold L1): the default view now, untested.
+    The INI guard holds both files (run as `GTA5_Enhanced_BE.exe`).
+  - 2026-12-08: gyro off while the character-switch overlay shows (D-pad down held; found with `tools/camtrace/states.py`):
+    the scripts' time scale, float `exe+0x286ba54`, goes from 1 to 0.1. The game's time scale `exe+0x286ba40` is the lowest
+    of four: `+0x286ba50`, `+0x286ba54` (scripts, set by the native at `exe+0x536d457`), `+0x286ba58` and `+0x286ba5c`
+    (seemingly the special abilities). A script's own slow motion at 0.1 would also turn the gyro off. Builds, not yet
+    run in game.
+  - 2026-12-08: gyro off while the game has taken the camera's control away. The shooting range's menu is drawn over the
+    updating on-foot camera, with no cursor. Ped factory pointer `exe+0x434a958`, `+8` local ped (vtable `exe+0x2703400`),
+    `+0x10a8` player info (vtable `exe+0x2633290`), `+0x274` disabled-controls bits: 0 in play, 0x21 in that menu. Bit 0 is
+    taken as the camera's and 0x20 as the scripts' (inferred: the code at `exe+0x2b8fe` sets 0x80 and 1 separately). Builds,
+    not yet run in game.
+  - 2026-12-08: in cover the view bounced back from the gyro's turn until the right stick moved. Read from the code: the
+    third-person cameras' `exe+0x1cb460` turns the view to a heading and pitch relative to the ped (`+0x490`/`+0x494`, rates
+    `+0x498`/`+0x49c`) while bits 2 and 4 of `+0x4c0` are set, which the cover camera does on its first update
+    (`exe+0x2036c0`). It clears them when the view gets there (never, with the gyro moving) or when the player looks around
+    (bit 0x40 of `[camera+0x450]+0x98`), unless bits 0x10/0x20. The gyro now clears them too, after turning 2 degrees.
+    Builds, not yet run in game.
+  - 2026-12-08: with `StickFallback=0` the "camera wasn't found" notice showed at every start: `no_camera` is also reported
+    while the hooked cameras merely don't update (loading, menus). New `EngineFrame::no_camera_for_now`, set when the hooks
+    are in, skips it. Builds, not yet run in game.
+  - 2026-12-08: in cover at an edge (door, corner) the view still bounced back: the cover camera's springs (`+0x600`, in
+    `exe+0x203cc0`) run whenever bit 1 of `+0x658` is set, whatever the player does. `exe+0x202f70` sets it from the cover
+    state (pointer `exe+0x2e97778`): `+0x49c` (taken as going round a corner) or `+0x4a7`, read as 1 at such an edge
+    (`+0x498` = 1 in cover, `+0x49c` = 0). Once the gyro has turned the cover camera 2 degrees the hook calls the aim
+    camera's `exe+0x1fe7b0` instead and zeroes the springs, unless `+0x49c`. Builds, not yet run in game.
   - Open: the pause menu (the gyro as right stick there?); turrets.
+
+- 2026-12-06 **Horizon Zero Dawn Remastered 1.5.89.0 (Decima): orbit camera in the single-player session.**
+  The original Horizon local-player pattern `kHzdLocalPlayer` and the Forbidden West angle pattern `kCompAngles`
+  each had zero matches. The full guided scan was stopped after an RTTI search found one
+  `ThirdPersonPlayerCameraComponent` (`exe+0x1A08F00` vtable) and ten `CameraOrbitFollow` instances
+  (`exe+0x1A061D0` vtable). In gameplay `component+0x70` pointed straight to the active orbit object. Its matrix
+  at `mode+0x108` was orthonormal. A guarded 12-degree yaw write changed the stored heading from -55.01 to -43.01
+  and held for one second before restoration. The user saw a brief camera movement but could not estimate the turn.
+  The component float at `+0xE8` read 70.0. Zoom and sustained camera control still need an in-game check.
+  The Decima module now recognizes the exact Remastered executable and reuses the guarded component scan and the
+  Horizon orbit rotation code. The original game retains its local-player lookup. The focused detection check
+  reproduced two failures on the old code and passed all seven cases after the change. The local MSVC x64 build
+  passed 50 GyroLib tests, 1617 Gyro4All checks and 32 proxy checks. The installed proxy matched the build hash.
+  The game detected Decima, opened the F10 panel, acquired the orbit camera after loading a save and logged nonzero
+  applied pitch and yaw. Two live samples showed 71 and 91 camera updates/s. A separate read-only sample observed
+  two orbit modes with `component+0xE8` at 70.0 horizontal degrees. Visual smoothness and zoom compensation remain
+  unconfirmed. Controller was Steam Controller with SISR reported by the user; connection type was not recorded.
+  Review kept the original port's component-matrix write and right-stick nudge on the original route. Remastered
+  uses the checked orbit matrices during transitions. The live observations above precede this restriction.
 
 - 2026-12-06 **GTA V Enhanced (Epic, `GTA5_Enhanced.exe`): supported (third person, aiming, vehicles, first person on foot and in vehicles, cover, sniper scope, phone camera)**. From pull request 117
   (retwish), its own findings.
@@ -425,6 +540,101 @@ or gyro to stick.
     (`80 3D ? ? ? ? ? 74 4B E8 ? ? ? ? 84 C0`, +2), `CCutsceneManager::ms_State`
     (`83 3D ? ? ? ? ? 75 ? 83 F8 ? 75 ? F3 0F 10 05 ? ? ? ? EB`, +2); the last two from a summary, to check
     against the exe. No stored heading/pitch field found in the mods' sources.
+
+- 2026-12-06 **Mafia II: Definitive Edition (Illusion Engine): camera source found by reading the exe, new engine
+  module `src/engines/illusion/`.** Steam and GOG builds (same exe time stamp, `0x5EE8BA60`), x64, D3D11, image base
+  `0x140000000`. Not packed (`.text` entropy 6.4), no anti-debugging seen; XInput 1.4 and DirectInput 8 imports. No RTTI
+  for the game's classes (only PhysX/APEX middleware), but the Lua bindings name them: `C_GameCamera`, `C_Camera`,
+  `C_GameCameraMafia`, `C_RenderCamera`.
+  - **Route (static first, no debugger, no value search):** the Lua method table of the camera wrapper (`LockSetActor`,
+    `LockLookAt`, `SetCameraRotation`, `EnableFPV`, `LockControl`, `SetSensitivityMultiplier`; names at
+    `exe+0x1c72b00..`) gives `SetCameraRotation` = `exe+0xfcd040` -> `exe+0x1000420`, which turns a look-at point into
+    yaw and pitch in degrees and calls `C_Camera::SetRotation(yaw, pitch, relative)` = `exe+0x299e70`: the camera's
+    top state's virtual at vtable `+0xd0`. `GetPlayerMainCamera` (`exe+0xfcd400`) gives the singleton and the lookup.
+  - **Objects:** `C_GameCamera` singleton pointer at `exe+0x1cabdc8` (getter `exe+0x297ee0`); its cameras are the
+    pointers in `[+8, +0x10)`, a camera's id at `+0x140` (`C_GameCamera::GetCamera(id)` = `exe+0x297d00`; 1 = the
+    player's main camera). `C_Camera`: vtable `exe+0x19088f0`, state stack pointers in `[+0x148, +0x150)`, view matrix
+    3x4 at `+0x0c` (position in the 4th column: `+0x18`, `+0x28`, `+0x38`), horizontal FOV at `+0x60`, near-plane half
+    extents at `+0x288`/`+0x28c`. The stack's bottom state has vtable `exe+0x1861618` (its SetRotation is a stub,
+    `exe+0x299ec0`); alone on the stack in the main menu and while a save loads.
+  - **The player camera state** (vtable `exe+0x18f08a0`, SetRotation `exe+0xe807b0`): yaw `+0x22c` and pitch `+0x230`,
+    float radians, yaw kept in [-pi, pi] and growing turning right, pitch growing looking down. Also: orbit distance
+    `+0x4c`, the blended mode parameters from `+0x4c` (FOV for 4:3 at `+0x5c`, pitch limits in degrees at `+0x60` min
+    and `+0x64` max: -63.36/26.64 standing, -65.52/61.2 zoomed), camera position `+0x190`, target position `+0x220`,
+    time in the current mode `+0x234` (resets on a mode change), a running clock `+0x238`, current horizontal FOV in
+    degrees `+0x240` (80.73 at 16:9 for the config's 65.04: the config's FOV is the 4:3 one, widened by the aspect;
+    58.11 zoomed), mode index `+0x264` in the order of `/config/gameCamera/playerCamera.xml` (Stay 0, StayAim, Run,
+    RunAim, Crouch, CrouchAim, CrouchRun, CrouchRunAim, Sprint 8, ZoomStay 9, ZoomRun, ZoomCrouch, ZoomCrouchRun,
+    Fight, Climb; 0 -> 9 seen with the aim button, unarmed; the other indices are the list's order, not seen).
+  - **Write test (from outside, then through the module):** a write to yaw or pitch is kept and the view follows in
+    the same frame (+40 degrees yaw: the view turned right; +25 degrees pitch: it looked down). The game clamps the
+    pitch to the mode's limits on its next update. The mode blend (FOV, distance) takes about 0.35 s.
+  - **Pause and cutscenes:** the state's clock (`+0x238`) stands still in the pause menu and during cutscenes (the
+    chapter's opening cutscene plays with the player state still on top of the stack and its angles reset to -pi/0);
+    it runs in play. The word at `C_Camera+0x1fc` is 2 in play and 3 while paused, in a cutscene and also while
+    zooming: not used.
+  - **Module** (`IllusionEngine`, "Illusion"): detected by an exe named `Mafia II*` next to `sds\`. Player camera
+    signatures, one match each: the singleton from `C_GameCamera`'s creation (`48 89 08 48 89 48 08 48 89 48 10 48 89 48 18 EB ?? 48
+    8B C1 48 8B C8 48 89 05 <disp32> E8`) and the stores in the player state's SetRotation (`F3 0F 11 83 <yaw> F3 44 0F
+    11 93 <pitch> F3 0F 10 83 <yaw> 44 0F 2F E8`), which identify the player state by its vtable's `+0xd0` entry and
+    must give `+0x22c`/`+0x230`; otherwise (another build) the gyro goes to the game as right stick. View 1 while the
+    player state is on top, paused while its clock hasn't moved for 150 ms; no view in other states (their vtable is
+    logged). Zoom compensation: current FOV from `+0x240` with the window's aspect, reference = the last FOV settled
+    (0.6 s in a mode) in a mode that neither aims nor sprints, or `ZoomReferenceFOV=`.
+  - **The cover camera state** (vtable `exe+0x18f0b70`, constructor `exe+0xe622d0`; its SetRotation slot is the base
+    stub `exe+0x299ec0`, so the Lua `SetCameraRotation` does nothing in cover): yaw `+0x64`, pitch `+0x68`, float
+    radians, the same senses as the player state's (yaw = atan2(-forward.x, -forward.y) of `C_Camera`'s matrix, pitch
+    growing looking down). The game clamps the pitch on each update (`exe+0xe89db0`; limits in degrees at `+0xb8` and
+    `+0xbc`). Found by comparing its floats with the real camera's direction (read-only, hero in cover), then write-tested from outside: +15 degrees yaw and +8 pitch were kept and the camera's matrix followed exactly.
+    Also: clocks at `+0x6c`, `+0x98` and `+0x160` (all three stand still in the pause menu), the reversed view
+    direction at `+0x7c`, current horizontal FOV `+0x88` (79.69 in cover against 80.73 on foot; equals
+    `C_Camera+0x60`), eye and target positions at `+0x40`/`+0x4c` and again at `+0x180`.
+  - **Module:** the cover state is the default view too, found by the vtable its constructor stores (signature `48 89
+    71 10 48 8D 05 <disp32> 48 89 01 0F 57 DB 89 71 18 48 8B D9 40 88 71 1C C7 41 08 01 00 00 00`, one match), gate
+    clock `+0x6c`; zoom compensation there uses the unzoomed FOV from before taking cover.
+  - **Other states on top (no gyro):** the driving camera, vtable `exe+0x18f0f08`; briefly on foot, `exe+0x1851710`,
+    `exe+0x1851828` and `exe+0x18ef900` (what they are is not known).
+  - **FOV (16:9, status lines):** on foot 80.7 horizontal = 51.1 vertical, aiming 58.1 = 34.7 (gyro x0.654); aiming from
+    cover 51.6 = 30.4 and 36.6 = 21.1.
+  - **Sprint took over the unzoomed reference:** `mode=8` (Sprint) was at 96.5 horizontal once (80.7 the other
+    times: the FOV widens while running), and the reference followed it (`unzoomed 64.4`): an aim right
+    after a sprint would have been scaled x0.50 instead of x0.65. Sprint is no longer a reference mode
+    (`is_reference_mode`, unit-tested). Other FOVs seen: `mode=0` at 60.0 and `mode=9` at 41.4 (same 0.65 ratio, so
+    another camera set, probably indoors); the reference follows those.
+  - **In game** (Steam version, Steam Controller under Steam Input, connection not noted; built with GyroLib 1.4.0): the
+    gyro turns the view on foot, aiming and in cover; off in the pause menu, cutscenes and cars. Not tested: flick stick.
+  - Open: shooting from a car. The 150 ms pause lag lets a turn made right at the pause show when the game resumes
+    (`shortcut:` note in the code).
+
+- 2026-12-06 **Mafia II: Definitive Edition crashed at start with Gyro4All (ReShade as `dxgi.dll`, Steam overlay, NVIDIA
+  `NvPresent64.dll`); two fixes in `overlay.cpp`.** D3D11, Illusion Engine, x64 (`Mafia II Definitive Edition.exe` in
+  `pc\`). The game runs without Gyro4All. WER dumps read without a debugger (Python `minidump`: return addresses of the
+  faulting stack by module; dbghelp's `SymFromAddr` for our PDB).
+  - **Crash 1: stack overflow `0xC00000FD`** ~1 s in, ~7,960 cycles of `hk_resize` (ResizeBuffers 2, 2560x1440, format
+    28, flags 0x802) on the game thread, first called from `NvPresent64.dll+0x450E6`. NVIDIA's driver layer NvPresent64
+    (window class `InvisibleWindowClassNvPresent`; Smooth Motion) makes **two real swapchains inside one
+    CreateSwapChainForHwnd** of the game: the game's, and one for its own invisible window. The first was captured
+    nested (`on_other_swapchain`), which patched dxgi's shared swapchain vtable at once; the second creation was nested
+    too, so `unhook_swapchain_slots` did nothing (`g_sc_creating` already > 0) and Steam's overlay detoured our hooks
+    (the 2026-10-23 Metro loop, here on slot 13). Fix: `patch_swapchain_slot` sets a hook aside right away when a
+    creation is in progress; `rehook_swapchain_slots` puts it in when the outermost creation returns.
+  - **Crash 2 (behind the first): access violation in `ntdll` under `nvcuda64.dll` / `NvPresent64.dll`** at the game's
+    first ResizeBuffers, ~3 s in. NvPresent64 detours the code of the function it finds in the System32 factory's
+    CreateSwapChain / CreateSwapChainForHwnd slots (`describe_function`: our hook "starts with a jump"; our body's
+    caller `NvPresent64.dll+0x3844E`, and `+0x384FF` for its second swapchain). ReShade 6.6.1 gives the game a proxy
+    factory, so the same `hk_create_swapchain_hwnd` sat in two vtables (ReShade's proxy: the game's factory import; the
+    System32 one: `ensure_native_factory`) and NvPresent's detour ran at both levels: four real swapchains instead of
+    two, and ReShade wrapped NvPresent's own one (a second runtime, `ReShade2.ini` in `ReShade.log`). Without Gyro4All
+    ReShade logs one CreateSwapChainForHwnd. Fix: the System32 factory hooked under a wrapper gets its own functions
+    (`hk_native_create_swapchain`, `hk_native_create_swapchain_hwnd`, same body `create_swapchain[_hwnd]`), so a detour
+    of one never runs for the other vtable.
+  - Not a fault: of NvPresent's three ResizeBuffers per resize, the middle one returns `0x887A0001` also when all works.
+  - **In game** (title screen, 75 s; Steam Controller under Steam Input, Steam overlay on, ReShade 6.6.1,
+    NVIDIA driver 621.14): no crash, two swapchains captured, the panel moves to the one that presents, D3D11 panel
+    ready. Not tested: the panel opened with F10, other pads. Unit test `test_slot_set_aside` (com.hpp's set-aside and
+    rehook).
+  - Tool note: in a shell where Git Bash's `grep -qiF` aborts (exit 134), `build-gyro4all.sh` takes it for a stale
+    CMake cache and deletes the build folder on every run.
 
 - 2026-12-06 **GyroLib 1.4.1 (finer active calibration time, GyroLib issue #3).** Only change since 1.4.0 (commit
   `6d5e54b`): `calibration.active_time_constant_s` now takes 0.5-30 s in 0.25 s steps (was 1-30 in 1 s steps; default 8
@@ -5552,6 +5762,17 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
     (as Unity's `yaw_between_about` does for Outer Wilds); the recenter levels against the surface the same way. The
     turn's math moved from `ue.cpp` into that header (no game access), with unit tests (floor, wall, the pitch limit,
     straight up a wall).
+- 2026-12-08 **`GyroOffHoldMs`** (`host.cpp`, `load_off_buttons`): the hold time of `GyroOffButtons`, 0 to 2000 ms,
+  default 200 (the old fixed value); slider in the settings window, applies on save. `StickCameraPassButtons` keeps its
+  fixed 200 ms. Not yet run in game.
+- 2026-12-05 **Sensitivity profile trigger thresholds.** `load_sensitivity_profiles` reads
+  `AdsProfileTriggerThreshold`, `AltAdsProfileTriggerThreshold`, and `OtherProfileTriggerThreshold` as percentages from
+  1 to 100. The 24.4% default preserves the old SDL cutoff (> 8000). At 100%, `update_sensitivity_profiles` treats
+  only SDL's full-scale trigger value (32767) as pressed. Use Hold with L2 for full-pull-only ADS. Other callers of
+  `profile_button_down` keep the existing cutoff. The settings window shows a slider per profile while its button is a
+  trigger (`profile_row`, translated). The profiles' buttons, modes and thresholds now apply on save, without a restart
+  (`check_settings_file` calls `load_sensitivity_profiles(false)`): all three views are always registered with GyroLib,
+  so a changed button or mode only resets the profile's state and rewrites its tab's texts.
 - 2026-12-05 **Vanquish: addresses read from the game's code by signature** (`vanquish_engine.cpp`, `resolve()`), since
   another build of the game didn't match the PE-timestamp check (gyro as right stick there). Nothing is used as a fixed
   RVA any more; checked offline against the 0x591EF281 exe (each signature resolves to the addresses found before):

@@ -78,6 +78,7 @@ std::wstring exe_dir(const std::wstring& exe_path) {
 }
 
 bool decima_layout(const std::wstring& exe_path) {
+    if (is_hzd_remastered_executable(exe_path)) return true;
     const size_t slash = exe_path.find_last_of(L"\\/");
     const std::wstring dir = exe_dir(exe_path);
     if (nixxes_layout(dir)) return true;
@@ -238,6 +239,7 @@ constexpr const char* kCompAngles =
     "C5 F8 11 83 ?? ?? ?? ?? C5 FB 10 83 ?? ?? ?? ?? C4 E3 79 21 83 ?? ?? ?? ?? 20 C5 F8 59 05";
 
 constexpr const char* kCompClass = ".?AVThirdPersonPlayerCameraComponent@@";
+constexpr const char* kOrbitClass = ".?AVCameraOrbitFollow@@";
 constexpr uint32_t kCompFov = 0xE0;  // float degrees, the camera component's current FOV (see read_comp_frame)
 
 struct CompAngles {
@@ -515,7 +517,7 @@ uintptr_t hzd_camera_mode(const HzdLayout& l, std::string* why = nullptr, uintpt
     }
     const uintptr_t mode = qrdp(comp + 0x70);
     if (!mode) return fail("no camera mode (component+0x70)");
-    if (!is_class(mode, ".?AVCameraOrbitFollow@@")) return fail("camera mode isn't CameraOrbitFollow");
+    if (!is_class(mode, kOrbitClass)) return fail("camera mode isn't CameraOrbitFollow");
     if (!is_class(comp, ".?AVThirdPersonPlayerCameraComponent@@")) return fail("component isn't ThirdPersonPlayerCameraComponent");
     if (!is_class(soldier, ".?AVSoldier@@")) return fail("soldier isn't Soldier");
     if (component) *component = comp;
@@ -614,7 +616,8 @@ public:
             searched_ = true;
             wchar_t path[MAX_PATH] = L"";
             GetModuleFileNameW(nullptr, path, MAX_PATH);
-            hzd_ = lower(path).find(L"horizonzerodawn") != std::wstring::npos;
+            hzd_remastered_ = is_hzd_remastered_executable(path);
+            hzd_ = hzd_remastered_ || lower(path).find(L"horizonzerodawn") != std::wstring::npos;
             nixxes_ = !hzd_ && nixxes_layout(exe_dir(path));
             // Nixxes ports: Death Stranding 2's DSCameraMode when the exe has that class and its angle code, else
             // Horizon Forbidden West's camera component.
@@ -626,10 +629,11 @@ public:
                 g_hzd_search.vtable_looked = true;
                 log("decima: %s's vtable %s", kDsModeClass, mem::module_offset(ds_vtable).c_str());
             }
-            found_ = hzd_ ? find_hzd_layout(hzd_layout_)
-                     : ds2_ ? true
-                     : nixxes_ ? find_comp_angles(comp_angles_)
-                               : find_layout(layout_);
+            if (hzd_remastered_) found_ = true;
+            else found_ = hzd_ ? find_hzd_layout(hzd_layout_)
+                         : ds2_ ? true
+                         : nixxes_ ? find_comp_angles(comp_angles_)
+                                   : find_layout(layout_);
         }
         if (hzd_) return read_hzd_frame();
         if (ds2_) return read_ds2_frame();
@@ -708,13 +712,17 @@ private:
                std::isfinite(pitch) && std::isfinite(heading) && std::fabs(pitch) < 1.6f && std::fabs(heading) < 1000.f;
     }
 
-    EngineFrame read_comp_frame() {
-        EngineFrame f;
+    void update_camera_component() {
         if (comp_ && !is_class(comp_, kCompClass)) comp_ = 0;
         if (!comp_ && found_) {
             if (const uintptr_t r = g_hzd_search.result.exchange(0); r && is_class(r, kCompClass)) comp_ = r;
             else g_hzd_search.start();
         }
+    }
+
+    EngineFrame read_comp_frame() {
+        EngineFrame f;
+        update_camera_component();
         float pitch = 0, heading = 0;
         mode_ = comp_ && comp_angles(comp_, pitch, heading) ? comp_ : 0;
         if (mode_ != logged_mode_) {
@@ -792,7 +800,16 @@ private:
     EngineFrame read_hzd_frame() {
         EngineFrame f;
         std::string why = found_ ? "" : "no local player getter";
-        mode_ = found_ ? hzd_camera_mode(hzd_layout_, &why, &comp_) : 0;
+        if (hzd_remastered_) {
+            // Remastered keeps the orbit mode at component+0x70 and the rotation at mode+0x108.
+            // Locate the unique component by its vtable, as in Forbidden West.
+            update_camera_component();
+            const uintptr_t orbit = comp_ ? qrdp(comp_ + 0x70) : 0;
+            mode_ = orbit && is_class(orbit, kOrbitClass) ? orbit : 0;
+            if (!mode_) why = "waiting for the Remastered orbit camera";
+        } else {
+            mode_ = found_ ? hzd_camera_mode(hzd_layout_, &why, &comp_) : 0;
+        }
         float m[9];
         if (mode_ && !hzd_matrix(mode_, m)) {
             mode_ = 0;
@@ -813,8 +830,10 @@ private:
         if (mode_ && last_mode_ && mode_ != last_mode_) {
             left_mode_ = last_mode_;
             left_until_ = GetTickCount64() + kHzdBlendMs;
-            hold_until_ = GetTickCount64() + kHzdHoldMs;
-            if (++holds_ == 0) holds_ = 1;
+            if (!hzd_remastered_) {  // the original port's component matrix and stick nudge
+                hold_until_ = GetTickCount64() + kHzdHoldMs;
+                if (++holds_ == 0) holds_ = 1;
+            }
         }
         if (mode_) last_mode_ = mode_;
         if (!mode_) return f;
@@ -838,7 +857,7 @@ private:
     bool apply_hzd(double pitch, double yaw) {
         if (!mode_) return false;
         if (left_mode_ && left_mode_ != mode_ && GetTickCount64() < left_until_ &&
-            is_class(left_mode_, ".?AVCameraOrbitFollow@@"))
+            is_class(left_mode_, kOrbitClass))
             turn_hzd_mode(left_mode_, pitch, yaw);
         if (comp_ && GetTickCount64() < hold_until_) turn_hzd_matrix(comp_ + kHzdComponentMatrix, pitch, yaw);
         return turn_hzd_mode(mode_, pitch, yaw);
@@ -912,7 +931,7 @@ private:
     HzdLayout hzd_layout_;
     std::string logged_why_;
     CompAngles comp_angles_;
-    bool searched_ = false, found_ = false, hzd_ = false, nixxes_ = false, ds2_ = false;
+    bool searched_ = false, found_ = false, hzd_ = false, hzd_remastered_ = false, nixxes_ = false, ds2_ = false;
     uintptr_t mode_ = 0, logged_mode_ = 0;
     // HZD: the orbit mode the camera left and until when it is still turned with the current one (see apply_hzd).
     uintptr_t left_mode_ = 0, last_mode_ = 0;

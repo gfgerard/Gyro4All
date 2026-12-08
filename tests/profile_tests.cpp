@@ -4,7 +4,11 @@
 // aim-camera verdict (unity_profile.cpp, unity_aim.hpp) and zoom compensation (zoom.hpp). Built with Gyro4All (target
 // gyro4all_tests); run with tools/test-gyro4all.sh.
 #include "camera_match.hpp"
+#include "com.hpp"
+#include "decima.hpp"
 #include "fov.hpp"
+#include "fusion_camera.hpp"
+#include "illusion_camera.hpp"
 #include "sensor_pacer.hpp"
 #include "stick_camera.hpp"
 #include "stick_fallback.hpp"
@@ -2233,9 +2237,78 @@ void test_unity_pitch_state() {
     CHECK(empty.hopeless());
 }
 
+// A slot hook set aside right after it is patched (overlay.cpp's patch_swapchain_slot inside a swapchain creation): a
+// hooker reading the vtable meanwhile sees the original, and what it writes there becomes our original afterwards.
+void test_slot_set_aside() {
+    int original = 0, hook = 0, foreign = 0;
+    void* vtable[2] = {&original, &original};
+    void* object = vtable;  // a COM object: its first field points to the vtable
+    void* saved = nullptr;
+    CHECK(com::patch_slot(vtable, 0, &hook, &saved) && saved == &original && vtable[0] == &hook);
+    CHECK(com::unhook_slot(&vtable[0], &hook) && vtable[0] == &original);
+    CHECK(!com::unhook_slot(&vtable[0], &hook));  // aside already
+    CHECK(com::rehook_slot(&vtable[0], &hook) == nullptr && vtable[0] == &hook);
+    CHECK(com::original_of(&object, 0, static_cast<void*>(nullptr)) == &original);
+    CHECK(com::unhook_slot(&vtable[0], &hook));
+    vtable[0] = &foreign;
+    CHECK(com::rehook_slot(&vtable[0], &hook) == &foreign && vtable[0] == &hook);
+    CHECK(com::original_of(&object, 0, static_cast<void*>(nullptr)) == &foreign);
+}
+
+// Illusion (Mafia II): which player camera modes zoom, and the yaw kept in [-pi, pi].
+void test_illusion_camera() {
+    using namespace gyro4all::illusion;
+    for (uint32_t mode : {1u, 3u, 5u, 7u, 9u, 10u, 11u, 12u}) CHECK(is_aim_mode(mode));
+    for (uint32_t mode : {0u, 2u, 4u, 6u, 8u, 13u, 14u, 15u, 0xFFFFFFFFu}) CHECK(!is_aim_mode(mode));
+    CHECK(is_reference_mode(0) && is_reference_mode(2) && !is_reference_mode(8) && !is_reference_mode(9));
+    CHECK(wrap_pi(1.0f) == 1.0f && wrap_pi(-3.0f) == -3.0f);
+    CHECK(std::fabs(wrap_pi(3.2f) - (3.2f - 6.2831853f)) < 1e-5f);
+    CHECK(std::fabs(wrap_pi(-3.2f) - (6.2831853f - 3.2f)) < 1e-5f);
+}
+
+// Fusion (Mafia: Definitive Edition): turning the camera's stored direction.
+void test_fusion_camera() {
+    using namespace gyro4all::fusion;
+    const auto near_to = [](const float (&d)[3], float x, float y, float z) {
+        return std::fabs(d[0] - x) < 1e-5f && std::fabs(d[1] - y) < 1e-5f && std::fabs(d[2] - z) < 1e-5f;
+    };
+    float d[3] = {0, 1, 0};
+    CHECK(turn_direction(d, 1.5707963f, 0) && near_to(d, 1, 0, 0));           // right: from y towards x
+    CHECK(turn_direction(d, 0, 0.5235988f) && near_to(d, 0.8660254f, 0, 0.5f));  // the eye rises
+    CHECK(turn_direction(d, 3.1415927f, -0.5235988f) && near_to(d, -1, 0, 0));
+    CHECK(turn_direction(d, 0, 9) && d[2] < 1 && d[2] > 0.999f && d[0] < 0);  // never over the pole
+    float none[3] = {0, 0, 0}, bad[3] = {NAN, 1, 0};
+    CHECK(!turn_direction(none, 1, 1) && !turn_direction(bad, 1, 1) && near_to(none, 0, 0, 0));
+    float point[3] = {10, 5, 2};  // ahead of the pivot (the direction runs back from it): turned right around it
+    const float pivot[3] = {10, 15, 2};
+    CHECK(turn_point(point, pivot, 1.5707963f, 0) && near_to(point, 0, 15, 2));
+    // Two modes blending: each takes the whole turn; one new or idle for a while starts from now.
+    TurnShares shares;
+    float yaw = 9, pitch = 9;
+    const auto takes = [&](uintptr_t mode, double total_yaw, double total_pitch, uint64_t now, float y, float p) {
+        shares.take(mode, total_yaw, total_pitch, now, 150, yaw, pitch);
+        return std::fabs(yaw - y) < 1e-6f && std::fabs(pitch - p) < 1e-6f;
+    };
+    CHECK(takes(0x1000, 5, 2, 1000, 0, 0) && takes(0x1000, 5.5, 1.75, 1010, 0.5f, -0.25f));
+    CHECK(takes(0x2000, 5.5, 1.75, 1010, 0, 0));
+    CHECK(takes(0x1000, 6, 2, 1020, 0.5f, 0.25f) && takes(0x2000, 6, 2, 1020, 0.5f, 0.25f));
+    CHECK(takes(0x2000, 7, 2, 1030, 1, 0) && takes(0x1000, 8, 2, 1180, 0, 0) && takes(0x1000, 8.5, 2, 1190, 0.5f, 0));
+    for (uintptr_t mode = 0x3000; mode < 0x3007; ++mode) CHECK(takes(mode, 9, 2, 1200, 0, 0));  // 0x1000 stays
+    CHECK(takes(0x1000, 9, 2, 1210, 0.5f, 0) && takes(0x2000, 9, 2, 1210, 0, 0));
+}
+
+void run_profile_trigger_tests(int& checks, int& failed);
 void run_update_rotation_x86_tests(int& checks, int& failed);  // update_rotation_x86_tests.cpp
 
 int main() {
+    test_slot_set_aside();
+    test_illusion_camera();
+    test_fusion_camera();
+    CHECK(decima::is_hzd_remastered_executable(L"HorizonZeroDawnRemastered.exe"));
+    CHECK(decima::is_hzd_remastered_executable(L"games\\HORIZONZERODAWNREMASTERED.EXE"));
+    CHECK(!decima::is_hzd_remastered_executable(L"games/HorizonZeroDawn.exe"));
+    CHECK(!decima::is_hzd_remastered_executable(L"HorizonZeroDawnRemastered.exe/Other.exe"));
+    CHECK(!decima::is_hzd_remastered_executable(L"HorizonZeroDawnRemasteredLauncher.exe"));
     test_unity_pitch_state();
     test_unity_profile();
     test_unity_aim_check();
@@ -2332,6 +2405,7 @@ int main() {
     test_surface_turn_wall();
     test_surface_turn_pitch_limit();
     test_surface_turn_straight_up_a_wall();
+    run_profile_trigger_tests(g_checks, g_failed);
     run_update_rotation_x86_tests(g_checks, g_failed);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

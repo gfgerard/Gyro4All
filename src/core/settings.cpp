@@ -78,12 +78,13 @@ const char kCoreSettings[] =
     ";     (Xbox or PlayStation: RB = R1) Example: RB,LB\r\n"
     ";StickCameraPassButtons=\r\n"
     "\r\n"
-    "; Buttons that, held +200 ms, stop the gyro until released (e.g. a weapon wheel held open), comma-separated.\r\n"
+    "; Buttons that, held for GyroOffHoldMs (0 to 2000 ms), stop the gyro until released (e.g. a weapon wheel held open), comma-separated.\r\n"
     ";     Same names as the sensitivity profiles below. Example: Y (Triangle)\r\n"
     ";GyroOffButtons=\r\n"
+    ";GyroOffHoldMs=200\r\n"
     "\r\n"
     "\r\n"
-    "; Zoom compensation: switch \"Adapt to Zoom\" on in the F10 panel's main tab and the gyro slows down as the game\r\n"
+    "; Zoom compensation: with \"Adapt to Zoom\" on in the F10 panel's main tab, the gyro slows down as the game\r\n"
     ";     zooms in. The values below are the defaults: remove the ; to change them (here or in a game's profile).\r\n"
     ";     They apply on save.\r\n"
     "; ZoomReferenceFOV: the game's field of view when not aiming, horizontal degrees (as most games' FOV setting).\r\n"
@@ -115,14 +116,18 @@ const char kCoreSettings[] =
     ";     A profile needs both its button and its mode (until then its tab says \"- disabled\"). \r\n"
     ";     Mode: Hold = while the button is held, Toggle = from one press to the next.\r\n"
     ";     Buttons: LT RT LB RB LS RS A B X Y (or L2 R2 L1 R1 L3 R3 Cross Circle Square Triangle),\r\n"
-    ";     Back Start Up Down Left Right Touchpad Misc LP1 LP2 RP1 RP2 (paddles). Restart the game after a change.\r\n"
+    ";     Back Start Up Down Left Right Touchpad Misc LP1 LP2 RP1 RP2 (paddles). Changes apply on save.\r\n"
     ";     Example: AdsProfileButton=LT and AdsProfileMode=Hold.\r\n"
+    ";     For LT/L2 or RT/R2, enter a trigger threshold from 1 to 100 percent. 100 requires a full pull.\r\n"
     "AdsProfileButton=\r\n"
     "AdsProfileMode=\r\n"
+    ";AdsProfileTriggerThreshold=24.4\r\n"
     "AltAdsProfileButton=\r\n"
     "AltAdsProfileMode=\r\n"
+    ";AltAdsProfileTriggerThreshold=24.4\r\n"
     "OtherProfileButton=\r\n"
-    "OtherProfileMode=\r\n";
+    "OtherProfileMode=\r\n"
+    ";OtherProfileTriggerThreshold=24.4\r\n";
 
 }  // namespace
 
