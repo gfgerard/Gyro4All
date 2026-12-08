@@ -69,11 +69,12 @@ else()
     add_subdirectory(engines/foundation)
     add_subdirectory(engines/genome)
     add_subdirectory(engines/illusion)
+    add_subdirectory(engines/fusion)
     add_subdirectory(engines/halo)
     add_subdirectory(engines/unity)
     set(GYRO4ALL_ENGINES gyro_unreal gyro_re gyro_frostbite gyro_idtech gyro_source gyro_unreal3 gyro_foura gyro_swarm
         gyro_cryengine gyro_glacier gyro_northlight gyro_asura gyro_rage gyro_red gyro_platinum gyro_dawn gyro_decima
-        gyro_toylogic gyro_foundation gyro_genome gyro_illusion gyro_halo gyro_unity)
+        gyro_toylogic gyro_foundation gyro_genome gyro_illusion gyro_fusion gyro_halo gyro_unity)
     set(GYRO4ALL_REGISTRY engine_registry.cpp)
 endif()
 # panel/: gyro4all.dll, the settings panel for non-DX12 games (dynamic CRT, loaded by winmm.dll only when needed).
@@ -108,7 +109,7 @@ else()
     # MinHook's own code, unchanged: its C4701 (a variable /W4 can't prove set) isn't ours.
     set_source_files_properties(../tests/hde32_x64.c PROPERTIES COMPILE_OPTIONS /wd4701)
 endif()
-target_include_directories(gyro4all_tests PRIVATE core engines/unrealEngine engines/unity engines/decima engines/illusion "${MINHOOK_DIR}/src/hde")
+target_include_directories(gyro4all_tests PRIVATE core engines/unrealEngine engines/unity engines/decima engines/illusion engines/fusion "${MINHOOK_DIR}/src/hde")
 target_link_libraries(gyro4all_tests PRIVATE minhook)
 target_compile_definitions(gyro4all_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE
                            "GYRO4ALL_VERSION=\"${PROJECT_VERSION}\"")

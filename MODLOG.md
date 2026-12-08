@@ -5,6 +5,60 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-08 **Mafia: Definitive Edition (2020, Fusion Engine): camera input found by reading the exe, new engine
+  module `src/engines/fusion/` ("Fusion"). Runs in game (DualSense, Steam Input off for the game).**
+  GOG build, `mafiadefinitiveedition.exe` in the game's root beside `sds_retail\`, time stamp `0x6092B6F8`, x64, D3D11,
+  image base `0x140000000` with no ASLR. Not packed (`.text` entropy 6.4); imports XInput 9.1.0, DirectInput 8, `winmm.dll`
+  and `version.dll`. The engine grew out of Mafia II's Illusion Engine, but none of that module's signatures match. No RTTI, but the
+  reflection, Lua and evaluator names are in the exe. The thread that pumps window messages spins (~1.4 million empty
+  `PeekMessageW` a second).
+  - **Objects:** camera manager pointer at `exe+0x622e340` (cameras: pointers in `[+8, +0x10)`, aspect `+0x24`); update
+    `exe+0x9b5b70`, per camera `exe+0x9b51c0` (dt, paused). `C_Camera`: eye `+0x48`, target `+0x54`, up `+0x60`,
+    horizontal FOV on screen `+0x6c` (degrees), mode stack `[+0x1b0, +0x1b8)`, the top one drives the view. A mode: camera
+    `+0x60`, evaluator lists `+0x88`, `+0xa0` and `+0xb8`, view data `+0xd0`, this update's input `+0xd8`; its vtable
+    `+0x38` returns the `E_GCM_` id (PLAYER 9, COVER 11, AIM 12, MELEE 29, LADDER 52, SWIM 53), `+0x58` the FOV.
+  - **View data** (`mode+0xd0`): pivot `+0x158`, distance `+0x1ac`, direction pivot to eye `+0x1b4` (so the reverse of the
+    view) and the one before collisions and blends `+0x1c0`, yaw `+0x1cc`, pitch `+0x1d0` (radians: yaw = atan2(x, y),
+    growing turning right; pitch growing looking down), pitch limits `+0x224`/`+0x228`, yaw limits `+0x22c`/`+0x230` with
+    their flag `+0x234`, the 4:3 FOV `+0x1e0` (`exe+0x9abae0` widens it to the screen's aspect). `SetRotation(yaw, pitch)`
+    = `exe+0x9b4640`.
+  - **`ApplyInput`** (evaluator type `0x25`, constructor `exe+0x996170`, vtable `exe+0x4b6ac10`, run slot `+0x20` =
+    `exe+0x9a2640`): yaw and pitch of `+0x1c0`, plus the input's (`input+0`, `+4`, capped by a speed), clamped and
+    stored. Does nothing while `input+0x1f` or `data+0x220` is set. In every on-foot mode (PLAYER, AIM, COVER, MELEE, LADDER,
+    SWIM), in LIMITEDCONTROL and in some vehicle modes (which ones isn't known); the driving cameras use `CarFollow` or
+    `StickBasedInput` instead.
+  - **Module:** the run slot is hooked (constructor and run function found by signature, one match each); the turn is
+    added to `+0x1c0` right before the original reads it, so the game's own limits apply. Gate: view 1 while `ApplyInput`
+    has taken input in the last 150 ms. Zoom compensation: `C_Camera+0x6c` with the window's aspect, reference = the last
+    FOV unchanged for 0.6 s in PLAYER, or `ZoomReferenceFOV=`.
+  - Open: PLAYER starts with `ActivateFollowCam`, which turns the view by itself when there is no camera input for a
+    while (`input+0x27c`/`+0x280`, read by `exe+0x9aeba0`): the gyro doesn't count as input there.
+  - **In game (log):** hooked at the first gyro frame; the camera updates on the game thread. Modes seen: 9 on foot, 12
+    aiming. FOV on foot 96.4 horizontal = 64.4 vertical at 16:9.
+  - **The gyro stood still for some tenths of a second when a gun was drawn:** two causes. First, the blend between two modes. The camera's
+    update (`exe+0x9b51c0`) has two kinds of blend, and byte `C_Camera+0x320`, set in the constructor (`exe+0x9963d0`) and
+    cleared nowhere found, picks the second (`exe+0x9b6480`): every mode in the stack with a weight (`mode+0x70`) runs, oldest first, and the
+    view is the sum of their views by weight. Weights: `exe+0x99cff0`, over the new mode's `+0x78` seconds (0.15 into AIM, 0.35
+    back to PLAYER) with the curve in its `+0x80`. Each mode has its own direction, so the old mode took the whole gyro turn
+    and the new one none. Fix: each mode takes the whole turn (`TurnShares`, unit-tested); right but not enough. With kind 1 or 2
+    in the new mode's `+0x81` the old mode's view is replaced by a stored one (`mode+0x85`): not handled; on foot and aiming
+    it is 0. PLAYER, COVER and AIM can blend into another mode of their own kind (`exe+0x9affb0`).
+    Second, and the one that remained: "preserve aim" (`/config/game_camera/preserve_aim.xml`; object at `C_Camera+0x198`, vtable
+    `exe+0x4e74308`, process `exe+0x2b01990`, run right after the sum). Measured: AIM's direction stood still for ~0.35 s
+    from its start while PLAYER's turned. After a change of mode it counts down (`+0x44`, from the config's `+0x18`) and until
+    then sets the top mode's direction (`exe+0x2b01fa0`) to the one from a held world point, `C_Camera+0x23c`, to the pivot; `+0x5c` = it
+    did so on this update. Fix: its process is hooked and the held point turns around the pivot with the gyro. Not yet run in game.
+    Dead end: turning the view shown last (`C_Camera+0x48`) by the weight `C_Camera+0x1cc`. That is the first blend
+    (`exe+0x9b5c30`), which doesn't run.
+  - **Scoped rifles, from the exe only:** no `E_GCM_` mode for a scope; the weapon data has a FOV factor and a look speed for it
+    (`m_FovModifierScope`, `m_ScopeMoveSensitivity`), so it is likely AIM, which the module covers. FPV (37) has no
+    `ApplyInput`: if the scope uses it, the log has "no camera takes the player's input" while scoped.
+  - **The view moved with the gyro while L1 was held, with no such activation set:** not Gyro4All (its log has the gyro's
+    share of the right stick at 0.00 with L1 pressed). Likely cause: Steam was running and its desktop layout for the
+    DualSense, which applies to games Steam didn't start, had the gyro as mouse on L1 (`gyro_to_mouse`,
+    `gyro_ratchet_button_mask` 0x100008 in `413080/controller_ps5.vdf`; the mask's 0x8 is the left bumper). Not yet
+    checked with Steam closed.
+
 - 2026-12-08 **Adapt to Zoom (`gyro.zoom_compensation`) on by default in new installs.** Set with the other mod defaults
   in `start_gyro` before `gyrolib.ini` loads, for every view without a parent; GyroLib ignores it in views with no zoom
   support. Existing installs keep their value: GyroLib writes the key for every such view, and resets a view found in the

@@ -7,6 +7,7 @@
 #include "com.hpp"
 #include "decima.hpp"
 #include "fov.hpp"
+#include "fusion_camera.hpp"
 #include "illusion_camera.hpp"
 #include "sensor_pacer.hpp"
 #include "stick_camera.hpp"
@@ -2265,12 +2266,44 @@ void test_illusion_camera() {
     CHECK(std::fabs(wrap_pi(-3.2f) - (6.2831853f - 3.2f)) < 1e-5f);
 }
 
+// Fusion (Mafia: Definitive Edition): turning the camera's stored direction.
+void test_fusion_camera() {
+    using namespace gyro4all::fusion;
+    const auto near_to = [](const float (&d)[3], float x, float y, float z) {
+        return std::fabs(d[0] - x) < 1e-5f && std::fabs(d[1] - y) < 1e-5f && std::fabs(d[2] - z) < 1e-5f;
+    };
+    float d[3] = {0, 1, 0};
+    CHECK(turn_direction(d, 1.5707963f, 0) && near_to(d, 1, 0, 0));           // right: from y towards x
+    CHECK(turn_direction(d, 0, 0.5235988f) && near_to(d, 0.8660254f, 0, 0.5f));  // the eye rises
+    CHECK(turn_direction(d, 3.1415927f, -0.5235988f) && near_to(d, -1, 0, 0));
+    CHECK(turn_direction(d, 0, 9) && d[2] < 1 && d[2] > 0.999f && d[0] < 0);  // never over the pole
+    float none[3] = {0, 0, 0}, bad[3] = {NAN, 1, 0};
+    CHECK(!turn_direction(none, 1, 1) && !turn_direction(bad, 1, 1) && near_to(none, 0, 0, 0));
+    float point[3] = {10, 5, 2};  // ahead of the pivot (the direction runs back from it): turned right around it
+    const float pivot[3] = {10, 15, 2};
+    CHECK(turn_point(point, pivot, 1.5707963f, 0) && near_to(point, 0, 15, 2));
+    // Two modes blending: each takes the whole turn; one new or idle for a while starts from now.
+    TurnShares shares;
+    float yaw = 9, pitch = 9;
+    const auto takes = [&](uintptr_t mode, double total_yaw, double total_pitch, uint64_t now, float y, float p) {
+        shares.take(mode, total_yaw, total_pitch, now, 150, yaw, pitch);
+        return std::fabs(yaw - y) < 1e-6f && std::fabs(pitch - p) < 1e-6f;
+    };
+    CHECK(takes(0x1000, 5, 2, 1000, 0, 0) && takes(0x1000, 5.5, 1.75, 1010, 0.5f, -0.25f));
+    CHECK(takes(0x2000, 5.5, 1.75, 1010, 0, 0));
+    CHECK(takes(0x1000, 6, 2, 1020, 0.5f, 0.25f) && takes(0x2000, 6, 2, 1020, 0.5f, 0.25f));
+    CHECK(takes(0x2000, 7, 2, 1030, 1, 0) && takes(0x1000, 8, 2, 1180, 0, 0) && takes(0x1000, 8.5, 2, 1190, 0.5f, 0));
+    for (uintptr_t mode = 0x3000; mode < 0x3007; ++mode) CHECK(takes(mode, 9, 2, 1200, 0, 0));  // 0x1000 stays
+    CHECK(takes(0x1000, 9, 2, 1210, 0.5f, 0) && takes(0x2000, 9, 2, 1210, 0, 0));
+}
+
 void run_profile_trigger_tests(int& checks, int& failed);
 void run_update_rotation_x86_tests(int& checks, int& failed);  // update_rotation_x86_tests.cpp
 
 int main() {
     test_slot_set_aside();
     test_illusion_camera();
+    test_fusion_camera();
     CHECK(decima::is_hzd_remastered_executable(L"HorizonZeroDawnRemastered.exe"));
     CHECK(decima::is_hzd_remastered_executable(L"games\\HORIZONZERODAWNREMASTERED.EXE"));
     CHECK(!decima::is_hzd_remastered_executable(L"games/HorizonZeroDawn.exe"));
