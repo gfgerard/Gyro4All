@@ -65,7 +65,7 @@ or gyro to stick.
   file to its own defaults (off) before reading it. The panel's reset also returns to GyroLib's default, off. Not yet run
   in a game.
 
-- 2026-12-07 **Tainted Grail: The Fall of Avalon (Steam, v1.31; Unity 6000.0.41, Mono, HDRP, Cinemachine): works in
+- 2026-12-07 **Tainted Grail: The Fall of Avalon (Steam, v1.31; Unity 6000.3.21f1, Mono, HDRP, Cinemachine): works in
   first person with a hand-written `[Unity]` profile** (`profiles/Fall of Avalon.ini`), with the game's Aim assist off.
   One code change, for BepInEx (below).
   - Install: next to `Fall of Avalon.exe`. No anti-cheat files; the game's own file check at start doesn't mind
