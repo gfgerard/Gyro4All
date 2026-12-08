@@ -82,6 +82,8 @@ enum class Text : uint16_t {
     ProfileAds,
     ProfileAltAds,
     ProfileHelp,
+    TriggerThreshold,
+    TriggerThresholdHelp,
     ProfileTabLabelDisabled,
     ProfileTabDisabled,
     ProfileTabToggle,
@@ -527,17 +529,33 @@ inline constexpr Row kRows[] = {
       "ALT_ADS (seconda mira)", "ALT_ADS (segunda mira)"}},
     {Text::ProfileHelp,
      {"Extra sensitivity tab in the F10 panel (starts with the Exploration/ADS settings).\n"
-      "A profile needs both its button and its mode. Restart the game to apply.",
+      "A profile needs both its button and its mode. Applies on save.",
       "Onglet de sensibilité supplémentaire dans le panneau F10 (part des réglages Exploration/ADS).\n"
-      "Un profil a besoin de son bouton et de son mode. Redémarrez le jeu pour l'appliquer.",
+      "Un profil a besoin de son bouton et de son mode. Appliqué à l'enregistrement.",
       "Zusätzlicher Empfindlichkeits-Tab im F10-Panel (startet mit den Exploration/ADS-Einstellungen).\n"
-      "Ein Profil braucht Taste und Modus. Zum Übernehmen das Spiel neu starten.",
+      "Ein Profil braucht Taste und Modus. Wird beim Speichern übernommen.",
       "Pestaña de sensibilidad adicional en el panel F10 (parte de los ajustes de Exploration/ADS).\n"
-      "Un perfil necesita su botón y su modo. Reinicia el juego para aplicarlo.",
+      "Un perfil necesita su botón y su modo. Se aplica al guardar.",
       "Scheda di sensibilità aggiuntiva nel pannello F10 (parte dalle impostazioni Exploration/ADS).\n"
-      "Un profilo richiede sia il pulsante sia la modalità. Riavvia il gioco per applicarlo.",
+      "Un profilo richiede sia il pulsante sia la modalità. Si applica al salvataggio.",
       "Aba de sensibilidade extra no painel F10 (começa com as configurações de Exploration/ADS).\n"
-      "Um perfil precisa do botão e do modo. Reinicie o jogo para aplicar."}},
+      "Um perfil precisa do botão e do modo. Aplicado ao salvar."}},
+    {Text::TriggerThreshold,
+     {"Trigger threshold (%)", "Seuil de la gâchette (%)", "Trigger-Schwelle (%)", "Umbral del gatillo (%)",
+      "Soglia del grilletto (%)", "Limiar do gatilho (%)"}},
+    {Text::TriggerThresholdHelp,
+     {"how far the trigger must be pulled to activate the profile.\n"
+      "100 = only a full pull. Applies on save.",
+      "course de la gâchette à partir de laquelle le profil s'active.\n"
+      "100 = seulement enfoncée à fond. Appliqué à l'enregistrement.",
+      "wie weit der Trigger gedrückt sein muss, um das Profil zu aktivieren.\n"
+      "100 = nur ganz durchgedrückt. Wird beim Speichern übernommen.",
+      "cuánto hay que apretar el gatillo para activar el perfil.\n"
+      "100 = solo a fondo. Se aplica al guardar.",
+      "quanto va premuto il grilletto per attivare il profilo.\n"
+      "100 = solo a fondo corsa. Si applica al salvataggio.",
+      "quanto é preciso apertar o gatilho para ativar o perfil.\n"
+      "100 = somente até o fim. Aplicado ao salvar."}},
     // The profile's own tab in GyroLib's panel (host.cpp, localize_sensitivity_profiles); %s = its label or its button.
     {Text::ProfileTabLabelDisabled,
      {"%s - disabled", "%s - désactivé", "%s - deaktiviert", "%s - desactivado", "%s - disattivato",

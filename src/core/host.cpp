@@ -161,7 +161,7 @@ struct Profile {
     const char* label;
     uint32_t parent;  // settings inheritance (ALT_ADS from ADS)
     int button = -1;  // SDL_GamepadButton, or kLeftTrigger / kRightTrigger; -1 = disabled
-    std::string button_name;
+    std::string button_name, mode_name;  // as written in the INI
     int trigger_threshold = kDefaultProfileTriggerThreshold;
     bool registered = false;  // has its tab in the panel
     bool toggle = false;
@@ -202,17 +202,26 @@ int parse_button(std::string name) {
     return -1;
 }
 
-void load_sensitivity_profiles() {
+int g_profiles_language = -1;  // settings_text column of the profile tabs' texts; -1 = not written yet
+
+// At start and when Gyro4All.ini or the game's profile is saved. A changed button or mode starts the profile over (off)
+// and rewrites its tab's texts.
+void load_sensitivity_profiles(bool start) {
     for (Profile& p : g_profiles) {
+        if (!start && !p.registered) continue;  // its view id is the engine's: off (register_sensitivity_profiles)
         const std::wstring key(p.key, p.key + std::strlen(p.key));
         const std::string button = settings::get_string((key + L"ProfileButton").c_str());
         std::string mode = settings::get_string((key + L"ProfileMode").c_str());
+        p.trigger_threshold = parse_profile_trigger_threshold(
+            settings::get_string((key + L"ProfileTriggerThreshold").c_str()));
+        if (!start && button == p.button_name && mode == p.mode_name) continue;
+        p.mode_name = mode;
+        p.down = p.on = false;
+        g_profiles_language = -1;
         std::transform(mode.begin(), mode.end(), mode.begin(), [](unsigned char c) { return char(std::tolower(c)); });
         const bool mode_ok = mode == "hold" || mode == "toggle";
         p.button = mode_ok ? parse_button(button) : -1;
         p.button_name = button;
-        p.trigger_threshold = parse_profile_trigger_threshold(
-            settings::get_string((key + L"ProfileTriggerThreshold").c_str()));
         p.toggle = mode == "toggle";
         if (!button.empty() && parse_button(button) < 0)
             log("settings: %sProfileButton=%s not recognised", p.key, button.c_str());
@@ -222,10 +231,9 @@ void load_sensitivity_profiles() {
     }
 }
 
-int g_profiles_language = -1;  // settings_text column of the profile tabs' texts; -1 = not written yet
-
 // The profile tabs' labels and descriptions in the language of GyroLib's panel: written once GyroLib's settings are read,
-// and again when the player picks another language (GyroLib keeps a view's settings when it is registered again).
+// and again when the player picks another language or changes a profile's button or mode (GyroLib keeps a view's
+// settings when it is registered again).
 void localize_sensitivity_profiles(gl_context* ctx) {
     const int language = g4a::settings_text::language_index(gl_get_language(ctx));
     if (language == g_profiles_language) return;
@@ -834,6 +842,7 @@ void check_settings_file() {
         }
         if (mod || profile) {
             const bool manual = manual_zoom();
+            load_sensitivity_profiles(false);
             load_zoom(why);
             load_off_buttons(why);
             g_engine->settings_changed();
@@ -2106,7 +2115,7 @@ void host_configure(Engine& engine) {
     log("settings: Notices=%d (Gyro4All.ini, the game's profile overrides)", notices ? 1 : 0);
     notify::set_enabled(notices);
     engine.configure();
-    load_sensitivity_profiles();
+    load_sensitivity_profiles(true);
     g_native_flick = settings::get(L"NativeFlickStick", 0) != 0;
     // StickFallback=0: for games whose camera writes always last, where the fallback would only start by mistake (the
     // gyro pushed against a pitch limit, a scene that takes the camera over) and turn the camera through the stick.

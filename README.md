@@ -104,11 +104,12 @@ changed.
   automatically. GyroLib features that need hooks Gyro4All doesn't have yet: see [Current scope](#current-scope).
 - **Sensitivity profiles (ADS, ALT_ADS, OTHER).** Besides **Exploration** (the default, always on), the panel has
   an **ADS**, an **ALT_ADS** (for games with a second aim, e.g. a scope) and an **OTHER** tab. They are **off until
-  you give them a button and a mode** in `Gyro4All\Gyro4All.ini`: until then their tab reads e.g. "ADS - disabled" and
+  you give them a button and a mode** in the Gyro4All settings window or
+  `Gyro4All\Gyro4All.ini`: until then their tab reads e.g. "ADS - disabled" and
   its description says which keys to set. An enabled profile starts with the Exploration settings
   (ALT_ADS with the ADS settings), so nothing changes until you edit its tab, and replaces them while its button is
-  held, or from one press to the next. A game's profile can override these settings; restart the game after a
-  change. They only apply to the main camera, not to other camera views such as a car.
+  held, or from one press to the next. A game's profile can override these settings. Changes
+  apply on save, without a restart. They only apply to the main camera, not to other camera views such as a car.
 
   | Profile setting | Meaning |
   |---|---|
@@ -118,7 +119,8 @@ changed.
   | `OtherProfileButton=`, `OtherProfileMode=` | Same for the OTHER profile. |
 
   Set `AdsProfileTriggerThreshold`, `AltAdsProfileTriggerThreshold`, or `OtherProfileTriggerThreshold` to choose
-  how far the corresponding profile's LT/L2 or RT/R2 binding must be pulled. Enter a number from 1 to 100
+  how far the corresponding profile's LT/L2 or RT/R2 binding must be pulled, also in the Gyro4All settings window once
+  the profile's button is a trigger. Enter a number from 1 to 100
   without a percent sign. Missing or invalid values use the default of 24.4%. In Toggle mode, crossing the threshold
   on a pull counts as a press.
 
