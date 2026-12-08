@@ -66,8 +66,7 @@ or gyro to stick.
   in a game.
 
 - 2026-12-07 **Tainted Grail: The Fall of Avalon (Steam, v1.31; Unity 6000.3.21f1, Mono, HDRP, Cinemachine): works in
-  first person with a hand-written `[Unity]` profile** (`profiles/Fall of Avalon.ini`), with the game's Aim assist off.
-  One code change, for BepInEx (below).
+  first person with a hand-written `[Unity]` profile** (`profiles/Fall of Avalon.ini`). One code change, for BepInEx (below).
   - Install: next to `Fall of Avalon.exe`. No anti-cheat files; the game's own file check at start doesn't mind
     `winmm.dll`.
   - **Gyro4All stopped BepInEx (Unity Doorstop 4.4.0 as `winhttp.dll`): fixed in `overlay.cpp`.** BepInEx was already
@@ -93,8 +92,14 @@ or gyro to stick.
       needed no fix, but gets the same delay: the file's name isn't checked.
     - Unit test (`tests/hooks_tests.cpp`): the test exe's own imports, a stand-in loader hook written into one between
       the registration and a `LoadLibrary` call; ours ends in front of it and both run, the other import is hooked as
-      with `add`. **In game with the delayed hook: not tested yet** (BepInEx starting, the F10 panel, and a game that
-      needs the hook for its panel next to BepInEx).
+      with `add`.
+    - **In game with the delayed hook (2026-12-08, the user, this branch's build; Steam Controller, Steam Input on,
+      Smooth Motion on): BepInEx starts and the F10 panel works.** `hooks: KERNEL32.dll!GetProcAddress in module ... is
+      held by another hook (WINHTTP.dll+0x2500): ours goes in front of it`, then the exe's `GetProcAddress ... resolves
+      elsewhere ...; such modules are left alone`; `LogOutput.log`: `Chainloader startup complete`, `Plugin
+      jonanoj.WeightControl is loaded!`; `panel: captured D3D11 swapchain`, `panel: panel open` twice, a setting changed
+      in it (`gyrolib.ini changed, reloaded`). Not tested: a game that needs the hook for its panel (Firewatch, Outer
+      Wilds) next to BepInEx, and an older Unity; the PC has no other Unity game.
     - Not checked: the plugin's effect in the inventory (the game's `TG.Main.dll` is newer than BepInEx's last run
       before this, so its patches may still miss).
   - Without a profile: `gyro on (target Camera.main (Mono))`, then AutoProbe after 45 s on one camera wrote
@@ -186,10 +191,18 @@ or gyro to stick.
     NPC's death, at the end of combat and when it is discarded. With the gyro the stick is idle, so the game sees "no
     look input", locks and pulls the yaw to the enemy against the gyro; after 8 undone frames the fallback's stick input
     is look input, which unlocks; the next direct write lasts, the fallback ends, the game locks again.
-    - Fix for the player: **Aim assist: Off** in the game's settings (GAMES.md, the profile's comment). A `Look=`
-      condition can't do it (it would turn the gyro off in every fight). Not built: the profile holding a game value
-      (the setting, or `_lockedTarget` cleared); needs a new profile key, only worth it if more games need one.
-    - To confirm in game: Aim assist Off and `StickFallback=0`, a fight, no `stick fallback:` line and no pull.
+    - **Fix: `StickFallback=0` in the profile's `[Gyro4All]` section.** The fallback's stick input
+      only switched the assist off for a moment (look input unlocks) and the lock came back. Without the fallback the
+      assist keeps turning the view to the locked enemy while the gyro aims (for the game the stick is idle). Aim
+      assist: Off in the game's settings gives the gyro alone (GAMES.md, the profile's comment). A `Look=` condition can't do it (it would turn the gyro
+      off in every fight). Not built: the profile holding a game value (the setting, or `_lockedTarget` cleared).
+    - In game (2026-12-08, the user, `StickFallback=0` in `Gyro4All.ini`, 2.5 minutes of gyro in one session): Aim
+      assist Off, then on again: "everything works" both ways. `camera updates 60/s, 100% turned`, zoom compensation
+      between x0.907 (FOV 62.6) and x1.072 (71.4). With the fallback off the log has no line for an assist's turn, so
+      the cause still rests on the game's code, and whether each part had a fight isn't in the log. The setting read
+      from the profile instead of `Gyro4All.ini`: not run yet (Mass Effect 3's profile does the same).
+    - That session's build has no stick-touch activation (pull request #105, not merged): `gyro.activation=3` in the
+      user's `gyrolib.ini` left the gyro off (`gyro enabled=0`) until they picked another mode in the panel.
   - Open: gyro on a mount in third person would need `tppPivot` as the yaw object, which one `[Unity]` section can't
     switch to (not wanted so far). Third person and the bow's zoom: still no log of them (FOVs seen: 67.7, and 68.1 to
     70.5 while sprinting).
