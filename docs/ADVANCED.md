@@ -248,7 +248,8 @@ per-view **"Steam Input mouse"** row, shown while the selected controller is und
 ### Zoom compensation
 
 When you aim down sights or look through a scope, the game narrows its field of view (FOV), so the same gyro turn moves
-the image further on screen. GyroLib's **Adapt to Zoom** (`gyro.zoom_compensation`, Off by default) slows the gyro by the
+the image further on screen. GyroLib's **Adapt to Zoom** (`gyro.zoom_compensation`, On by default in new
+installs; an existing `gyrolib.ini` keeps its value) slows the gyro by the
 zoom, so aiming feels the same at every zoom. The ADS, ALT_ADS and OTHER sensitivity profiles inherit it from the main
 tab. It scales only the gyro's turns, not flick stick or the saved sensitivity; Gyro4All adds no second FOV scale of its
 own.
@@ -264,6 +265,8 @@ Missing or invalid values bypass compensation for that update.) Where the FOV co
 | Unity | `Camera.fieldOfView` (vertical), or a `[Unity]` profile's `ZoomReference` for the unzoomed one. |
 | Glacier (HITMAN 3) | The third-person camera controller's FOV (a float it keeps at +0x200), converted from horizontal with the game window's client aspect. Without `ZoomReferenceFOV=`, the unzoomed reference is the widest FOV seen since the controller was found (aiming only narrows the FOV in HITMAN 3). |
 | Glacier (007 First Light) | None: its orbit and transition cameras have no known FOV source, so its view declares no zoom support. |
+| Illusion (Mafia II: Definitive Edition) | The player camera state's current FOV (and the cover camera state's in cover), converted from horizontal with the game window's client aspect. Without `ZoomReferenceFOV=`, the unzoomed reference is the last settled FOV of a camera mode that neither aims nor sprints. |
+| Fusion (Mafia: Definitive Edition) | The camera's on-screen FOV, converted from horizontal with the game window's client aspect. Without `ZoomReferenceFOV=`, the unzoomed reference is the last FOV that stood still on foot without aiming. |
 
 Other engine modules report the FOV where they found the game's own. Where nothing is reported, [manual
 zoom](#manual-zoom-games-whose-fov-gyro4all-cant-read) describes the game's zoom instead.
@@ -1087,6 +1090,8 @@ Find the line you see (or the symptom) in the group it belongs to:
 | `settings: GyroUE folder found (former name): ...` | First start after updating from GyroUE: its `GyroUE.ini` (as `Gyro4All.ini`), `gyrolib.ini` and profiles were copied into `Gyro4All\` (never over existing files), and the old folder was renamed to `GyroUE.migrated`. |
 | `engine: none detected, using Unreal` | The game's exe and folder don't look like an Unreal game (a renamed exe outside `Binaries\Win64`). Unreal is used anyway; `Engine=Unreal` in the `[Gyro4All]` section of `Gyro4All\Gyro4All.ini` (or the game's profile) sets it explicitly. |
 | `engine: RE (detected)` | `re_chunk_000.pak` next to the exe: the RE Engine module is used. |
+| `engine: Illusion (detected)` | The exe's name starts with `Mafia II` and an `sds` folder is next to it: the Illusion Engine module is used. `illusion: camera state ...exe+0x... (not the player's: the gyro waits)`: another camera drives the view (a menu, a cutscene, a car). |
+| `engine: Fusion (detected)` | The exe is `mafiadefinitiveedition.exe` with an `sds_retail` folder next to it: the Fusion Engine module is used. `fusion: camera input hooked ...`: the gyro turns the camera. `fusion: camera mode ...`: the camera mode that now takes the player's input. `fusion: no camera takes the player's input ...`: a pause, a cutscene or a camera the player doesn't turn; the gyro waits. `... (another build): gyro as right stick`: the game's code isn't the known one. |
 | `engine: Genome (detected)` | The exe is in a `system` folder next to `data\ini\ConfigDefault.xml` and `data\packed` (ELEX, ELEX II, Risen 3), or in a `bin` folder with `Game.dll`, `Engine.dll` and `SharedBase.dll` next to `data\compiled` (Risen): the Genome module is used. |
 | `ue: core classes not found` (and a notice after 60 s) | Gyro4All can't read this game's engine data, so nothing can turn the camera and the probe can't help. Report the game with the log: the `ue: core classes missing:` line says what was found instead. |
 | `deps:` lines | Before loading GyroLib, Gyro4All checks which copy of each DLL GyroLib shares with the game (Visual C++ runtime, SDL3): one already loaded by the game, or one next to its exe, is the one GyroLib gets. |
