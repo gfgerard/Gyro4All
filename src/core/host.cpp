@@ -1947,7 +1947,7 @@ void frame() {
     const bool turning = view && host.camera_allowed && !g_engine->hold_gyro();
     if (g_fallback_off) {
         static bool logged = false;
-        if (f.no_camera && !logged) {
+        if (f.no_camera && !f.no_camera_for_now && !logged) {
             logged = true;
             log("stick fallback: off (StickFallback=0), and the engine has no hook for this game's camera: the gyro "
                 "can't turn it");

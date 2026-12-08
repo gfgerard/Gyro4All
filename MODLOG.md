@@ -47,7 +47,7 @@ or gyro to stick.
     `exe+0x4e74308`, process `exe+0x2b01990`, run right after the sum). Measured: AIM's direction stood still for ~0.35 s
     from its start while PLAYER's turned. After a change of mode it counts down (`+0x44`, from the config's `+0x18`) and until
     then sets the top mode's direction (`exe+0x2b01fa0`) to the one from a held world point, `C_Camera+0x23c`, to the pivot; `+0x5c` = it
-    did so on this update. Fix: its process is hooked and the held point turns around the pivot with the gyro. Not yet run in game.
+    did so on this update. Fix: its process is hooked and the held point turns around the pivot with the gyro. Works in game.
     Dead end: turning the view shown last (`C_Camera+0x48`) by the weight `C_Camera+0x1cc`. That is the first blend
     (`exe+0x9b5c30`), which doesn't run.
   - **Scoped rifles, from the exe only:** no `E_GCM_` mode for a scope; the weapon data has a FOV factor and a look speed for it
@@ -99,6 +99,35 @@ or gyro to stick.
     foot, and in the sniper scope 45 easing down to 7.5 and back with the zoom. Zoom compensation: the shown camera's
     against 50; first person's against the widest seen (it has a FOV setting); none in a vehicle's first-person view. In
     game, Adapt to Zoom on: 50 on foot (gyro x1.000), 45 (x0.888) and 40 (x0.781), first person 46 of 49 (x0.931).
+  - 2026-12-08: as a passenger (taxi) the gyro turns the vehicle cameras (`exe+0x249fd30`, `exe+0x249a950`), with the default
+    view's settings. Passenger: the driver's seat of the ped's vehicle (ped `+0xd10`, vehicle `+0xca8`) holds another ped
+    (offsets read from a taxi just left: `+0xca8` held another ped, and the ped itself was at `+0xd40`, not `+0xca8`). Builds,
+    not yet run in game. Open: which camera updates while a passenger aims (L2).
+    The INI guard holds both files (run as `GTA5_Enhanced_BE.exe`).
+  - 2026-12-08: gyro off while the character-switch overlay shows (D-pad down held; found with `tools/camtrace/states.py`):
+    the scripts' time scale, float `exe+0x286ba54`, goes from 1 to 0.1. The game's time scale `exe+0x286ba40` is the lowest
+    of four: `+0x286ba50`, `+0x286ba54` (scripts, set by the native at `exe+0x536d457`), `+0x286ba58` and `+0x286ba5c`
+    (seemingly the special abilities). A script's own slow motion at 0.1 would also turn the gyro off. Builds, not yet
+    run in game.
+  - 2026-12-08: gyro off while the game has taken the camera's control away. The shooting range's menu is drawn over the
+    updating on-foot camera, with no cursor. Ped factory pointer `exe+0x434a958`, `+8` local ped (vtable `exe+0x2703400`),
+    `+0x10a8` player info (vtable `exe+0x2633290`), `+0x274` disabled-controls bits: 0 in play, 0x21 in that menu. Bit 0 is
+    taken as the camera's and 0x20 as the scripts' (inferred: the code at `exe+0x2b8fe` sets 0x80 and 1 separately). Builds,
+    not yet run in game.
+  - 2026-12-08: in cover the view bounced back from the gyro's turn until the right stick moved. Read from the code: the
+    third-person cameras' `exe+0x1cb460` turns the view to a heading and pitch relative to the ped (`+0x490`/`+0x494`, rates
+    `+0x498`/`+0x49c`) while bits 2 and 4 of `+0x4c0` are set, which the cover camera does on its first update
+    (`exe+0x2036c0`). It clears them when the view gets there (never, with the gyro moving) or when the player looks around
+    (bit 0x40 of `[camera+0x450]+0x98`), unless bits 0x10/0x20. The gyro now clears them too, after turning 2 degrees.
+    Builds, not yet run in game.
+  - 2026-12-08: with `StickFallback=0` the "camera wasn't found" notice showed at every start: `no_camera` is also reported
+    while the hooked cameras merely don't update (loading, menus). New `EngineFrame::no_camera_for_now`, set when the hooks
+    are in, skips it. Builds, not yet run in game.
+  - 2026-12-08: in cover at an edge (door, corner) the view still bounced back: the cover camera's springs (`+0x600`, in
+    `exe+0x203cc0`) run whenever bit 1 of `+0x658` is set, whatever the player does. `exe+0x202f70` sets it from the cover
+    state (pointer `exe+0x2e97778`): `+0x49c` (taken as going round a corner) or `+0x4a7`, read as 1 at such an edge
+    (`+0x498` = 1 in cover, `+0x49c` = 0). Once the gyro has turned the cover camera 2 degrees the hook calls the aim
+    camera's `exe+0x1fe7b0` instead and zeroes the springs, unless `+0x49c`. Builds, not yet run in game.
   - Open: the pause menu (the gyro as right stick there?); turrets.
 
 - 2026-12-06 **Horizon Zero Dawn Remastered 1.5.89.0 (Decima): orbit camera in the single-player session.**
@@ -5625,6 +5654,9 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
     (as Unity's `yaw_between_about` does for Outer Wilds); the recenter levels against the surface the same way. The
     turn's math moved from `ue.cpp` into that header (no game access), with unit tests (floor, wall, the pitch limit,
     straight up a wall).
+- 2026-12-08 **`GyroOffHoldMs`** (`host.cpp`, `load_off_buttons`): the hold time of `GyroOffButtons`, 0 to 2000 ms,
+  default 200 (the old fixed value); slider in the settings window, applies on save. `StickCameraPassButtons` keeps its
+  fixed 200 ms. Not yet run in game.
 - 2026-12-05 **Sensitivity profile trigger thresholds.** `load_sensitivity_profiles` reads
   `AdsProfileTriggerThreshold`, `AltAdsProfileTriggerThreshold`, and `OtherProfileTriggerThreshold` as percentages from
   1 to 100. The 24.4% default preserves the old SDL cutoff (> 8000). At 100%, `update_sensitivity_profiles` treats

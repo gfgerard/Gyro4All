@@ -49,6 +49,9 @@ struct EngineFrame {
     // default view (view_id 1, in_game) with it, so the gyro's gate (focus, pause, cursor) and GyroLib's view still
     // apply.
     bool no_camera = false;
+    // With no_camera: only for now (another camera, a menu, loading), the engine has its hooks in this game. So no "camera
+    // wasn't found" notice with StickFallback=0.
+    bool no_camera_for_now = false;
     // The engine turns the yaw itself but not the pitch this frame (Resident Evil 5's camera modes whose pitch is the
     // stick's position itself): apply() gets the yaw only (pitch 0), and the gyro's pitch goes to the game as
     // right-stick input (the stick fallback, blind, on that axis only).
