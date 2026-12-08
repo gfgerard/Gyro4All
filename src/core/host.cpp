@@ -124,10 +124,11 @@ FILETIME g_mod_ini_time{}, g_profile_ini_time{};
 // StickCameraPassButtons: held longer than kPassMs, the right stick goes to the game (a weapon wheel on R1).
 std::vector<int> g_pass_buttons;
 constexpr uint64_t kPassMs = 200;
-// GyroOffButtons: held longer than kPassMs, the gyro doesn't turn the camera until they are released (a weapon wheel the
+// GyroOffButtons: held for GyroOffHoldMs (0 = at once), the gyro doesn't turn the camera until they are released (a weapon wheel the
 // game opens on a held button while it keeps the camera's writes: Zombie Army 4's triangle). Decided from last frame's
 // buttons, like the sensitivity profiles.
 std::vector<int> g_off_buttons;
+int g_off_hold_ms = 200;
 bool g_off_held = false;
 bool g_long_press = false;         // GL_HOST_LONG_PRESS_BLOCKING declared (longpress.cpp, applied by xinput/nativepad)
 std::vector<uint32_t> g_registered;  // engine view ids registered with GyroLib (tabs in the panel)
@@ -716,7 +717,7 @@ int button_setting(const wchar_t* key) {
 
 // Zoom compensation's settings (zoom.hpp): at start and when Gyro4All.ini or the game's profile is saved (logged when
 // they change). The zoom levels start over only when their own settings change.
-// GyroOffButtons= (comma-separated button names): at start and when Gyro4All.ini or the game's profile is saved.
+// GyroOffButtons= (comma-separated button names) and GyroOffHoldMs=: at start and when Gyro4All.ini or the game's profile is saved.
 void load_off_buttons(const char* why) {
     std::vector<int> buttons;
     std::string names;
@@ -728,12 +729,14 @@ void load_off_buttons(const char* why) {
             log("settings: GyroOffButtons: unknown button '%s'", name.c_str());
         }
     static bool loaded = false;
-    if (loaded && buttons == g_off_buttons) return;  // logged at start and on a change only
+    const int hold_ms = std::clamp(settings::get(L"GyroOffHoldMs", 200), 0, 2000);
+    if (loaded && buttons == g_off_buttons && hold_ms == g_off_hold_ms) return;  // logged at start and on a change only
     loaded = true;
     g_off_buttons = buttons;
+    g_off_hold_ms = hold_ms;
     g_off_held = false;
-    if (!names.empty()) log("settings: GyroOffButtons=%s (held over %llu ms: no gyro until released) (%s)", names.c_str(),
-                            (unsigned long long)kPassMs, why);
+    if (!names.empty()) log("settings: GyroOffButtons=%s (held for %d ms: no gyro until released) (%s)", names.c_str(),
+                            hold_ms, why);
 }
 
 void load_zoom(const char* why) {
@@ -1783,7 +1786,7 @@ void frame() {
         for (int b : g_off_buttons) held = held || (pad && profile_button_down(pad, b));
         if (!held) off_since = 0;
         else if (!off_since) off_since = now_ns;
-        g_off_held = held && now_ns - off_since >= kPassMs * 1'000'000;
+        g_off_held = held && now_ns - off_since >= uint64_t(g_off_hold_ms) * 1'000'000;
     }
     const bool aim_gameplay = default_view && host.camera_allowed && host.focused && !f.paused && !neutral;
     update_sensitivity_profiles(pad, aim_gameplay);

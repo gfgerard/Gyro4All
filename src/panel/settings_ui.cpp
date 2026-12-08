@@ -500,6 +500,8 @@ void widgets(float s) {
     help(keyed("GyroOffButtons", Text::GyroOffHelp));
     ImGui::SameLine();
     text_setting("GyroOffButtons", tr(Text::GyroOffHint));
+    slider_int(tr(Text::GyroOffHold), "GyroOffHoldMs", 0, 2000, 200);
+    tip(keyed("GyroOffHoldMs", Text::GyroOffHoldHelp));
 
     section(tr(Text::SecControllerEmulation), s);
     ImGui::AlignTextToFramePadding();
