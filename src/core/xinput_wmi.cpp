@@ -12,6 +12,7 @@
 // pad library, auto mode).
 #include "xinput_wmi.hpp"
 
+#include "hid_path.hpp"
 #include "hooks.hpp"
 #include "log.hpp"
 #include "xinput.hpp"
@@ -122,17 +123,6 @@ std::set<uint32_t> list_pads() {
     return out;
 }
 
-// The last four hex digits after "VID" / "PID" and one separator ('_' or '&'): "VID_057E" (USB), "VID&0002057E"
-// (Bluetooth). -1 if absent.
-int hex_after(const std::wstring& id, const wchar_t* key) {
-    const size_t at = id.find(key);
-    if (at == std::wstring::npos || at + 4 >= id.size() || (id[at + 3] != L'_' && id[at + 3] != L'&')) return -1;
-    size_t end = at + 4;
-    while (end < id.size() && std::iswxdigit(id[end])) ++end;
-    if (end - (at + 4) < 4) return -1;
-    return int(std::wcstoul(id.substr(end - 4, 4).c_str(), nullptr, 16));
-}
-
 // oleaut32's BSTR functions, from the module WMI already loaded (no import of Gyro4All's own).
 struct Bstr {
     using Len_t = UINT(WINAPI*)(BSTR);
@@ -161,7 +151,7 @@ HRESULT STDMETHODCALLTYPE hk_get(void* object, LPCWSTR name, long flags, VARIANT
     std::wstring id(value->bstrVal, bstr.len(value->bstrVal));
     for (wchar_t& c : id) c = wchar_t(std::towupper(c));
     if (id.rfind(L"HID\\", 0) != 0 || id.find(L"IG_") != std::wstring::npos) return hr;
-    const int vendor = hex_after(id, L"VID"), product = hex_after(id, L"PID");
+    const int vendor = hid::hex_after(id, L"VID"), product = hid::hex_after(id, L"PID");
     if (vendor < 0 || product < 0) return hr;
     const uint32_t key = uint32_t(vendor) << 16 | uint32_t(product);
     bool first = false;

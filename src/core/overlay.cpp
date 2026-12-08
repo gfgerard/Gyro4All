@@ -7,6 +7,7 @@
 #include "panel_host.hpp"
 #include "perf.hpp"
 #include "settings.hpp"
+#include "steammouse.hpp"
 #include "thread_value.hpp"
 
 #include <intrin.h>
@@ -220,6 +221,22 @@ bool on_worker(void (*job)()) {
     return true;
 }
 
+// GyroLib also closes the panel when the window's thread has published nothing for 250 ms, and a game's message loop can
+// wait until a message comes (GTA V Enhanced: the panel only stayed open while the mouse moved). While the panel is
+// open, an empty message wakes it: one at a time (process() takes it as arrived), so a blocked thread's queue doesn't
+// fill, and again after kWakeRetryMs in case one was lost.
+constexpr ULONGLONG kWakeIntervalMs = 8, kWakeRetryMs = 100;
+std::atomic<bool> g_wake_pending{false};
+
+void keep_window_thread_awake(HWND hwnd) {
+    static ULONGLONG last = 0;  // render worker only
+    const ULONGLONG now = GetTickCount64();
+    if (now - last < (g_wake_pending ? kWakeRetryMs : kWakeIntervalMs)) return;
+    last = now;
+    g_wake_pending = true;
+    if (!PostMessageW(hwnd, WM_NULL, 0, 0)) g_wake_pending = false;
+}
+
 // Worker jobs read the captured swapchain under g_mutex.
 void render_job() {
     gl_overlay* overlay = g_overlay.load();
@@ -282,6 +299,7 @@ void render_job() {
     const uint32_t cap = gl_overlay_capture(overlay);
     if ((cap != 0) != (g_last_capture != 0)) log("overlay: panel %s (capture %u)", cap ? "drawn" : "hidden", cap);
     g_last_capture = cap;
+    if (cap) keep_window_thread_awake(hwnd);
     g_buffers_held = true;
     // Closed: nothing is drawn, so release the backbuffer references now; a resize then never has to
     // wait for GyroLib.
@@ -596,8 +614,12 @@ bool patch_swapchain_slot(void** vtable, int index, void* replacement, void** or
     std::lock_guard lock(g_sc_slots_mutex);
     if (!patch_vtable(vtable, index, replacement, original)) return false;
     void** const slot = &vtable[index];
-    if (std::none_of(g_sc_slots.begin(), g_sc_slots.end(), [slot](const SwapchainSlot& s) { return s.slot == slot; }))
-        g_sc_slots.push_back({slot, replacement});
+    auto it = std::find_if(g_sc_slots.begin(), g_sc_slots.end(), [slot](const SwapchainSlot& s) { return s.slot == slot; });
+    if (it == g_sc_slots.end()) it = g_sc_slots.insert(it, {slot, replacement});
+    // Patched inside a creation still in progress (a wrapper's real swapchain, captured before the game's creation
+    // returns): the hook waits for that creation's end too. NVIDIA's NvPresent64 makes two real swapchains inside one
+    // D3D11 creation; with our hook in the slot after the first, Steam detoured it at the second (Mafia II DE).
+    if (g_sc_creating > 0 && com::unhook_slot(slot, replacement)) it->unhooked = true;
     return true;
 }
 
@@ -954,8 +976,8 @@ bool release_after_denied(HRESULT hr, HWND hwnd) {
     return true;
 }
 
-HRESULT STDMETHODCALLTYPE hk_create_swapchain(IDXGIFactory* f, IUnknown* device, DXGI_SWAP_CHAIN_DESC* desc,
-                                              IDXGISwapChain** out) {
+HRESULT create_swapchain(const char* whose, IDXGIFactory* f, IUnknown* device, DXGI_SWAP_CHAIN_DESC* desc,
+                         IDXGISwapChain** out) {
     if (desc && !lazy_native_factory(f)) release_before_create(desc->OutputWindow);
     if (t_create_depth == 0) t_inner_other = false;
     ++t_create_depth;
@@ -965,15 +987,14 @@ HRESULT STDMETHODCALLTYPE hk_create_swapchain(IDXGIFactory* f, IUnknown* device,
         hr = original_of(f, 10, g_create_swapchain)(f, device, desc, out);
     rehook_swapchain_slots();
     --t_create_depth;
-    if (FAILED(hr)) log("overlay: the game's CreateSwapChain failed (0x%08lX)", static_cast<unsigned long>(hr));
+    if (FAILED(hr)) log("overlay: %s CreateSwapChain failed (0x%08lX)", whose, static_cast<unsigned long>(hr));
     if (SUCCEEDED(hr) && out && *out && desc) swapchain_created(f, device, desc->OutputWindow, *out);
     return hr;
 }
 
-HRESULT STDMETHODCALLTYPE hk_create_swapchain_hwnd(IDXGIFactory2* f, IUnknown* device, HWND hwnd,
-                                                   const DXGI_SWAP_CHAIN_DESC1* desc,
-                                                   const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fs, IDXGIOutput* output,
-                                                   IDXGISwapChain1** out) {
+HRESULT create_swapchain_hwnd(const char* whose, IDXGIFactory2* f, IUnknown* device, HWND hwnd,
+                              const DXGI_SWAP_CHAIN_DESC1* desc, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fs,
+                              IDXGIOutput* output, IDXGISwapChain1** out) {
     if (!lazy_native_factory(f)) release_before_create(hwnd);
     if (t_create_depth == 0) t_inner_other = false;
     ++t_create_depth;
@@ -983,9 +1004,38 @@ HRESULT STDMETHODCALLTYPE hk_create_swapchain_hwnd(IDXGIFactory2* f, IUnknown* d
         hr = original_of(f, 15, g_create_swapchain_hwnd)(f, device, hwnd, desc, fs, output, out);
     rehook_swapchain_slots();
     --t_create_depth;
-    if (FAILED(hr)) log("overlay: the game's CreateSwapChainForHwnd failed (0x%08lX)", static_cast<unsigned long>(hr));
+    if (FAILED(hr)) log("overlay: %s CreateSwapChainForHwnd failed (0x%08lX)", whose, static_cast<unsigned long>(hr));
     if (SUCCEEDED(hr) && out && *out) swapchain_created(f, device, hwnd, *out);
     return hr;
+}
+
+// Two functions per slot, by vtable: the game's factory (hk_*) and the System32 factory hooked under a wrapper
+// (hk_native_*). NVIDIA's NvPresent64 (Smooth Motion) detours the code of the function it finds in the System32
+// factory's slot and makes its second swapchain there. With one function of ours in both vtables its detour also ran
+// around ReShade's proxy factory: every swapchain made twice, ReShade wrapping NvPresent's own, a crash in nvcuda64 at
+// the first ResizeBuffers (Mafia II DE). The different text keeps the linker from folding the pairs into one function.
+HRESULT STDMETHODCALLTYPE hk_create_swapchain(IDXGIFactory* f, IUnknown* device, DXGI_SWAP_CHAIN_DESC* desc,
+                                              IDXGISwapChain** out) {
+    return create_swapchain("the game's", f, device, desc, out);
+}
+
+HRESULT STDMETHODCALLTYPE hk_native_create_swapchain(IDXGIFactory* f, IUnknown* device, DXGI_SWAP_CHAIN_DESC* desc,
+                                                     IDXGISwapChain** out) {
+    return create_swapchain("the System32 factory's", f, device, desc, out);
+}
+
+HRESULT STDMETHODCALLTYPE hk_create_swapchain_hwnd(IDXGIFactory2* f, IUnknown* device, HWND hwnd,
+                                                   const DXGI_SWAP_CHAIN_DESC1* desc,
+                                                   const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fs, IDXGIOutput* output,
+                                                   IDXGISwapChain1** out) {
+    return create_swapchain_hwnd("the game's", f, device, hwnd, desc, fs, output, out);
+}
+
+HRESULT STDMETHODCALLTYPE hk_native_create_swapchain_hwnd(IDXGIFactory2* f, IUnknown* device, HWND hwnd,
+                                                          const DXGI_SWAP_CHAIN_DESC1* desc,
+                                                          const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fs,
+                                                          IDXGIOutput* output, IDXGISwapChain1** out) {
+    return create_swapchain_hwnd("the System32 factory's", f, device, hwnd, desc, fs, output, out);
 }
 
 // game_path: a factory of the DX12 path (the game's, Streamline's, or the System32 one in system mode), as opposed to the
@@ -1001,8 +1051,9 @@ void hook_factory(void* factory, bool game_path = true) {
             if (std::find(g_game_factory_vtables.begin(), g_game_factory_vtables.end(), v) == g_game_factory_vtables.end())
                 g_game_factory_vtables.push_back(v);
     }
-    patch_vtable(vtable, 10, reinterpret_cast<void*>(&hk_create_swapchain), reinterpret_cast<void**>(&g_create_swapchain));
-    patch_vtable(vtable, 15, reinterpret_cast<void*>(&hk_create_swapchain_hwnd),
+    patch_vtable(vtable, 10, reinterpret_cast<void*>(game_path ? &hk_create_swapchain : &hk_native_create_swapchain),
+                 reinterpret_cast<void**>(&g_create_swapchain));
+    patch_vtable(vtable, 15, reinterpret_cast<void*>(game_path ? &hk_create_swapchain_hwnd : &hk_native_create_swapchain_hwnd),
                  reinterpret_cast<void**>(&g_create_swapchain_hwnd));
     f2->Release();
 }
@@ -1747,7 +1798,7 @@ bool loads_graphics_api_itself() {
 
 }  // namespace
 
-void install(const std::wstring& settings_path, bool late) {
+void install(const std::wstring& settings_path, bool late, bool get_proc_after_startup) {
     g_late = late;
     hooks::add("user32.dll", "SetWindowsHookExA", reinterpret_cast<void*>(&hk_set_hook_a),
                reinterpret_cast<void**>(&g_set_hook_a));
@@ -1797,8 +1848,18 @@ void install(const std::wstring& settings_path, bool late) {
                reinterpret_cast<void**>(&g_create_factory1));
     hooks::add("dxgi.dll", "CreateDXGIFactory2", reinterpret_cast<void*>(&hk_create_factory2),
                reinterpret_cast<void**>(&g_create_factory2));
-    hooks::add("kernel32.dll", "GetProcAddress", reinterpret_cast<void*>(&hk_get_proc_address),
-               reinterpret_cast<void**>(&g_get_proc));
+    // A mod loader that takes this import in its own DllMain (Unity Doorstop, BepInEx's loader) looks for the system
+    // function's address in it: with our hook already there it found nothing and BepInEx never started (Tainted Grail).
+    // Ours then goes in after the loader's, in front of it; the game's run-time lookups come later (Firewatch and Outer
+    // Wilds get D3D11CreateDevice that way, and the panel with it).
+    if (get_proc_after_startup) {
+        hooks::add_after_startup("kernel32.dll", "GetProcAddress", reinterpret_cast<void*>(&hk_get_proc_address),
+                                 reinterpret_cast<void**>(&g_get_proc));
+        log("overlay: a mod loader next to the game takes GetProcAddress at start: our hook on it goes in after start-up");
+    } else {
+        hooks::add("kernel32.dll", "GetProcAddress", reinterpret_cast<void*>(&hk_get_proc_address),
+                   reinterpret_cast<void**>(&g_get_proc));
+    }
     if (no_streamline) g_sl_mode = -1;
     else if (!watch_streamline()) log("overlay: cannot watch DLL loads: Streamline's factory not available to the panel");
     log("overlay: enabled (%s); DXGI factory hooks registered%s", why.c_str(),
@@ -1869,6 +1930,7 @@ bool attach(gl_context* ctx) {
 }
 
 void process() {
+    g_wake_pending = false;
     if (gl_overlay* overlay = g_overlay.load()) gl_overlay_process(overlay);
     else if (g_bridge) gl_overlay_process(g_bridge);
 }
@@ -1914,7 +1976,17 @@ void poll_menu_key(gl_context* ctx, bool focused) {
         g_menu_key_down = down;
         return;
     }
-    if (down && !g_menu_key_down) {
+    // The mouse hooks (inline) can block this thread longer than the 250 ms after which GyroLib closes the panel (GTA V
+    // Enhanced: 286 ms), so the first press installs them, and the panel opens on the next frame, after a fresh gl_update.
+    static bool hooks_ready = false, open_next = false;
+    if (down && !g_menu_key_down && !hooks_ready && !gl_panel_open(ctx)) {
+        hooks_ready = open_next = true;
+        hook_cursor_moves();
+        steammouse::prepare_panel_mouse();
+        g_menu_key_down = down;
+        return;
+    }
+    if (std::exchange(open_next, false) || (down && !g_menu_key_down)) {
         const uint32_t open = gl_panel_open(ctx) ? 0 : 1;
         const int32_t r = g_renderer_failed ? GL_UNAVAILABLE : gl_overlay_set_open(overlay, open);
         log("overlay: F%u pressed: request %s (%d)%s%s", gl_get_menu_key(ctx), open ? "open" : "close", r,

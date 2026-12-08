@@ -22,11 +22,12 @@ struct NativeQuaternion {
 inline Quaternion from_native(const NativeQuaternion& q) { return {q.x, q.y, q.z, q.w}; }
 inline NativeQuaternion to_native(const Quaternion& q) { return {float(q.x), float(q.y), float(q.z), float(q.w)}; }
 
-// An uninitialized managed field can still be all zeros before the player starts looking around.
+// An uninitialized managed field can still be all zeros before the player starts looking around. The range is wide because
+// a game that keeps multiplying a quaternion lets its length drift; add_turn normalizes it.
 inline bool unpack_unit_rotation(const NativeQuaternion& value, Quaternion& rotation) {
     const Quaternion q = from_native(value);
     const double norm2 = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
-    if (!(norm2 >= 0.99 && norm2 <= 1.01)) return false;
+    if (!(norm2 >= 0.5 && norm2 <= 2.0)) return false;
     rotation = q;
     return true;
 }

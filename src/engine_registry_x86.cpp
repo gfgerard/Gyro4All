@@ -5,7 +5,9 @@
 // (32-bit UE4) and unity (32-bit Mono and IL2CPP players): ported with their camera probes, reflection layouts from the
 // pointer size; not yet tested in a 32-bit game. unrealEngine3: BioShock Infinite (reflection layouts from the pointer
 // size). platinum: Vanquish. foundation: Tomb Raider (2013) (its controllers' layout from the exe, MODLOG 2026-11-29).
+// dunia: Far Cry 3 (the on-foot camera, through its angle integrator).
 #include "cathode.hpp"
+#include "dunia.hpp"
 #include "engine.hpp"
 #include "foundation.hpp"
 #include "generic.hpp"
@@ -23,7 +25,8 @@ std::span<Engine* const> all_engines() {
     static Engine* const engines[] = {&mt::engine(),        &mt::re6_engine(),     &unreal2::engine(),
                                         &unreal3::engine(),    &cathode::engine(),    &rage::mp3_engine(),
                                         &rage::gta4_engine(),  &platinum::vanquish_engine(), &unreal::engine(),
-                                        &unity::engine(),      &foundation::engine(), &generic::engine()};
+                                        &unity::engine(),      &foundation::engine(), &dunia::engine(),
+                                        &generic::engine()};
     return engines;
 }
 

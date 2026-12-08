@@ -6,7 +6,7 @@
 
 namespace gyro4all::unity {
 
-// Look=: one condition, a path to a bool (a field, or a property read through its getter), negated with a leading '!'.
+// Look= and ObjectCondition=: one condition, a path to a bool (a field, or a property read through its getter), negated with a leading '!'.
 struct LookCondition {
     std::vector<std::string> path;
     bool negate = false;
@@ -33,6 +33,9 @@ struct UnityProfile {
     // Cinemachine). Used when PitchPath= (YawPath=, YawParent=) is empty.
     std::vector<std::string> pitch_object;
     std::vector<std::string> yaw_object;
+    // ObjectCondition=: conditions, as in Look=, that tell the ObjectType instance from others of its class (Valheim's
+    // local player among the Player objects). An instance for which they don't hold is never used.
+    std::vector<LookCondition> object_condition;
     // Look=: comma-separated conditions on ObjectType's object; the gyro turns the view only while all of them hold (the
     // game's own "can look" state, e.g. its Look input action's enabled, off in menus, dialogue and cutscenes).
     std::vector<LookCondition> look;

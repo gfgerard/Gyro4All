@@ -18,7 +18,8 @@
 // hidden third-person camera keeps updating while the first-person one is shown. While no hooked camera updates, the
 // gyro goes to the game as right-stick input (the core's blind stick fallback).
 // In vehicles, as in GTA IV, the gyro only turns the view of a drive-by (the vehicle aim camera updates then, also hidden
-// behind the first-person view), with a settings view of its own; driving otherwise it is off.
+// behind the first-person view), with a settings view of its own, and a passenger's (aiming or not), with the default
+// view's settings; driving it is off.
 //
 // A slot is patched only when it holds its known function; if the on-foot camera's doesn't (another build), nothing is.
 #include "rage.hpp"
@@ -93,6 +94,36 @@ Camera g_cameras[] = {
 };
 // Indices into g_cameras.
 enum { kOnFoot = 0, kVehicle = 2, kVehicleAim = 3, kFirstPerson = 11, kScope = 12, kVehicleFirstPerson = 13 };
+// The time scale the game's scripts set (float, 1 = normal; the special abilities seem to have one of their own,
+// +0x286ba5c). The character-switch overlay (D-pad down held) sets it to 0.1 (MODLOG 2026-12-08).
+constexpr uintptr_t kScriptTimeScale = 0x286ba54;
+constexpr float kOverlayTimeScale = 0.1f;
+// The ped factory (pointer) -> the player's ped -> its player info -> what has taken the player's control away (bits; 0
+// in play). Bit 0: the camera's, e.g. 0x21 in the shooting range's menu, drawn over the updating on-foot camera.
+constexpr uintptr_t kPedFactory = 0x434a958, kLocalPed = 8, kPlayerInfo = 0x10a8, kControlsOff = 0x274;
+constexpr uint32_t kCameraOff = 1;
+
+uintptr_t player_ped() {
+    uintptr_t factory = 0, ped = 0;
+    return mem::rd(g_base + kPedFactory, factory) && factory && mem::rd(factory + kLocalPed, ped) ? ped : 0;
+}
+
+// The ped's vehicle (its last one, on foot) and that vehicle's driver: somebody else's is driving the player.
+constexpr uintptr_t kPedVehicle = 0xd10, kVehicleDriver = 0xca8;
+
+bool passenger() {
+    const uintptr_t ped = player_ped();
+    uintptr_t vehicle = 0, driver = 0;
+    return ped && mem::rd(ped + kPedVehicle, vehicle) && vehicle && mem::rd(vehicle + kVehicleDriver, driver) && driver &&
+           driver != ped;
+}
+
+bool camera_control_off() {
+    const uintptr_t ped = player_ped();
+    uintptr_t info = 0;
+    uint32_t off = 0;
+    return ped && mem::rd(ped + kPlayerInfo, info) && info && mem::rd(info + kControlsOff, off) && (off & kCameraOff);
+}
 constexpr uint32_t kDriveByView = 2;  // GyroLib settings context
 // The gyro's whole turn so far (radians, the game's senses), added by apply on the game thread; each hooked camera object
 // (on the game's camera thread) takes what it hasn't taken yet.
@@ -146,9 +177,33 @@ bool take_turn(void* camera, double& dh, double& dp) {
 // game would pull each frame's excess back (a shake at the limit).
 constexpr uintptr_t kPitchMin = 0x448, kPitchMax = 0x44c;
 
-void after_update(void* camera, float* heading, float* pitch) {
+// The third-person cameras' turn to a heading and pitch of the game's own (+0x490/+0x494; e.g. on taking cover): each
+// update until the view gets there (kEasing's bits 2 and 4, heading and pitch) or the player looks around with the stick,
+// unless bits 0x10 and 0x20 say to ignore that (exe+0x1cb460). The gyro's motion kept it from ever getting there, so the
+// view bounced back until the stick moved: the gyro ends it as the stick does, past a turn larger than a hand's tremor.
+constexpr uintptr_t kEasing = 0x4c0;
+constexpr double kTremor = 2 * kRadians;
+
+void end_easing(uintptr_t camera, double turn) {
+    static uintptr_t eased = 0;  // hook thread only
+    static double turned = 0;
+    uint8_t bits = 0;
+    if (!mem::rd(camera + kEasing, bits)) return;
+    uint8_t ends = bits & 6;
+    if (bits & 0x10) ends &= ~2;
+    if (bits & 0x20) ends &= ~4;
+    if (camera != eased || !ends) turned = 0;
+    eased = camera;
+    if (!ends || (turned += turn) < kTremor) return;
+    bits &= ~ends;
+    mem::guarded_store(camera + kEasing, &bits, sizeof bits);
+}
+
+// Returns the size of the gyro's turn (radians).
+double after_update(void* camera, float* heading, float* pitch) {
     double dh = 0, dp = 0;
-    if (!take_turn(camera, dh, dp) || !heading || !pitch) return;
+    if (!take_turn(camera, dh, dp) || !heading || !pitch) return 0;
+    end_easing(reinterpret_cast<uintptr_t>(camera), std::hypot(dh, dp));
     *heading = float(std::remainder(double(*heading) + dh, 2 * kPi));
     const auto at = reinterpret_cast<uintptr_t>(camera);
     float low = 0, high = 0;
@@ -160,6 +215,7 @@ void after_update(void* camera, float* heading, float* pitch) {
     low = std::fmin(low, *pitch);
     high = std::fmax(high, *pitch);
     *pitch = std::fmax(low, std::fmin(high, float(*pitch + dp)));
+    return std::hypot(dh, dp);
 }
 
 // First person (vtable exe+0x249e210): its update (slot +0x118, exe+0x1e24a0) starts from the heading and pitch of the
@@ -266,6 +322,34 @@ int install_seen_stubs(uintptr_t vtable, int slots, Seen& seen) {
     return count;
 }
 
+// The cover camera's update (kFunctions[kCoverFunction]): the aim one's, then springs easing the view to the cover's
+// direction (+0x600, zeroed while they don't). At an edge the player can look around (cover state +0x4a7) they always
+// run, until the stick moves: once the gyro has turned this camera past a hand's tremor only the aim one's runs, except
+// while the player goes round a corner (+0x49c), where the game doesn't let the stick stop them either.
+constexpr int kAimFunction = 1, kCoverFunction = 4;
+constexpr uintptr_t kCoverState = 0x2e97778, kRoundingCorner = 0x49c, kCoverSprings = 0x600;
+
+void hooked_cover_angles(void* camera, float* heading, float* pitch) {
+    static void* turned_camera = nullptr;  // hook thread only
+    static double turned = 0;
+    static ULONGLONG last = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (camera != turned_camera || now - last > kIdleMs) turned = 0;
+    turned_camera = camera;
+    last = now;
+    uintptr_t cover = 0;
+    uint8_t rounding = 1;
+    if (turned >= kTremor && g_originals[kAimFunction] && mem::rd(g_base + kCoverState, cover) && cover &&
+        mem::rd(cover + kRoundingCorner, rounding) && !rounding) {
+        g_originals[kAimFunction](camera, heading, pitch);
+        const float springs[4] = {};
+        mem::guarded_store(reinterpret_cast<uintptr_t>(camera) + kCoverSprings, springs, sizeof springs);
+    } else {
+        g_originals[kCoverFunction](camera, heading, pitch);
+    }
+    turned += after_update(camera, heading, pitch);
+}
+
 template <int N>
 void hooked_update_angles(void* camera, float* heading, float* pitch) {
     g_originals[N](camera, heading, pitch);
@@ -327,7 +411,8 @@ public:
                 {kDriveByView, "Drive-by", 0, true, {{"gyro.activation", 3}, {"activation.button", 10}}}};
     }
 
-    // The default view while a hooked camera updates on foot, the drive-by's while a vehicle's aim camera does, none
+    // The default view while a hooked camera updates on foot or the player is a passenger (aiming too: L2 aims there, it
+    // doesn't brake), the drive-by's while a driver's vehicle aim camera does, none
     // while driving (the gyro off); otherwise the gyro as right stick (other cameras), or none while a mouse cursor is
     // shown (menus).
     EngineFrame read_frame() override {
@@ -363,25 +448,45 @@ public:
                               : on_foot    ? on_foot
                               : in_vehicle ? &g_cameras[vehicle_first_person ? kVehicleFirstPerson : kVehicle]
                                            : nullptr;
-        const bool driving = shown && !drive_by && !on_foot;
-        if (shown != shown_) {
+        const bool riding = shown && !drive_by && !on_foot;  // in a vehicle, not aiming
+        const bool passenger_now = (riding || drive_by) && passenger();
+        const bool driving = riding && !passenger_now;
+        if (shown != shown_ || passenger_now != passenger_) {
             shown_ = shown;
+            passenger_ = passenger_now;
             if (!shown)
                 log("gta5: no hooked camera updating (other camera, menu or loading: gyro as right stick)");
             else
                 log("gta5: camera %s (vtable exe+%#llx) updating on thread %lu (gyro frames on %lu): %s", shown->label,
                     static_cast<unsigned long long>(shown->vtable), g_hook_thread.load(), GetCurrentThreadId(),
-                    driving    ? "driving, the gyro is off"
-                    : drive_by ? "drive-by, the gyro turns it"
-                               : "the gyro turns it");
+                    driving                     ? "driving, the gyro is off"
+                    : drive_by && passenger_now ? "a passenger aiming, the gyro turns it"
+                    : drive_by                  ? "drive-by, the gyro turns it"
+                    : passenger_now             ? "a passenger, the gyro turns it"
+                                                : "the gyro turns it");
         }
+        float time_scale = 1;
+        const bool overlay = state_ > 0 && mem::rd(g_base + kScriptTimeScale, time_scale) &&
+                             std::fabs(time_scale - kOverlayTimeScale) < 0.01f;
+        if (overlay != overlay_) {
+            overlay_ = overlay;
+            log("gta5: character-switch overlay %s", overlay ? "shown: the gyro is off" : "hidden");
+        }
+        const bool control_off = state_ > 0 && camera_control_off();
+        if (control_off != control_off_) {
+            control_off_ = control_off;
+            log("gta5: the game %s", control_off ? "takes the camera's control away (menu, cutscene): the gyro is off"
+                                                 : "gives the camera's control back");
+        }
+        const bool no_view = driving || overlay || control_off;
         f.in_game = true;
         f.cursor = cursor_;
-        f.view_id = driving ? 0 : drive_by ? kDriveByView : 1;
-        f.no_camera = !shown;
+        f.view_id = no_view ? 0 : drive_by && !passenger_now ? kDriveByView : 1;
+        f.no_camera = !shown && !no_view;
+        f.no_camera_for_now = f.no_camera && state_ > 0;
         // Zoom compensation: against the on-foot camera's FOV; first person's has a setting of its own, so against the
         // widest seen. In a vehicle's first-person view the shown camera's FOV isn't known: none.
-        fov_ = shown && !driving && !(drive_by && vehicle_first_person) ? shown->fov.load() : 0.0f;
+        fov_ = shown && !riding && !(drive_by && vehicle_first_person) ? shown->fov.load() : 0.0f;
         if (fov_ > 1.0f && fov_ < 130.0f) {
             const bool first_person = shown == &g_cameras[kFirstPerson];
             if (first_person) widest_first_person_ = std::fmax(widest_first_person_, fov_);
@@ -446,7 +551,7 @@ private:
                 continue;
             }
             g_originals[c.function] = reinterpret_cast<UpdateAnglesFn>(expected);
-            if (!rtti::patch_slot(g_base + c.vtable, slot_index, reinterpret_cast<void*>(kHooks[c.function]))) {
+            if (!rtti::patch_slot(g_base + c.vtable, slot_index, reinterpret_cast<void*>(c.function == kCoverFunction ? &hooked_cover_angles : kHooks[c.function]))) {
                 log("gta5: camera %s: can't patch vtable exe+%#llx", c.label,
                     static_cast<unsigned long long>(c.vtable));
                 if (&c == &g_cameras[kOnFoot]) break;
@@ -495,6 +600,9 @@ private:
 
     int state_ = 0;  // 0 = not tried, 1 = hooked, -1 = no hook
     bool cursor_ = false;
+    bool passenger_ = false;  // riding in a vehicle somebody else drives
+    bool overlay_ = false;  // the character-switch overlay is shown
+    bool control_off_ = false;  // the game has taken the camera's control away
     const Camera* shown_ = nullptr;
     uint64_t frames_ = 0;
     float fov_ = 0, widest_first_person_ = 0;

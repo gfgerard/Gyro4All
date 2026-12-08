@@ -665,7 +665,10 @@ HANDLE WINAPI hk_create_file(LPCWSTR path, DWORD access, DWORD share, LPSECURITY
     if (hid) {
         vendor = path_id(path, L"vid");
         product = path_id(path, L"pid");
-        if (g_refuse && refused_device(vendor, product)) {
+        // DirectInput's own opens pass: its device list must still show the controller, for the games that make an
+        // XInput device only of a listed one that looks like one (Far Cry 4, MODLOG 2026-12-07). The game's
+        // CreateDevice on it is refused in dinputpad.cpp instead (not in those games: show_paths_as_xinput).
+        if (g_refuse && refused_device(vendor, product) && module_at(_ReturnAddress()) != GetModuleHandleW(L"dinput8.dll")) {
             const int n = ++g_refused;
             if (n <= 3)
                 log("xinput: XInput=2: the game's access to HID device %04X:%04X refused (it gets the Xbox controller)%s",

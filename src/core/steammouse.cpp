@@ -340,6 +340,8 @@ void filter_message(MSG* msg, unsigned remove) {
     msg->lParam = 0;
 }
 
+void prepare_panel_mouse() { hook_raw_input(); }
+
 void frame(const Frame& f, double& pitch, double& yaw) {
     pitch = yaw = 0;
     // The panel's mouse filter on every Raw Input read too (inline): Horizon Zero Dawn's reads miss the import hooks, so

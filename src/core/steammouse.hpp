@@ -40,4 +40,7 @@ void frame(const Frame& f, double& pitch, double& yaw);
 // sees a mouse used. Taken from the queue (PM_REMOVE): counted for Convert and cleaned up as a handled WM_INPUT.
 void filter_message(tagMSG* msg, unsigned remove);
 
+// Game thread: installs the Raw Input hooks a panel needs (frame() does too, once a panel has the mouse).
+void prepare_panel_mouse();
+
 }  // namespace gyro4all::steammouse

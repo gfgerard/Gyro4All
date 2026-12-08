@@ -247,7 +247,7 @@ bool exists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) 
 // --- The profile's view ---
 
 ManagedPath g_pair_path, g_pitch_path, g_yaw_path, g_camera_path, g_pitch_object_path, g_yaw_object_path, g_zoom_path;
-std::vector<ManagedPath> g_look_paths;
+std::vector<ManagedPath> g_look_paths, g_object_paths;
 
 void once(std::string& told, const std::string& text);
 
@@ -443,8 +443,24 @@ void* profile_camera(void* root) {
     return g_runtime.alive(camera) ? camera : nullptr;
 }
 
-// A candidate for ObjectType: its paths reach their values, and its camera exists if the profile names one.
+// The first of a profile's conditions that doesn't hold, or "" when they all do (or none is set). One that can't be read
+// is false.
+std::string failed_condition(const std::vector<LookCondition>& conditions, std::vector<ManagedPath>& paths, void* root) {
+    for (size_t i = 0; i < paths.size(); ++i) {
+        bool value = false;
+        const LookCondition& c = conditions[i];
+        const bool read = paths[i].read_bool(g_runtime, root, value);
+        if (read && value != c.negate) continue;
+        std::string text = c.negate ? "!" : "";
+        for (const std::string& part : c.path) text += (text.size() > (c.negate ? 1u : 0u) ? "." : "") + part;
+        return text + (read ? " is false" : " can't be read");
+    }
+    return {};
+}
+
+// A candidate for ObjectType: its paths reach their values, ObjectCondition= holds, and its camera exists if the profile names one.
 bool main_object_valid(void* object) {
+    if (!failed_condition(g_profile.object_condition, g_object_paths, object).empty()) return false;
     Axes axes;
     if (!g_profile.path.empty()) {
         if (!pair_addresses(object, axes)) return false;
@@ -465,20 +481,6 @@ bool yaw_object_valid(void* object) {
     if (g_profile.yaw_on_object()) return object_transform(g_yaw_object_path, object) != nullptr;
     uintptr_t address = 0;
     return yaw_address(object, address);
-}
-
-// Look=: the first condition that doesn't hold, or "" when they all do (or none is set). One that can't be read is false.
-std::string look_blocked(void* root) {
-    for (size_t i = 0; i < g_look_paths.size(); ++i) {
-        bool value = false;
-        const LookCondition& c = g_profile.look[i];
-        const bool read = g_look_paths[i].read_bool(g_runtime, root, value);
-        if (read && value != c.negate) continue;
-        std::string text = c.negate ? "!" : "";
-        for (const std::string& part : c.path) text += (text.size() > (c.negate ? 1u : 0u) ? "." : "") + part;
-        return text + (read ? " is false" : " can't be read");
-    }
-    return {};
 }
 
 // --- The checks on the generic view ---
@@ -533,6 +535,13 @@ public:
     }
 
     std::wstring module_prefix(const std::wstring& /*exe_stem*/) const override { return L"Unity"; }
+
+    // Unity Doorstop (BepInEx's loader, installed as winhttp.dll or version.dll with doorstop_config.ini next to the
+    // exe) puts its own GetProcAddress into UnityPlayer.dll's import, or the exe's, to start its bootstrap from the
+    // runtime's lookups. Loaded as winhttp.dll its DllMain runs after ours (UnityPlayer.dll imports WINMM.dll first).
+    bool loader_takes_get_proc_address(const std::wstring& exe_path) const override {
+        return exists(exe_path.substr(0, exe_path.find_last_of(L"\\/")) + L"\\doorstop_config.ini");
+    }
 
     bool is_launcher(const std::wstring& exe_path) const override {
         std::wstring stem = exe_path.substr(exe_path.find_last_of(L"\\/") + 1);
@@ -680,7 +689,7 @@ public:
             if (g_follow.ignored) return blind(f, "camera rewrites Transform (gyro as right stick)");
         } else {
             // Look=: the game's own "can look" state (menus, dialogue, cutscenes), on top of pause and cursor.
-            const std::string blocked = look_blocked(root_);
+            const std::string blocked = failed_condition(g_profile.look, g_look_paths, root_);
             look_off_ = !blocked.empty();
             if (blocked != told_look_) {
                 log("unity: gameplay view %s", blocked.empty() ? "on (Look= holds)" : ("off: " + blocked).c_str());
@@ -844,6 +853,8 @@ private:
         g_yaw_object_path = ManagedPath(g_profile.yaw_object);
         g_zoom_path = ManagedPath(g_profile.zoom_reference);
         g_look_paths.clear();
+        g_object_paths.clear();
+        for (const LookCondition& c : g_profile.object_condition) g_object_paths.emplace_back(c.path);
         for (const LookCondition& c : g_profile.look) g_look_paths.emplace_back(c.path);
         told_look_.clear();
         zoom_vote_.reset();
@@ -1020,7 +1031,7 @@ private:
                                                              : yaw_class + " " + join_path(g_profile.yaw_path);
         log("unity: the camera turned with the stick or mouse but %s didn't: it isn't the look state, looking again", what.c_str());
         const std::wstring& path = settings::profile_path();
-        for (const wchar_t* key : {L"ObjectType", L"YawObjectType", L"ObjectName", L"YawObjectName", L"CameraField", L"PitchPath", L"YawPath", L"PitchPerDegree",
+        for (const wchar_t* key : {L"ObjectType", L"YawObjectType", L"ObjectName", L"YawObjectName", L"ObjectCondition", L"CameraField", L"PitchPath", L"YawPath", L"PitchPerDegree",
                                    L"YawPerDegree", L"YawQuaternionPath", L"YawParent", L"PitchTransform", L"PitchObject", L"YawObject", L"YawFromCamera",
                                    L"Source"})
             WritePrivateProfileStringW(L"Unity", key, nullptr, path.c_str());

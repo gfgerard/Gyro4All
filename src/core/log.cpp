@@ -25,7 +25,12 @@ static void write_line(FILE* file, const char* fmt, va_list args) {
 
 void log_open(const std::wstring& path) {
     std::lock_guard lock(g_mutex);
-    if (!g_file) g_file = _wfsopen(path.c_str(), L"w", _SH_DENYWR);  // others may read it while the game runs
+    if (g_file) return;
+    g_file = _wfsopen(path.c_str(), L"w", _SH_DENYWR);  // others may read it while the game runs
+    // Another process of this folder may still hold it: a game started through its launcher (Steam's Far Cry 3
+    // relaunches itself through Ubisoft Connect) takes the session over while the first process keeps its log open.
+    if (!g_file && path.size() > 4)
+        g_file = _wfsopen((path.substr(0, path.size() - 4) + L"-2.log").c_str(), L"w", _SH_DENYWR);
 }
 
 void log_close() {

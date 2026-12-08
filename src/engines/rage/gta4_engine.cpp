@@ -71,9 +71,11 @@ constexpr uintptr_t kPitch = 0x304, kHeading = 0x308, kLastPitch = 0x314, kLastH
 // movss xmm0, [esp+?]; sub esp, 8; mov ecx, esi; ...; call <clamp>; mov ecx, esi; call <keep or undo>`. Looked for in
 // the update's first 0x1400 bytes; the call at +73. In the clamp, the caller's frame is 4 (return address) + 8 (its two
 // float arguments) bytes up, and the target 0x1C above that.
+// The `movss xmm0, [esp+?]` between the pitch's store and the `sub esp, 8` isn't compared: Fusion Fix's guided ladder
+// camera (its development builds) puts a jump there, which leaves the stack as it was.
 constexpr const char* kPitchClamp =
     "F3 0F 11 54 24 1C F3 0F 58 C3 EB ?? F3 0F 10 86 10 03 00 00 F3 0F 59 44 24 ?? F3 0F 58 86 04 03 00 00 "
-    "F3 0F 11 86 04 03 00 00 F3 0F 10 44 24 ?? 83 EC 08 8B CE F3 0F 11 44 24 04 F3 0F 10 84 24 ?? ?? ?? ?? "
+    "F3 0F 11 86 04 03 00 00 ?? ?? ?? ?? ?? ?? 83 EC 08 8B CE F3 0F 11 44 24 04 F3 0F 10 84 24 ?? ?? ?? ?? "
     "F3 0F 11 04 24 E8 ?? ?? ?? ?? 8B CE E8";
 constexpr size_t kClampCall = 73;
 constexpr uintptr_t kTargetInClamp = 4 + 8 + 0x1C;
