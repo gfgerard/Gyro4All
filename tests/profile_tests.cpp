@@ -4,6 +4,7 @@
 // aim-camera verdict (unity_profile.cpp, unity_aim.hpp) and zoom compensation (zoom.hpp). Built with Gyro4All (target
 // gyro4all_tests); run with tools/test-gyro4all.sh.
 #include "camera_match.hpp"
+#include "decima.hpp"
 #include "fov.hpp"
 #include "sensor_pacer.hpp"
 #include "stick_camera.hpp"
@@ -2236,6 +2237,11 @@ void test_unity_pitch_state() {
 void run_update_rotation_x86_tests(int& checks, int& failed);  // update_rotation_x86_tests.cpp
 
 int main() {
+    CHECK(decima::is_hzd_remastered_executable(L"HorizonZeroDawnRemastered.exe"));
+    CHECK(decima::is_hzd_remastered_executable(L"games\\HORIZONZERODAWNREMASTERED.EXE"));
+    CHECK(!decima::is_hzd_remastered_executable(L"games/HorizonZeroDawn.exe"));
+    CHECK(!decima::is_hzd_remastered_executable(L"HorizonZeroDawnRemastered.exe/Other.exe"));
+    CHECK(!decima::is_hzd_remastered_executable(L"HorizonZeroDawnRemasteredLauncher.exe"));
     test_unity_pitch_state();
     test_unity_profile();
     test_unity_aim_check();
