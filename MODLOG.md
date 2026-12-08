@@ -350,6 +350,101 @@ or gyro to stick.
     (`83 3D ? ? ? ? ? 75 ? 83 F8 ? 75 ? F3 0F 10 05 ? ? ? ? EB`, +2); the last two from a summary, to check
     against the exe. No stored heading/pitch field found in the mods' sources.
 
+- 2026-12-06 **Mafia II: Definitive Edition (Illusion Engine): camera source found by reading the exe, new engine
+  module `src/engines/illusion/`.** Steam and GOG builds (same exe time stamp, `0x5EE8BA60`), x64, D3D11, image base
+  `0x140000000`. Not packed (`.text` entropy 6.4), no anti-debugging seen; XInput 1.4 and DirectInput 8 imports. No RTTI
+  for the game's classes (only PhysX/APEX middleware), but the Lua bindings name them: `C_GameCamera`, `C_Camera`,
+  `C_GameCameraMafia`, `C_RenderCamera`.
+  - **Route (static first, no debugger, no value search):** the Lua method table of the camera wrapper (`LockSetActor`,
+    `LockLookAt`, `SetCameraRotation`, `EnableFPV`, `LockControl`, `SetSensitivityMultiplier`; names at
+    `exe+0x1c72b00..`) gives `SetCameraRotation` = `exe+0xfcd040` -> `exe+0x1000420`, which turns a look-at point into
+    yaw and pitch in degrees and calls `C_Camera::SetRotation(yaw, pitch, relative)` = `exe+0x299e70`: the camera's
+    top state's virtual at vtable `+0xd0`. `GetPlayerMainCamera` (`exe+0xfcd400`) gives the singleton and the lookup.
+  - **Objects:** `C_GameCamera` singleton pointer at `exe+0x1cabdc8` (getter `exe+0x297ee0`); its cameras are the
+    pointers in `[+8, +0x10)`, a camera's id at `+0x140` (`C_GameCamera::GetCamera(id)` = `exe+0x297d00`; 1 = the
+    player's main camera). `C_Camera`: vtable `exe+0x19088f0`, state stack pointers in `[+0x148, +0x150)`, view matrix
+    3x4 at `+0x0c` (position in the 4th column: `+0x18`, `+0x28`, `+0x38`), horizontal FOV at `+0x60`, near-plane half
+    extents at `+0x288`/`+0x28c`. The stack's bottom state has vtable `exe+0x1861618` (its SetRotation is a stub,
+    `exe+0x299ec0`); alone on the stack in the main menu and while a save loads.
+  - **The player camera state** (vtable `exe+0x18f08a0`, SetRotation `exe+0xe807b0`): yaw `+0x22c` and pitch `+0x230`,
+    float radians, yaw kept in [-pi, pi] and growing turning right, pitch growing looking down. Also: orbit distance
+    `+0x4c`, the blended mode parameters from `+0x4c` (FOV for 4:3 at `+0x5c`, pitch limits in degrees at `+0x60` min
+    and `+0x64` max: -63.36/26.64 standing, -65.52/61.2 zoomed), camera position `+0x190`, target position `+0x220`,
+    time in the current mode `+0x234` (resets on a mode change), a running clock `+0x238`, current horizontal FOV in
+    degrees `+0x240` (80.73 at 16:9 for the config's 65.04: the config's FOV is the 4:3 one, widened by the aspect;
+    58.11 zoomed), mode index `+0x264` in the order of `/config/gameCamera/playerCamera.xml` (Stay 0, StayAim, Run,
+    RunAim, Crouch, CrouchAim, CrouchRun, CrouchRunAim, Sprint 8, ZoomStay 9, ZoomRun, ZoomCrouch, ZoomCrouchRun,
+    Fight, Climb; 0 -> 9 seen with the aim button, unarmed; the other indices are the list's order, not seen).
+  - **Write test (from outside, then through the module):** a write to yaw or pitch is kept and the view follows in
+    the same frame (+40 degrees yaw: the view turned right; +25 degrees pitch: it looked down). The game clamps the
+    pitch to the mode's limits on its next update. The mode blend (FOV, distance) takes about 0.35 s.
+  - **Pause and cutscenes:** the state's clock (`+0x238`) stands still in the pause menu and during cutscenes (the
+    chapter's opening cutscene plays with the player state still on top of the stack and its angles reset to -pi/0);
+    it runs in play. The word at `C_Camera+0x1fc` is 2 in play and 3 while paused, in a cutscene and also while
+    zooming: not used.
+  - **Module** (`IllusionEngine`, "Illusion"): detected by an exe named `Mafia II*` next to `sds\`. Player camera
+    signatures, one match each: the singleton from `C_GameCamera`'s creation (`48 89 08 48 89 48 08 48 89 48 10 48 89 48 18 EB ?? 48
+    8B C1 48 8B C8 48 89 05 <disp32> E8`) and the stores in the player state's SetRotation (`F3 0F 11 83 <yaw> F3 44 0F
+    11 93 <pitch> F3 0F 10 83 <yaw> 44 0F 2F E8`), which identify the player state by its vtable's `+0xd0` entry and
+    must give `+0x22c`/`+0x230`; otherwise (another build) the gyro goes to the game as right stick. View 1 while the
+    player state is on top, paused while its clock hasn't moved for 150 ms; no view in other states (their vtable is
+    logged). Zoom compensation: current FOV from `+0x240` with the window's aspect, reference = the last FOV settled
+    (0.6 s in a mode) in a mode that neither aims nor sprints, or `ZoomReferenceFOV=`.
+  - **The cover camera state** (vtable `exe+0x18f0b70`, constructor `exe+0xe622d0`; its SetRotation slot is the base
+    stub `exe+0x299ec0`, so the Lua `SetCameraRotation` does nothing in cover): yaw `+0x64`, pitch `+0x68`, float
+    radians, the same senses as the player state's (yaw = atan2(-forward.x, -forward.y) of `C_Camera`'s matrix, pitch
+    growing looking down). The game clamps the pitch on each update (`exe+0xe89db0`; limits in degrees at `+0xb8` and
+    `+0xbc`). Found by comparing its floats with the real camera's direction (read-only, hero in cover), then write-tested from outside: +15 degrees yaw and +8 pitch were kept and the camera's matrix followed exactly.
+    Also: clocks at `+0x6c`, `+0x98` and `+0x160` (all three stand still in the pause menu), the reversed view
+    direction at `+0x7c`, current horizontal FOV `+0x88` (79.69 in cover against 80.73 on foot; equals
+    `C_Camera+0x60`), eye and target positions at `+0x40`/`+0x4c` and again at `+0x180`.
+  - **Module:** the cover state is the default view too, found by the vtable its constructor stores (signature `48 89
+    71 10 48 8D 05 <disp32> 48 89 01 0F 57 DB 89 71 18 48 8B D9 40 88 71 1C C7 41 08 01 00 00 00`, one match), gate
+    clock `+0x6c`; zoom compensation there uses the unzoomed FOV from before taking cover.
+  - **Other states on top (no gyro):** the driving camera, vtable `exe+0x18f0f08`; briefly on foot, `exe+0x1851710`,
+    `exe+0x1851828` and `exe+0x18ef900` (what they are is not known).
+  - **FOV (16:9, status lines):** on foot 80.7 horizontal = 51.1 vertical, aiming 58.1 = 34.7 (gyro x0.654); aiming from
+    cover 51.6 = 30.4 and 36.6 = 21.1.
+  - **Sprint took over the unzoomed reference:** `mode=8` (Sprint) was at 96.5 horizontal once (80.7 the other
+    times: the FOV widens while running), and the reference followed it (`unzoomed 64.4`): an aim right
+    after a sprint would have been scaled x0.50 instead of x0.65. Sprint is no longer a reference mode
+    (`is_reference_mode`, unit-tested). Other FOVs seen: `mode=0` at 60.0 and `mode=9` at 41.4 (same 0.65 ratio, so
+    another camera set, probably indoors); the reference follows those.
+  - **In game** (Steam version, Steam Controller under Steam Input, connection not noted; built with GyroLib 1.4.0): the
+    gyro turns the view on foot, aiming and in cover; off in the pause menu, cutscenes and cars. Not tested: flick stick.
+  - Open: shooting from a car. The 150 ms pause lag lets a turn made right at the pause show when the game resumes
+    (`shortcut:` note in the code).
+
+- 2026-12-06 **Mafia II: Definitive Edition crashed at start with Gyro4All (ReShade as `dxgi.dll`, Steam overlay, NVIDIA
+  `NvPresent64.dll`); two fixes in `overlay.cpp`.** D3D11, Illusion Engine, x64 (`Mafia II Definitive Edition.exe` in
+  `pc\`). The game runs without Gyro4All. WER dumps read without a debugger (Python `minidump`: return addresses of the
+  faulting stack by module; dbghelp's `SymFromAddr` for our PDB).
+  - **Crash 1: stack overflow `0xC00000FD`** ~1 s in, ~7,960 cycles of `hk_resize` (ResizeBuffers 2, 2560x1440, format
+    28, flags 0x802) on the game thread, first called from `NvPresent64.dll+0x450E6`. NVIDIA's driver layer NvPresent64
+    (window class `InvisibleWindowClassNvPresent`; Smooth Motion) makes **two real swapchains inside one
+    CreateSwapChainForHwnd** of the game: the game's, and one for its own invisible window. The first was captured
+    nested (`on_other_swapchain`), which patched dxgi's shared swapchain vtable at once; the second creation was nested
+    too, so `unhook_swapchain_slots` did nothing (`g_sc_creating` already > 0) and Steam's overlay detoured our hooks
+    (the 2026-10-23 Metro loop, here on slot 13). Fix: `patch_swapchain_slot` sets a hook aside right away when a
+    creation is in progress; `rehook_swapchain_slots` puts it in when the outermost creation returns.
+  - **Crash 2 (behind the first): access violation in `ntdll` under `nvcuda64.dll` / `NvPresent64.dll`** at the game's
+    first ResizeBuffers, ~3 s in. NvPresent64 detours the code of the function it finds in the System32 factory's
+    CreateSwapChain / CreateSwapChainForHwnd slots (`describe_function`: our hook "starts with a jump"; our body's
+    caller `NvPresent64.dll+0x3844E`, and `+0x384FF` for its second swapchain). ReShade 6.6.1 gives the game a proxy
+    factory, so the same `hk_create_swapchain_hwnd` sat in two vtables (ReShade's proxy: the game's factory import; the
+    System32 one: `ensure_native_factory`) and NvPresent's detour ran at both levels: four real swapchains instead of
+    two, and ReShade wrapped NvPresent's own one (a second runtime, `ReShade2.ini` in `ReShade.log`). Without Gyro4All
+    ReShade logs one CreateSwapChainForHwnd. Fix: the System32 factory hooked under a wrapper gets its own functions
+    (`hk_native_create_swapchain`, `hk_native_create_swapchain_hwnd`, same body `create_swapchain[_hwnd]`), so a detour
+    of one never runs for the other vtable.
+  - Not a fault: of NvPresent's three ResizeBuffers per resize, the middle one returns `0x887A0001` also when all works.
+  - **In game** (title screen, 75 s; Steam Controller under Steam Input, Steam overlay on, ReShade 6.6.1,
+    NVIDIA driver 621.14): no crash, two swapchains captured, the panel moves to the one that presents, D3D11 panel
+    ready. Not tested: the panel opened with F10, other pads. Unit test `test_slot_set_aside` (com.hpp's set-aside and
+    rehook).
+  - Tool note: in a shell where Git Bash's `grep -qiF` aborts (exit 134), `build-gyro4all.sh` takes it for a stale
+    CMake cache and deletes the build folder on every run.
+
 - 2026-12-06 **GyroLib 1.4.1 (finer active calibration time, GyroLib issue #3).** Only change since 1.4.0 (commit
   `6d5e54b`): `calibration.active_time_constant_s` now takes 0.5-30 s in 0.25 s steps (was 1-30 in 1 s steps; default 8
   unchanged). Below 1 s it only speeds up the correction: automatic calibration still needs at least one second of
