@@ -18,7 +18,8 @@
 // hidden third-person camera keeps updating while the first-person one is shown. While no hooked camera updates, the
 // gyro goes to the game as right-stick input (the core's blind stick fallback).
 // In vehicles, as in GTA IV, the gyro only turns the view of a drive-by (the vehicle aim camera updates then, also hidden
-// behind the first-person view), with a settings view of its own, and a passenger's (a taxi's), with the default view's settings; driving it is off.
+// behind the first-person view), with a settings view of its own, and a passenger's (aiming or not), with the default
+// view's settings; driving it is off.
 //
 // A slot is patched only when it holds its known function; if the on-foot camera's doesn't (another build), nothing is.
 #include "rage.hpp"
@@ -410,7 +411,8 @@ public:
                 {kDriveByView, "Drive-by", 0, true, {{"gyro.activation", 3}, {"activation.button", 10}}}};
     }
 
-    // The default view while a hooked camera updates on foot, the drive-by's while a vehicle's aim camera does, none
+    // The default view while a hooked camera updates on foot or the player is a passenger (aiming too: L2 aims there, it
+    // doesn't brake), the drive-by's while a driver's vehicle aim camera does, none
     // while driving (the gyro off); otherwise the gyro as right stick (other cameras), or none while a mouse cursor is
     // shown (menus).
     EngineFrame read_frame() override {
@@ -447,7 +449,7 @@ public:
                               : in_vehicle ? &g_cameras[vehicle_first_person ? kVehicleFirstPerson : kVehicle]
                                            : nullptr;
         const bool riding = shown && !drive_by && !on_foot;  // in a vehicle, not aiming
-        const bool passenger_now = riding && passenger();
+        const bool passenger_now = (riding || drive_by) && passenger();
         const bool driving = riding && !passenger_now;
         if (shown != shown_ || passenger_now != passenger_) {
             shown_ = shown;
@@ -457,10 +459,11 @@ public:
             else
                 log("gta5: camera %s (vtable exe+%#llx) updating on thread %lu (gyro frames on %lu): %s", shown->label,
                     static_cast<unsigned long long>(shown->vtable), g_hook_thread.load(), GetCurrentThreadId(),
-                    driving    ? "driving, the gyro is off"
-                    : drive_by ? "drive-by, the gyro turns it"
-                    : passenger_now ? "a passenger, the gyro turns it"
-                               : "the gyro turns it");
+                    driving                     ? "driving, the gyro is off"
+                    : drive_by && passenger_now ? "a passenger aiming, the gyro turns it"
+                    : drive_by                  ? "drive-by, the gyro turns it"
+                    : passenger_now             ? "a passenger, the gyro turns it"
+                                                : "the gyro turns it");
         }
         float time_scale = 1;
         const bool overlay = state_ > 0 && mem::rd(g_base + kScriptTimeScale, time_scale) &&
@@ -478,7 +481,7 @@ public:
         const bool no_view = driving || overlay || control_off;
         f.in_game = true;
         f.cursor = cursor_;
-        f.view_id = no_view ? 0 : drive_by ? kDriveByView : 1;
+        f.view_id = no_view ? 0 : drive_by && !passenger_now ? kDriveByView : 1;
         f.no_camera = !shown && !no_view;
         f.no_camera_for_now = f.no_camera && state_ > 0;
         // Zoom compensation: against the on-foot camera's FOV; first person's has a setting of its own, so against the
