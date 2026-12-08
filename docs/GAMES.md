@@ -46,7 +46,7 @@
 | Days Gone | ✅ Works (tested on the Steam version) | Unreal Engine 4 | x64 | Install in `BendGame\Binaries\Win64`, next to `DaysGone.exe`. Aim has its own view in settings. Bike has its own `Vehicle` view in the `F10` panel: set its Activation to Off to keep the gyro off on the bike. |
 | Dead Island 2 | ✅ Works (tested on the Epic version) | Unreal Engine 4 | x64 | Install in `DeadIsland\Binaries\Win64`. Single-player only: never play online co-op with it. |
 | Dead Space (2023) | ✅ Works (tested on the Steam version) | Frostbite | x64 | Install next to `Dead Space.exe` in the game's main folder.|
-| Death Stranding Director's Cut | ✅ Works (tested on the Epic version) | Decima | x64 | Install next to `DeathStranding.exe` in the game's main folder.|
+| Death Stranding Director's Cut | ✅ Works (tested on the Epic version & Steam) | Decima | x64 | Install next to `DeathStranding.exe`/`ds.exe` in the game's main folder.|
 | Death Stranding 2: On the Beach | ✅ Works (tested on the Steam version) | Decima | x64 | Install next to `DS2.exe` in the game's main folder. |
 | Deus Ex: Mankind Divided | ✅ Works (tested on the GOG version, 1.19) | Dawn | x64 | Install in `retail`, next to `DXMD.exe`. |
 | Dishonored (Definitive Edition) | ✅ Works (tested on the Epic version) | Unreal Engine 3 | x64 | Install in `Binaries\Win64`, next to `Dishonored.exe`. |
@@ -126,7 +126,7 @@
 | Stellar Blade | ✅ Works | Unreal Engine 4 | x64 | Install next to the `*-shipping.exe` |
 | Subnautica | ✅ Works | Unity (Mono) | x64 | Install next to `Subnautica.exe` in the game's main folder. |
 | Terminator: resistance | ✅ Works | Unreal Engine 4 | x64 | DX11: the `F10` panel isn't verified in this game yet |
-| Titanfall 2 | ✅ Works (tested on the EA app and Steam versions) | Source (Respawn) | x64 | EA app version: install in `bin\x64_retail`, **not** next to `Titanfall2.exe` (it never loads a `winmm.dll` from the main folder). Steam version: install next to `Titanfall2.exe` in the game's main folder (Steam's overlay, loaded even when it's turned off, takes Windows' own `winmm.dll` before the game would load the one in `bin\x64_retail`). Campaign only: never play multiplayer with it. |
+| Titanfall 2 | ✅ Works (tested on the EA app and Steam versions) | Source (Respawn) | x64 | EA app version: install in `bin\x64_retail`, **not** next to `Titanfall2.exe` (it never loads a `winmm.dll` from the main folder). Steam version: install next to `Titanfall2.exe` in the game's main folder (Steam's overlay, loaded even when it's turned off, takes Windows' own `winmm.dll` before the game would load the one in `bin\x64_retail`). If Gyro4All fails to load, close the game, go to **EA app → Settings → Application → In-game overlay → Turn it off** | 
 | Tomb Raider (2013) | ✅ Works (tested on the GOG version) | Foundation | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Needs win32 [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader): Next to `TombRaider.exe`: the ASI Loader's DLL named `xinput9_1_0.dll`, Gyro4All's `winmm.dll` renamed to `gyro4all.asi`. |
 | Valor Mortis | ✅ Works | Unreal Engine 5.7.3 | x64 | |
 | Vanquish | ✅ Works | PlatinumGames engine | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install next to `Vanquish.exe` in the game's main folder. Gyro on foot, aiming, in cover and on mounted turrets, with zoom compensation. Other game builds than the tested one get the gyro as right-stick input only. |

@@ -83,7 +83,7 @@ const char kCoreSettings[] =
     ";GyroOffButtons=\r\n"
     "\r\n"
     "\r\n"
-    "; Zoom compensation: switch \"Adapt to Zoom\" on in the F10 panel's main tab and the gyro slows down as the game\r\n"
+    "; Zoom compensation: with \"Adapt to Zoom\" on in the F10 panel's main tab, the gyro slows down as the game\r\n"
     ";     zooms in. The values below are the defaults: remove the ; to change them (here or in a game's profile).\r\n"
     ";     They apply on save.\r\n"
     "; ZoomReferenceFOV: the game's field of view when not aiming, horizontal degrees (as most games' FOV setting).\r\n"

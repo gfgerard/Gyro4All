@@ -17,8 +17,10 @@ void host_raw_input(void* raw_input_handle);
 
 namespace host {
 
-// For engine modules, on the game thread.
+// For engine modules, on the game thread. The game window is in front and Steam's in-game overlay is closed.
 bool game_has_focus();
+// Steam's in-game overlay is open over the game (its GameOverlayRenderer says so). Game thread.
+bool steam_overlay_open();
 // The right stick is deflected (GyroLib's view of the selected controller, SDL or a bound companion). available (if
 // given) is set to true when GyroLib reports the stick at all.
 bool right_stick_moving(bool* available = nullptr);
