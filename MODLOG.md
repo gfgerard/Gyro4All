@@ -203,6 +203,10 @@ or gyro to stick.
       from the profile instead of `Gyro4All.ini`: not run yet (Mass Effect 3's profile does the same).
     - That session's build has no stick-touch activation (pull request #105, not merged): `gyro.activation=3` in the
       user's `gyrolib.ini` left the gyro off (`gyro enabled=0`) until they picked another mode in the panel.
+    - **The user on the two levels (same session, `StickFallback=0`): Low** helps to get the view onto the enemy at
+      once, and it can then be turned away; **High** sticks the view to the enemy and practically nothing moves it. So
+      the assist is what turns the view against the gyro, and with the fallback off Low is playable and High isn't.
+      GAMES.md and the profile say Low or Off.
   - Open: gyro on a mount in third person would need `tppPivot` as the yaw object, which one `[Unity]` section can't
     switch to (not wanted so far). Third person and the bow's zoom: still no log of them (FOVs seen: 67.7, and 68.1 to
     70.5 while sprinting).
