@@ -7,6 +7,7 @@
 #include "panel_host.hpp"
 #include "perf.hpp"
 #include "settings.hpp"
+#include "steammouse.hpp"
 #include "thread_value.hpp"
 
 #include <intrin.h>
@@ -220,6 +221,22 @@ bool on_worker(void (*job)()) {
     return true;
 }
 
+// GyroLib also closes the panel when the window's thread has published nothing for 250 ms, and a game's message loop can
+// wait until a message comes (GTA V Enhanced: the panel only stayed open while the mouse moved). While the panel is
+// open, an empty message wakes it: one at a time (process() takes it as arrived), so a blocked thread's queue doesn't
+// fill, and again after kWakeRetryMs in case one was lost.
+constexpr ULONGLONG kWakeIntervalMs = 8, kWakeRetryMs = 100;
+std::atomic<bool> g_wake_pending{false};
+
+void keep_window_thread_awake(HWND hwnd) {
+    static ULONGLONG last = 0;  // render worker only
+    const ULONGLONG now = GetTickCount64();
+    if (now - last < (g_wake_pending ? kWakeRetryMs : kWakeIntervalMs)) return;
+    last = now;
+    g_wake_pending = true;
+    if (!PostMessageW(hwnd, WM_NULL, 0, 0)) g_wake_pending = false;
+}
+
 // Worker jobs read the captured swapchain under g_mutex.
 void render_job() {
     gl_overlay* overlay = g_overlay.load();
@@ -282,6 +299,7 @@ void render_job() {
     const uint32_t cap = gl_overlay_capture(overlay);
     if ((cap != 0) != (g_last_capture != 0)) log("overlay: panel %s (capture %u)", cap ? "drawn" : "hidden", cap);
     g_last_capture = cap;
+    if (cap) keep_window_thread_awake(hwnd);
     g_buffers_held = true;
     // Closed: nothing is drawn, so release the backbuffer references now; a resize then never has to
     // wait for GyroLib.
@@ -1902,6 +1920,7 @@ bool attach(gl_context* ctx) {
 }
 
 void process() {
+    g_wake_pending = false;
     if (gl_overlay* overlay = g_overlay.load()) gl_overlay_process(overlay);
     else if (g_bridge) gl_overlay_process(g_bridge);
 }
@@ -1947,7 +1966,17 @@ void poll_menu_key(gl_context* ctx, bool focused) {
         g_menu_key_down = down;
         return;
     }
-    if (down && !g_menu_key_down) {
+    // The mouse hooks (inline) can block this thread longer than the 250 ms after which GyroLib closes the panel (GTA V
+    // Enhanced: 286 ms), so the first press installs them, and the panel opens on the next frame, after a fresh gl_update.
+    static bool hooks_ready = false, open_next = false;
+    if (down && !g_menu_key_down && !hooks_ready && !gl_panel_open(ctx)) {
+        hooks_ready = open_next = true;
+        hook_cursor_moves();
+        steammouse::prepare_panel_mouse();
+        g_menu_key_down = down;
+        return;
+    }
+    if (std::exchange(open_next, false) || (down && !g_menu_key_down)) {
         const uint32_t open = gl_panel_open(ctx) ? 0 : 1;
         const int32_t r = g_renderer_failed ? GL_UNAVAILABLE : gl_overlay_set_open(overlay, open);
         log("overlay: F%u pressed: request %s (%d)%s%s", gl_get_menu_key(ctx), open ? "open" : "close", r,

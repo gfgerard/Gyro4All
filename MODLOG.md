@@ -5,6 +5,12 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-08 **DX12 panel closing by itself (GTA V Enhanced): fix written, not tested in game.** GyroLib's DX12 overlay
+  closes the panel when the owner thread publishes nothing for 250 ms. On some PCs the game's message loop stalls longer
+  than that unless window messages keep coming (moving the mouse keeps the panel open). While the panel is open, the
+  render worker now posts `WM_NULL` to the game window (at most one pending, every 8 ms). Second cause: installing the
+  inline mouse hooks on the first opening blocked that thread (286 ms frame); the first menu-key press now installs them
+  and the panel opens on the next frame. Opening with the pad shortcut still installs them after opening.
 - 2026-12-08 **Mafia: Definitive Edition (2020, Fusion Engine): camera input found by reading the exe, new engine
   module `src/engines/fusion/` ("Fusion"). Runs in game (DualSense, Steam Input off for the game).**
   GOG build, `mafiadefinitiveedition.exe` in the game's root beside `sds_retail\`, time stamp `0x6092B6F8`, x64, D3D11,
@@ -102,7 +108,8 @@ or gyro to stick.
   - 2026-12-08: as a passenger (taxi) the gyro turns the vehicle cameras (`exe+0x249fd30`, `exe+0x249a950`), with the default
     view's settings. Passenger: the driver's seat of the ped's vehicle (ped `+0xd10`, vehicle `+0xca8`) holds another ped
     (offsets read from a taxi just left: `+0xca8` held another ped, and the ped itself was at `+0xd40`, not `+0xca8`). Builds,
-    not yet run in game. Open: which camera updates while a passenger aims (L2).
+    not yet run in game. A passenger aiming (L2) updates the vehicle aim camera (`exe+0x249f060`), which
+    took the drive-by view (hold L1): the default view now, untested.
     The INI guard holds both files (run as `GTA5_Enhanced_BE.exe`).
   - 2026-12-08: gyro off while the character-switch overlay shows (D-pad down held; found with `tools/camtrace/states.py`):
     the scripts' time scale, float `exe+0x286ba54`, goes from 1 to 0.1. The game's time scale `exe+0x286ba40` is the lowest
