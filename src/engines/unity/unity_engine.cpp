@@ -493,6 +493,13 @@ public:
 
     std::wstring module_prefix(const std::wstring& /*exe_stem*/) const override { return L"Unity"; }
 
+    // Unity Doorstop (BepInEx's loader, installed as winhttp.dll or version.dll with doorstop_config.ini next to the
+    // exe) puts its own GetProcAddress into UnityPlayer.dll's import, or the exe's, to start its bootstrap from the
+    // runtime's lookups. Loaded as winhttp.dll its DllMain runs after ours (UnityPlayer.dll imports WINMM.dll first).
+    bool loader_takes_get_proc_address(const std::wstring& exe_path) const override {
+        return exists(exe_path.substr(0, exe_path.find_last_of(L"\\/")) + L"\\doorstop_config.ini");
+    }
+
     bool is_launcher(const std::wstring& exe_path) const override {
         std::wstring stem = exe_path.substr(exe_path.find_last_of(L"\\/") + 1);
         for (wchar_t& c : stem) c = wchar_t(towlower(c));

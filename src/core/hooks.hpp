@@ -21,6 +21,13 @@ void init(const std::wstring& module_prefix, bool force_inline = false);
 // Patches already-loaded modules now. Returns true if at least one module was patched so far.
 bool add(const char* dll, const char* function, void* replacement, void** original);
 
+// Same, but the game modules are patched at their next LoadLibrary call instead of now: once the DllMains of every DLL
+// loaded with the exe have run. For an import that such a DLL takes for itself by looking for the system function's
+// address in the table (Unity Doorstop and GetProcAddress): patched now, ours would hide the import from it. Where another
+// hook holds the import by then, ours goes in front of it and *original is that hook, so both run; the modules whose
+// import still is the system's are then left alone. No other hook there: as add(), only later.
+void add_after_startup(const char* dll, const char* function, void* replacement, void** original);
+
 // Same for imports by ordinal from exactly `dll` (e.g. the Windows SDK's xinput.lib imports XINPUT1_4.dll!2).
 // `function` is the export's name, used for logs, source_dll() and resolving the original.
 bool add_ordinal(const char* dll, WORD ordinal, const char* function, void* replacement, void** original);

@@ -79,6 +79,10 @@ public:
     // DllMain: the engine's games are protected exes whose imports the protector resolves itself, in tables the
     // import scan doesn't recognize (e.g. Frostbite with Denuvo/EA's OOA): hook system DLL exports inline instead.
     virtual bool inline_hooks() const { return false; }
+    // DllMain: a mod loader installed next to this game takes a game module's GetProcAddress import for itself, in its own
+    // DllMain, finding it by the system function's address (Unity Doorstop). The core's hook on that import then waits
+    // until the DLLs loaded with the exe have initialised and goes in front of the loader's (hooks::add_after_startup).
+    virtual bool loader_takes_get_proc_address(const std::wstring& /*exe_path*/) const { return false; }
     // The engine's games call controller APIs from managed code, resolved at run time: no import table shows those calls.
     // (Games that resolve XInput with GetProcAddress need nothing here: the core sees they have no XInput import.)
     virtual bool managed_input() const { return false; }

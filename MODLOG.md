@@ -66,8 +66,8 @@ or gyro to stick.
   in a game.
 
 - 2026-12-07 **Tainted Grail: The Fall of Avalon (Steam, v1.31; Unity 6000.0.41, Mono, HDRP, Cinemachine): works in
-  first person with a hand-written `[Unity]` profile** (`profiles/Fall of Avalon.ini`). One code change, for BepInEx
-  (below).
+  first person with a hand-written `[Unity]` profile** (`profiles/Fall of Avalon.ini`), with the game's Aim assist off.
+  One code change, for BepInEx (below).
   - Install: next to `Fall of Avalon.exe`. No anti-cheat files; the game's own file check at start doesn't mind
     `winmm.dll`.
   - **Gyro4All stopped BepInEx (Unity Doorstop 4.4.0 as `winhttp.dll`): fixed in `overlay.cpp`.** BepInEx was already
@@ -76,11 +76,27 @@ or gyro to stick.
     import by the address of the real function and puts its own there (it starts the Mono bootstrap from that hook).
     `UnityPlayer.dll` imports `WINMM.dll` before `WINHTTP.dll`, so our `DllMain` runs first and our own import hook on
     `GetProcAddress` (the overlay's run-time graphics lookups) was already in that slot: Doorstop found nothing and did
-    nothing, without a message. Now `doorstop_config.ini` next to the exe means no `GetProcAddress` hook (`overlay: Unity
-    Doorstop next to the exe: GetProcAddress left to it`). Checked in game: the log line, `LogOutput.log` rewritten with
-    `Plugin jonanoj.WeightControl is loaded!`, the D3D11 swapchain still captured. Not checked: the plugin's effect in
-    the inventory (the game's `TG.Main.dll` is newer than BepInEx's last run before this, so its patches may still
-    miss), and a game that needs both the hook and Doorstop (none known).
+    nothing, without a message.
+    - First fix (in the user's second session below): `doorstop_config.ini` next to the exe meant no `GetProcAddress`
+      hook at all. Checked in game: `LogOutput.log` rewritten with `Plugin jonanoj.WeightControl is loaded!`, the D3D11
+      swapchain still captured. But Firewatch and Outer Wilds get their panel through that hook (`UnityPlayer.dll`
+      imports neither DXGI nor D3D11 there; review of pull request #128), so with BepInEx they would lose it.
+    - Now the hook is delayed instead (`hooks::add_after_startup`): registered in `DllMain`, patched at the game modules'
+      next `LoadLibrary` call, when the `DllMain`s of every DLL loaded with the exe have run. An import another hook
+      holds by then is taken first, and that hook becomes our original, so both run (`hooks: kernel32.dll!GetProcAddress
+      in module ... is held by another hook (winhttp.dll+0x...): ours goes in front of it`); the modules whose import
+      still is the system's are then left alone (`resolves elsewhere`, here the exe's own import). Doorstop's hook calls
+      the real function for every name but the runtime's, so the graphics lookups still reach it through ours first.
+      Which engine delays is the engine module's call (`Engine::loader_takes_get_proc_address`, Unity: `doorstop_config.ini`
+      next to the exe; `overlay: a mod loader next to the game takes GetProcAddress at start: our hook on it goes in
+      after start-up`). Doorstop as `version.dll` loads before us (`UnityPlayer.dll` imports `VERSION.dll` first) and
+      needed no fix, but gets the same delay: the file's name isn't checked.
+    - Unit test (`tests/hooks_tests.cpp`): the test exe's own imports, a stand-in loader hook written into one between
+      the registration and a `LoadLibrary` call; ours ends in front of it and both run, the other import is hooked as
+      with `add`. **In game with the delayed hook: not tested yet** (BepInEx starting, the F10 panel, and a game that
+      needs the hook for its panel next to BepInEx).
+    - Not checked: the plugin's effect in the inventory (the game's `TG.Main.dll` is newer than BepInEx's last run
+      before this, so its patches may still miss).
   - Without a profile: `gyro on (target Camera.main (Mono))`, then AutoProbe after 45 s on one camera wrote
     `PitchPath=<HeroCamera>k__BackingField.<CinemachineTargetPitch>k__BackingField` (asked 3.0, moved 3.0, kept),
     `YawObject=_heroBodyInstance` (`FppArms(Clone) < FppParent < Hero:0[VHeroController]`: asked 3.0, moved 3.0) and
@@ -156,12 +172,27 @@ or gyro to stick.
     - So the first session's choppy camera wasn't seen again and isn't explained (that session's log is gone).
     - In the second run's fight the stick fallback came on six times, for 1.5 to 29 s (`stick fallback: the game undid
       the gyro's camera writes 8 frames in a row`, then `stick fallback off` at one of its direct writes, every 90
-      frames): the game turns the view itself there. Which code isn't known (`HeroKnockdownCameraRotation`,
-      `FollowRotation` and the target lock `_lockedTarget` are candidates). No probe started and the profile wasn't
-      changed. The user noticed nothing; the hero died at the end (`gameplay view off: Target.IsAlive is false`).
+      frames): the game turns the view itself there. No probe started and the profile wasn't changed. The user noticed
+      nothing; the hero died at the end (`gameplay view off: Target.IsAlive is false`).
+  - **What undoes the yaw in a fight: the game's gamepad aim assist** (read from `TG.Main.dll`, not confirmed in game
+    yet). Setting `Awaken.TG.Main.Settings.Gameplay.AimAssistSetting` (`AimAssistType` Off / Low / High, default Low).
+    In `HeroCamera.WorldCameraRotation`, on a gamepad with the setting on, a weapon equipped, **no look input**, no
+    target yet and `_freeLookYaw == 0`: a `Physics.Raycast` forward from `TargetFollower` within `GetAssistRange`
+    (`assistShortRange`, `assistLongRange` with a bow or magic) that hits a hostile `NpcElement` parents `_assistTarget`
+    to it at the hit point and calls `LockToTarget`. From then on, at the end of the function: look input ->
+    `DisableLockToTarget()`; none -> `TrackTarget()`, which turns `TargetFollower` toward the target
+    (`Vector3.RotateTowards`, speed between `minAssistSpeed` and `maxAssistSpeed`; unlock past
+    `angleToStopTrackingRadians`) and `FollowRotation` -> `SetAngles`, the hero's angles. The lock also ends at the
+    NPC's death, at the end of combat and when it is discarded. With the gyro the stick is idle, so the game sees "no
+    look input", locks and pulls the yaw to the enemy against the gyro; after 8 undone frames the fallback's stick input
+    is look input, which unlocks; the next direct write lasts, the fallback ends, the game locks again.
+    - Fix for the player: **Aim assist: Off** in the game's settings (GAMES.md, the profile's comment). A `Look=`
+      condition can't do it (it would turn the gyro off in every fight). Not built: the profile holding a game value
+      (the setting, or `_lockedTarget` cleared); needs a new profile key, only worth it if more games need one.
+    - To confirm in game: Aim assist Off and `StickFallback=0`, a fight, no `stick fallback:` line and no pull.
   - Open: gyro on a mount in third person would need `tppPivot` as the yaw object, which one `[Unity]` section can't
-    switch to (not wanted so far). What undoes the writes in a fight, and a `Look=` condition for it. Third person and
-    the bow's zoom: still no log of them (FOVs seen: 67.7, and 68.1 to 70.5 while sprinting).
+    switch to (not wanted so far). Third person and the bow's zoom: still no log of them (FOVs seen: 67.7, and 68.1 to
+    70.5 while sprinting).
   - Test notes: Gyro4All's Steam mouse blocker (`input.steam_mouse=1`, Block) drops synthetic mouse input while the
     controller is under Steam Input: set to 0 for the test, restored after. Synthetic wheel and arrow keys don't move the
     game's settings lists; dragging the scrollbar does. The game autosaves on a timer (two autosave slots rewritten
