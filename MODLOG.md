@@ -190,6 +190,17 @@ or gyro to stick.
     controller is under Steam Input: set to 0 for the test, restored after. Synthetic wheel and arrow keys don't move the
     game's settings lists; dragging the scrollbar does. The game autosaves on a timer (two autosave slots rewritten
     during the test).
+- 2026-12-07 **Marvel's Spider-Man Remastered (Steam build `23986256`, exe 4.0630.0.0).**
+  The primary view table at `exe+0x60444D0` holds a `Camera2::CameraTreeNodeCamera`. Its actor handle
+  (`+0xB8`) resolves through `[exe+0x7A44380]` with a `0xC0` stride and a generation check at actor `+0x10`.
+  The component descriptor `exe+0x6D04170` resolves to `Camera2::FollowCameraMover`. The active mover's
+  `float +0x2B4` (yaw) and `+0x2B8` (opposite-sign pitch) track the view in radians. A temporary +6° yaw
+  change moved the active view matrix +6.00–6.02°, and restoring the original value returned it to within 0.02°.
+  Verified both gyro axes and pause in the standard gameplay camera on a Steam Controller with its wireless receiver
+  and Steam Input enabled. The x64 Insomniac module checks the executable fingerprint and selects only this
+  primary camera type. The camera's `float +0x74` read 65° in the test scene. The FOV axis and zoom behavior
+  still need verification before reporting FOV to GyroLib.
+
 - 2026-12-07 **GTA V Enhanced (Steam, 1.0.1158.16): with GTA IV's vehicle rules.
   Builds, unit tests pass.** Static check of the Steam exe (game closed): every vtable
   slot the module patches (+0x178, +0x118) holds the function known from the Epic copy in PR #117. Changes to the pull request:
