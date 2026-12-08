@@ -5,9 +5,68 @@ or gyro to stick.
 
 ## Findings
 
-- 2026-12-07 **Tainted Grail: The Fall of Avalon (Steam, v1.31; Unity 6000.0.41, Mono, HDRP, Cinemachine): works in
-  first person with a hand-written `[Unity]` profile** (`profiles/Fall of Avalon.ini`). One code change, for BepInEx
-  (below).
+- 2026-12-08 **Mafia: Definitive Edition (2020, Fusion Engine): camera input found by reading the exe, new engine
+  module `src/engines/fusion/` ("Fusion"). Runs in game (DualSense, Steam Input off for the game).**
+  GOG build, `mafiadefinitiveedition.exe` in the game's root beside `sds_retail\`, time stamp `0x6092B6F8`, x64, D3D11,
+  image base `0x140000000` with no ASLR. Not packed (`.text` entropy 6.4); imports XInput 9.1.0, DirectInput 8, `winmm.dll`
+  and `version.dll`. The engine grew out of Mafia II's Illusion Engine, but none of that module's signatures match. No RTTI, but the
+  reflection, Lua and evaluator names are in the exe. The thread that pumps window messages spins (~1.4 million empty
+  `PeekMessageW` a second).
+  - **Objects:** camera manager pointer at `exe+0x622e340` (cameras: pointers in `[+8, +0x10)`, aspect `+0x24`); update
+    `exe+0x9b5b70`, per camera `exe+0x9b51c0` (dt, paused). `C_Camera`: eye `+0x48`, target `+0x54`, up `+0x60`,
+    horizontal FOV on screen `+0x6c` (degrees), mode stack `[+0x1b0, +0x1b8)`, the top one drives the view. A mode: camera
+    `+0x60`, evaluator lists `+0x88`, `+0xa0` and `+0xb8`, view data `+0xd0`, this update's input `+0xd8`; its vtable
+    `+0x38` returns the `E_GCM_` id (PLAYER 9, COVER 11, AIM 12, MELEE 29, LADDER 52, SWIM 53), `+0x58` the FOV.
+  - **View data** (`mode+0xd0`): pivot `+0x158`, distance `+0x1ac`, direction pivot to eye `+0x1b4` (so the reverse of the
+    view) and the one before collisions and blends `+0x1c0`, yaw `+0x1cc`, pitch `+0x1d0` (radians: yaw = atan2(x, y),
+    growing turning right; pitch growing looking down), pitch limits `+0x224`/`+0x228`, yaw limits `+0x22c`/`+0x230` with
+    their flag `+0x234`, the 4:3 FOV `+0x1e0` (`exe+0x9abae0` widens it to the screen's aspect). `SetRotation(yaw, pitch)`
+    = `exe+0x9b4640`.
+  - **`ApplyInput`** (evaluator type `0x25`, constructor `exe+0x996170`, vtable `exe+0x4b6ac10`, run slot `+0x20` =
+    `exe+0x9a2640`): yaw and pitch of `+0x1c0`, plus the input's (`input+0`, `+4`, capped by a speed), clamped and
+    stored. Does nothing while `input+0x1f` or `data+0x220` is set. In every on-foot mode (PLAYER, AIM, COVER, MELEE, LADDER,
+    SWIM), in LIMITEDCONTROL and in some vehicle modes (which ones isn't known); the driving cameras use `CarFollow` or
+    `StickBasedInput` instead.
+  - **Module:** the run slot is hooked (constructor and run function found by signature, one match each); the turn is
+    added to `+0x1c0` right before the original reads it, so the game's own limits apply. Gate: view 1 while `ApplyInput`
+    has taken input in the last 150 ms. Zoom compensation: `C_Camera+0x6c` with the window's aspect, reference = the last
+    FOV unchanged for 0.6 s in PLAYER, or `ZoomReferenceFOV=`.
+  - Open: PLAYER starts with `ActivateFollowCam`, which turns the view by itself when there is no camera input for a
+    while (`input+0x27c`/`+0x280`, read by `exe+0x9aeba0`): the gyro doesn't count as input there.
+  - **In game (log):** hooked at the first gyro frame; the camera updates on the game thread. Modes seen: 9 on foot, 12
+    aiming. FOV on foot 96.4 horizontal = 64.4 vertical at 16:9.
+  - **The gyro stood still for some tenths of a second when a gun was drawn:** two causes. First, the blend between two modes. The camera's
+    update (`exe+0x9b51c0`) has two kinds of blend, and byte `C_Camera+0x320`, set in the constructor (`exe+0x9963d0`) and
+    cleared nowhere found, picks the second (`exe+0x9b6480`): every mode in the stack with a weight (`mode+0x70`) runs, oldest first, and the
+    view is the sum of their views by weight. Weights: `exe+0x99cff0`, over the new mode's `+0x78` seconds (0.15 into AIM, 0.35
+    back to PLAYER) with the curve in its `+0x80`. Each mode has its own direction, so the old mode took the whole gyro turn
+    and the new one none. Fix: each mode takes the whole turn (`TurnShares`, unit-tested); right but not enough. With kind 1 or 2
+    in the new mode's `+0x81` the old mode's view is replaced by a stored one (`mode+0x85`): not handled; on foot and aiming
+    it is 0. PLAYER, COVER and AIM can blend into another mode of their own kind (`exe+0x9affb0`).
+    Second, and the one that remained: "preserve aim" (`/config/game_camera/preserve_aim.xml`; object at `C_Camera+0x198`, vtable
+    `exe+0x4e74308`, process `exe+0x2b01990`, run right after the sum). Measured: AIM's direction stood still for ~0.35 s
+    from its start while PLAYER's turned. After a change of mode it counts down (`+0x44`, from the config's `+0x18`) and until
+    then sets the top mode's direction (`exe+0x2b01fa0`) to the one from a held world point, `C_Camera+0x23c`, to the pivot; `+0x5c` = it
+    did so on this update. Fix: its process is hooked and the held point turns around the pivot with the gyro. Not yet run in game.
+    Dead end: turning the view shown last (`C_Camera+0x48`) by the weight `C_Camera+0x1cc`. That is the first blend
+    (`exe+0x9b5c30`), which doesn't run.
+  - **Scoped rifles, from the exe only:** no `E_GCM_` mode for a scope; the weapon data has a FOV factor and a look speed for it
+    (`m_FovModifierScope`, `m_ScopeMoveSensitivity`), so it is likely AIM, which the module covers. FPV (37) has no
+    `ApplyInput`: if the scope uses it, the log has "no camera takes the player's input" while scoped.
+  - **The view moved with the gyro while L1 was held, with no such activation set:** not Gyro4All (its log has the gyro's
+    share of the right stick at 0.00 with L1 pressed). Likely cause: Steam was running and its desktop layout for the
+    DualSense, which applies to games Steam didn't start, had the gyro as mouse on L1 (`gyro_to_mouse`,
+    `gyro_ratchet_button_mask` 0x100008 in `413080/controller_ps5.vdf`; the mask's 0x8 is the left bumper). Not yet
+    checked with Steam closed.
+
+- 2026-12-08 **Adapt to Zoom (`gyro.zoom_compensation`) on by default in new installs.** Set with the other mod defaults
+  in `start_gyro` before `gyrolib.ini` loads, for every view without a parent; GyroLib ignores it in views with no zoom
+  support. Existing installs keep their value: GyroLib writes the key for every such view, and resets a view found in the
+  file to its own defaults (off) before reading it. The panel's reset also returns to GyroLib's default, off. Not yet run
+  in a game.
+
+- 2026-12-07 **Tainted Grail: The Fall of Avalon (Steam, v1.31; Unity 6000.3.21f1, Mono, HDRP, Cinemachine): works in
+  first person with a hand-written `[Unity]` profile** (`profiles/Fall of Avalon.ini`). One code change, for BepInEx (below).
   - Install: next to `Fall of Avalon.exe`. No anti-cheat files; the game's own file check at start doesn't mind
     `winmm.dll`.
   - **Gyro4All stopped BepInEx (Unity Doorstop 4.4.0 as `winhttp.dll`): fixed in `overlay.cpp`.** BepInEx was already
@@ -16,11 +75,33 @@ or gyro to stick.
     import by the address of the real function and puts its own there (it starts the Mono bootstrap from that hook).
     `UnityPlayer.dll` imports `WINMM.dll` before `WINHTTP.dll`, so our `DllMain` runs first and our own import hook on
     `GetProcAddress` (the overlay's run-time graphics lookups) was already in that slot: Doorstop found nothing and did
-    nothing, without a message. Now `doorstop_config.ini` next to the exe means no `GetProcAddress` hook (`overlay: Unity
-    Doorstop next to the exe: GetProcAddress left to it`). Checked in game: the log line, `LogOutput.log` rewritten with
-    `Plugin jonanoj.WeightControl is loaded!`, the D3D11 swapchain still captured. Not checked: the plugin's effect in
-    the inventory (the game's `TG.Main.dll` is newer than BepInEx's last run before this, so its patches may still
-    miss), and a game that needs both the hook and Doorstop (none known).
+    nothing, without a message.
+    - First fix (in the user's second session below): `doorstop_config.ini` next to the exe meant no `GetProcAddress`
+      hook at all. Checked in game: `LogOutput.log` rewritten with `Plugin jonanoj.WeightControl is loaded!`, the D3D11
+      swapchain still captured. But Firewatch and Outer Wilds get their panel through that hook (`UnityPlayer.dll`
+      imports neither DXGI nor D3D11 there; review of pull request #128), so with BepInEx they would lose it.
+    - Now the hook is delayed instead (`hooks::add_after_startup`): registered in `DllMain`, patched at the game modules'
+      next `LoadLibrary` call, when the `DllMain`s of every DLL loaded with the exe have run. An import another hook
+      holds by then is taken first, and that hook becomes our original, so both run (`hooks: kernel32.dll!GetProcAddress
+      in module ... is held by another hook (winhttp.dll+0x...): ours goes in front of it`); the modules whose import
+      still is the system's are then left alone (`resolves elsewhere`, here the exe's own import). Doorstop's hook calls
+      the real function for every name but the runtime's, so the graphics lookups still reach it through ours first.
+      Which engine delays is the engine module's call (`Engine::loader_takes_get_proc_address`, Unity: `doorstop_config.ini`
+      next to the exe; `overlay: a mod loader next to the game takes GetProcAddress at start: our hook on it goes in
+      after start-up`). Doorstop as `version.dll` loads before us (`UnityPlayer.dll` imports `VERSION.dll` first) and
+      needed no fix, but gets the same delay: the file's name isn't checked.
+    - Unit test (`tests/hooks_tests.cpp`): the test exe's own imports, a stand-in loader hook written into one between
+      the registration and a `LoadLibrary` call; ours ends in front of it and both run, the other import is hooked as
+      with `add`.
+    - **In game with the delayed hook (2026-12-08, the user, this branch's build; Steam Controller, Steam Input on,
+      Smooth Motion on): BepInEx starts and the F10 panel works.** `hooks: KERNEL32.dll!GetProcAddress in module ... is
+      held by another hook (WINHTTP.dll+0x2500): ours goes in front of it`, then the exe's `GetProcAddress ... resolves
+      elsewhere ...; such modules are left alone`; `LogOutput.log`: `Chainloader startup complete`, `Plugin
+      jonanoj.WeightControl is loaded!`; `panel: captured D3D11 swapchain`, `panel: panel open` twice, a setting changed
+      in it (`gyrolib.ini changed, reloaded`). Not tested: a game that needs the hook for its panel (Firewatch, Outer
+      Wilds) next to BepInEx, and an older Unity; the PC has no other Unity game.
+    - Not checked: the plugin's effect in the inventory (the game's `TG.Main.dll` is newer than BepInEx's last run
+      before this, so its patches may still miss).
   - Without a profile: `gyro on (target Camera.main (Mono))`, then AutoProbe after 45 s on one camera wrote
     `PitchPath=<HeroCamera>k__BackingField.<CinemachineTargetPitch>k__BackingField` (asked 3.0, moved 3.0, kept),
     `YawObject=_heroBodyInstance` (`FppArms(Clone) < FppParent < Hero:0[VHeroController]`: asked 3.0, moved 3.0) and
@@ -77,66 +158,39 @@ or gyro to stick.
   render worker now posts `WM_NULL` to the game window (at most one pending, every 8 ms). Second cause: installing the
   inline mouse hooks on the first opening blocked that thread (286 ms frame); the first menu-key press now installs them
   and the panel opens on the next frame. Opening with the pad shortcut still installs them after opening.
-- 2026-12-08 **Mafia: Definitive Edition (2020, Fusion Engine): camera input found by reading the exe, new engine
-  module `src/engines/fusion/` ("Fusion"). Runs in game (DualSense, Steam Input off for the game).**
-  GOG build, `mafiadefinitiveedition.exe` in the game's root beside `sds_retail\`, time stamp `0x6092B6F8`, x64, D3D11,
-  image base `0x140000000` with no ASLR. Not packed (`.text` entropy 6.4); imports XInput 9.1.0, DirectInput 8, `winmm.dll`
-  and `version.dll`. The engine grew out of Mafia II's Illusion Engine, but none of that module's signatures match. No RTTI, but the
-  reflection, Lua and evaluator names are in the exe. The thread that pumps window messages spins (~1.4 million empty
-  `PeekMessageW` a second).
-  - **Objects:** camera manager pointer at `exe+0x622e340` (cameras: pointers in `[+8, +0x10)`, aspect `+0x24`); update
-    `exe+0x9b5b70`, per camera `exe+0x9b51c0` (dt, paused). `C_Camera`: eye `+0x48`, target `+0x54`, up `+0x60`,
-    horizontal FOV on screen `+0x6c` (degrees), mode stack `[+0x1b0, +0x1b8)`, the top one drives the view. A mode: camera
-    `+0x60`, evaluator lists `+0x88`, `+0xa0` and `+0xb8`, view data `+0xd0`, this update's input `+0xd8`; its vtable
-    `+0x38` returns the `E_GCM_` id (PLAYER 9, COVER 11, AIM 12, MELEE 29, LADDER 52, SWIM 53), `+0x58` the FOV.
-  - **View data** (`mode+0xd0`): pivot `+0x158`, distance `+0x1ac`, direction pivot to eye `+0x1b4` (so the reverse of the
-    view) and the one before collisions and blends `+0x1c0`, yaw `+0x1cc`, pitch `+0x1d0` (radians: yaw = atan2(x, y),
-    growing turning right; pitch growing looking down), pitch limits `+0x224`/`+0x228`, yaw limits `+0x22c`/`+0x230` with
-    their flag `+0x234`, the 4:3 FOV `+0x1e0` (`exe+0x9abae0` widens it to the screen's aspect). `SetRotation(yaw, pitch)`
-    = `exe+0x9b4640`.
-  - **`ApplyInput`** (evaluator type `0x25`, constructor `exe+0x996170`, vtable `exe+0x4b6ac10`, run slot `+0x20` =
-    `exe+0x9a2640`): yaw and pitch of `+0x1c0`, plus the input's (`input+0`, `+4`, capped by a speed), clamped and
-    stored. Does nothing while `input+0x1f` or `data+0x220` is set. In every on-foot mode (PLAYER, AIM, COVER, MELEE, LADDER,
-    SWIM), in LIMITEDCONTROL and in some vehicle modes (which ones isn't known); the driving cameras use `CarFollow` or
-    `StickBasedInput` instead.
-  - **Module:** the run slot is hooked (constructor and run function found by signature, one match each); the turn is
-    added to `+0x1c0` right before the original reads it, so the game's own limits apply. Gate: view 1 while `ApplyInput`
-    has taken input in the last 150 ms. Zoom compensation: `C_Camera+0x6c` with the window's aspect, reference = the last
-    FOV unchanged for 0.6 s in PLAYER, or `ZoomReferenceFOV=`.
-  - Open: PLAYER starts with `ActivateFollowCam`, which turns the view by itself when there is no camera input for a
-    while (`input+0x27c`/`+0x280`, read by `exe+0x9aeba0`): the gyro doesn't count as input there.
-  - **In game (log):** hooked at the first gyro frame; the camera updates on the game thread. Modes seen: 9 on foot, 12
-    aiming. FOV on foot 96.4 horizontal = 64.4 vertical at 16:9.
-  - **The gyro stood still for some tenths of a second when a gun was drawn:** two causes. First, the blend between two modes. The camera's
-    update (`exe+0x9b51c0`) has two kinds of blend, and byte `C_Camera+0x320`, set in the constructor (`exe+0x9963d0`) and
-    cleared nowhere found, picks the second (`exe+0x9b6480`): every mode in the stack with a weight (`mode+0x70`) runs, oldest first, and the
-    view is the sum of their views by weight. Weights: `exe+0x99cff0`, over the new mode's `+0x78` seconds (0.15 into AIM, 0.35
-    back to PLAYER) with the curve in its `+0x80`. Each mode has its own direction, so the old mode took the whole gyro turn
-    and the new one none. Fix: each mode takes the whole turn (`TurnShares`, unit-tested); right but not enough. With kind 1 or 2
-    in the new mode's `+0x81` the old mode's view is replaced by a stored one (`mode+0x85`): not handled; on foot and aiming
-    it is 0. PLAYER, COVER and AIM can blend into another mode of their own kind (`exe+0x9affb0`).
-    Second, and the one that remained: "preserve aim" (`/config/game_camera/preserve_aim.xml`; object at `C_Camera+0x198`, vtable
-    `exe+0x4e74308`, process `exe+0x2b01990`, run right after the sum). Measured: AIM's direction stood still for ~0.35 s
-    from its start while PLAYER's turned. After a change of mode it counts down (`+0x44`, from the config's `+0x18`) and until
-    then sets the top mode's direction (`exe+0x2b01fa0`) to the one from a held world point, `C_Camera+0x23c`, to the pivot; `+0x5c` = it
+      frames): the game turns the view itself there. No probe started and the profile wasn't changed. The user noticed
+      nothing; the hero died at the end (`gameplay view off: Target.IsAlive is false`).
+  - **What undoes the yaw in a fight: the game's gamepad aim assist** (read from `TG.Main.dll`, not confirmed in game
+    yet). Setting `Awaken.TG.Main.Settings.Gameplay.AimAssistSetting` (`AimAssistType` Off / Low / High, default Low).
+    In `HeroCamera.WorldCameraRotation`, on a gamepad with the setting on, a weapon equipped, **no look input**, no
+    target yet and `_freeLookYaw == 0`: a `Physics.Raycast` forward from `TargetFollower` within `GetAssistRange`
+    (`assistShortRange`, `assistLongRange` with a bow or magic) that hits a hostile `NpcElement` parents `_assistTarget`
+    to it at the hit point and calls `LockToTarget`. From then on, at the end of the function: look input ->
+    `DisableLockToTarget()`; none -> `TrackTarget()`, which turns `TargetFollower` toward the target
+    (`Vector3.RotateTowards`, speed between `minAssistSpeed` and `maxAssistSpeed`; unlock past
+    `angleToStopTrackingRadians`) and `FollowRotation` -> `SetAngles`, the hero's angles. The lock also ends at the
+    NPC's death, at the end of combat and when it is discarded. With the gyro the stick is idle, so the game sees "no
+    look input", locks and pulls the yaw to the enemy against the gyro; after 8 undone frames the fallback's stick input
+    is look input, which unlocks; the next direct write lasts, the fallback ends, the game locks again.
+    - **Fix: `StickFallback=0` in the profile's `[Gyro4All]` section.** The fallback's stick input
+      only switched the assist off for a moment (look input unlocks) and the lock came back. Without the fallback the
+      assist keeps turning the view to the locked enemy while the gyro aims (for the game the stick is idle). Aim
+      assist: Off in the game's settings gives the gyro alone (GAMES.md, the profile's comment). A `Look=` condition can't do it (it would turn the gyro
+      off in every fight). Not built: the profile holding a game value (the setting, or `_lockedTarget` cleared).
+    - In game (2026-12-08, the user, `StickFallback=0` in `Gyro4All.ini`, 2.5 minutes of gyro in one session): Aim
+      assist Off, then on again: "everything works" both ways. `camera updates 60/s, 100% turned`, zoom compensation
+      between x0.907 (FOV 62.6) and x1.072 (71.4). With the fallback off the log has no line for an assist's turn, so
+      the cause still rests on the game's code, and whether each part had a fight isn't in the log. The setting read
+      from the profile instead of `Gyro4All.ini`: not run yet (Mass Effect 3's profile does the same).
+    - That session's build has no stick-touch activation (pull request #105, not merged): `gyro.activation=3` in the
+      user's `gyrolib.ini` left the gyro off (`gyro enabled=0`) until they picked another mode in the panel.
+    - **The user on the two levels (same session, `StickFallback=0`): Low** helps to get the view onto the enemy at
+      once, and it can then be turned away; **High** sticks the view to the enemy and practically nothing moves it. So
+      the assist is what turns the view against the gyro, and with the fallback off Low is playable and High isn't.
+      GAMES.md and the profile say Low or Off.
+    switch to (not wanted so far). Third person and the bow's zoom: still no log of them (FOVs seen: 67.7, and 68.1 to
+    70.5 while sprinting).
     did so on this update. Fix: its process is hooked and the held point turns around the pivot with the gyro. Works in game.
-    Dead end: turning the view shown last (`C_Camera+0x48`) by the weight `C_Camera+0x1cc`. That is the first blend
-    (`exe+0x9b5c30`), which doesn't run.
-  - **Scoped rifles, from the exe only:** no `E_GCM_` mode for a scope; the weapon data has a FOV factor and a look speed for it
-    (`m_FovModifierScope`, `m_ScopeMoveSensitivity`), so it is likely AIM, which the module covers. FPV (37) has no
-    `ApplyInput`: if the scope uses it, the log has "no camera takes the player's input" while scoped.
-  - **The view moved with the gyro while L1 was held, with no such activation set:** not Gyro4All (its log has the gyro's
-    share of the right stick at 0.00 with L1 pressed). Likely cause: Steam was running and its desktop layout for the
-    DualSense, which applies to games Steam didn't start, had the gyro as mouse on L1 (`gyro_to_mouse`,
-    `gyro_ratchet_button_mask` 0x100008 in `413080/controller_ps5.vdf`; the mask's 0x8 is the left bumper). Not yet
-    checked with Steam closed.
-
-- 2026-12-08 **Adapt to Zoom (`gyro.zoom_compensation`) on by default in new installs.** Set with the other mod defaults
-  in `start_gyro` before `gyrolib.ini` loads, for every view without a parent; GyroLib ignores it in views with no zoom
-  support. Existing installs keep their value: GyroLib writes the key for every such view, and resets a view found in the
-  file to its own defaults (off) before reading it. The panel's reset also returns to GyroLib's default, off. Not yet run
-  in a game.
-
     - What the mod does per frame, from the code: pitch goes into the game's own float, read in `ProcessUpdate` every
       frame; yaw into the hero's Transform before the frame. The hero moves with a `CharacterController` (no Rigidbody
       interpolation to break). The game sets `Time.fixedDeltaTime = max(0.0033, 0.033 * timeScale)`
