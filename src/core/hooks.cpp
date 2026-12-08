@@ -27,6 +27,8 @@ struct Hook {
     std::string from;  // DLL name of the first import patched (e.g. "XINPUT1_4.dll")
     WORD ordinal = 0;  // nonzero: match imports by this ordinal (dll required) instead of by name
     bool pad_library = false;  // also patched in Sony's pad library DLL (libScePad*.dll)
+    bool waiting = false;      // add_after_startup: not patched before the game modules' next LoadLibrary
+    bool behind_only = false;  // add_after_startup's first pass: only imports another hook already holds
 };
 
 std::recursive_mutex g_mutex;
@@ -158,6 +160,11 @@ bool patch_slots(HMODULE module, const char* dll, const IMAGE_THUNK_DATA* names,
         if (current == hook.replacement) {
             patched = true;
             continue;
+        }
+        if (hook.behind_only) {
+            if (delay || !target || current == target) continue;
+            log("hooks: %s!%s in module %p is held by another hook (%s): ours goes in front of it", dll, hook.function,
+                static_cast<void*>(module), describe(current).c_str());
         }
         const bool unresolved = delay && slots->u1.Function >= base && slots->u1.Function < end;
         if (unresolved) {
@@ -325,7 +332,16 @@ bool patch_once(HMODULE m, size_t i) {
 void patch_all() {
     std::lock_guard lock(g_mutex);
     std::vector<HMODULE> pads;
-    for (HMODULE m : loaded_game_modules(&pads))
+    const std::vector<HMODULE> modules = loaded_game_modules(&pads);
+    // add_after_startup's hooks: first the imports another hook holds (it becomes the original), then, below, the rest.
+    for (size_t i = 0; i < g_hooks.size(); ++i) {
+        if (!g_hooks[i].waiting) continue;
+        g_hooks[i].waiting = false;
+        g_hooks[i].behind_only = true;
+        for (HMODULE m : modules) patch_once(m, i);
+        g_hooks[i].behind_only = false;
+    }
+    for (HMODULE m : modules)
         for (size_t i = 0; i < g_hooks.size(); ++i) patch_once(m, i);
     for (HMODULE m : pads)
         for (size_t i = 0; i < g_hooks.size(); ++i)
@@ -416,6 +432,16 @@ bool register_hook(const char* dll, WORD ordinal, const char* function, void* re
 
 bool add(const char* dll, const char* function, void* replacement, void** original) {
     return register_hook(dll, 0, function, replacement, original, false);
+}
+
+void add_after_startup(const char* dll, const char* function, void* replacement, void** original) {
+    std::lock_guard lock(g_mutex);
+    if (g_inline) {  // the export itself is hooked there: no import for anything else to look for
+        register_hook(dll, 0, function, replacement, original, false);
+        return;
+    }
+    g_hooks.push_back({dll, function, replacement, original});
+    g_hooks.back().waiting = true;
 }
 
 bool add_ordinal(const char* dll, WORD ordinal, const char* function, void* replacement, void** original) {

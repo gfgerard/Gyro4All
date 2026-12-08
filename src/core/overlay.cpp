@@ -1798,7 +1798,7 @@ bool loads_graphics_api_itself() {
 
 }  // namespace
 
-void install(const std::wstring& settings_path, bool late) {
+void install(const std::wstring& settings_path, bool late, bool get_proc_after_startup) {
     g_late = late;
     hooks::add("user32.dll", "SetWindowsHookExA", reinterpret_cast<void*>(&hk_set_hook_a),
                reinterpret_cast<void**>(&g_set_hook_a));
@@ -1848,8 +1848,18 @@ void install(const std::wstring& settings_path, bool late) {
                reinterpret_cast<void**>(&g_create_factory1));
     hooks::add("dxgi.dll", "CreateDXGIFactory2", reinterpret_cast<void*>(&hk_create_factory2),
                reinterpret_cast<void**>(&g_create_factory2));
-    hooks::add("kernel32.dll", "GetProcAddress", reinterpret_cast<void*>(&hk_get_proc_address),
-               reinterpret_cast<void**>(&g_get_proc));
+    // A mod loader that takes this import in its own DllMain (Unity Doorstop, BepInEx's loader) looks for the system
+    // function's address in it: with our hook already there it found nothing and BepInEx never started (Tainted Grail).
+    // Ours then goes in after the loader's, in front of it; the game's run-time lookups come later (Firewatch and Outer
+    // Wilds get D3D11CreateDevice that way, and the panel with it).
+    if (get_proc_after_startup) {
+        hooks::add_after_startup("kernel32.dll", "GetProcAddress", reinterpret_cast<void*>(&hk_get_proc_address),
+                                 reinterpret_cast<void**>(&g_get_proc));
+        log("overlay: a mod loader next to the game takes GetProcAddress at start: our hook on it goes in after start-up");
+    } else {
+        hooks::add("kernel32.dll", "GetProcAddress", reinterpret_cast<void*>(&hk_get_proc_address),
+                   reinterpret_cast<void**>(&g_get_proc));
+    }
     if (no_streamline) g_sl_mode = -1;
     else if (!watch_streamline()) log("overlay: cannot watch DLL loads: Streamline's factory not available to the panel");
     log("overlay: enabled (%s); DXGI factory hooks registered%s", why.c_str(),

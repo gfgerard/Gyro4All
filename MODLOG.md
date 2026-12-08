@@ -5,12 +5,6 @@ or gyro to stick.
 
 ## Findings
 
-- 2026-12-08 **DX12 panel closing by itself (GTA V Enhanced): fix written, not tested in game.** GyroLib's DX12 overlay
-  closes the panel when the owner thread publishes nothing for 250 ms. On some PCs the game's message loop stalls longer
-  than that unless window messages keep coming (moving the mouse keeps the panel open). While the panel is open, the
-  render worker now posts `WM_NULL` to the game window (at most one pending, every 8 ms). Second cause: installing the
-  inline mouse hooks on the first opening blocked that thread (286 ms frame); the first menu-key press now installs them
-  and the panel opens on the next frame. Opening with the pad shortcut still installs them after opening.
 - 2026-12-08 **Mafia: Definitive Edition (2020, Fusion Engine): camera input found by reading the exe, new engine
   module `src/engines/fusion/` ("Fusion"). Runs in game (DualSense, Steam Input off for the game).**
   GOG build, `mafiadefinitiveedition.exe` in the game's root beside `sds_retail\`, time stamp `0x6092B6F8`, x64, D3D11,
@@ -53,7 +47,7 @@ or gyro to stick.
     `exe+0x4e74308`, process `exe+0x2b01990`, run right after the sum). Measured: AIM's direction stood still for ~0.35 s
     from its start while PLAYER's turned. After a change of mode it counts down (`+0x44`, from the config's `+0x18`) and until
     then sets the top mode's direction (`exe+0x2b01fa0`) to the one from a held world point, `C_Camera+0x23c`, to the pivot; `+0x5c` = it
-    did so on this update. Fix: its process is hooked and the held point turns around the pivot with the gyro. Works in game.
+    did so on this update. Fix: its process is hooked and the held point turns around the pivot with the gyro. Not yet run in game.
     Dead end: turning the view shown last (`C_Camera+0x48`) by the weight `C_Camera+0x1cc`. That is the first blend
     (`exe+0x9b5c30`), which doesn't run.
   - **Scoped rifles, from the exe only:** no `E_GCM_` mode for a scope; the weapon data has a FOV factor and a look speed for it
@@ -71,6 +65,167 @@ or gyro to stick.
   file to its own defaults (off) before reading it. The panel's reset also returns to GyroLib's default, off. Not yet run
   in a game.
 
+- 2026-12-07 **Tainted Grail: The Fall of Avalon (Steam, v1.31; Unity 6000.3.21f1, Mono, HDRP, Cinemachine): works in
+  first person with a hand-written `[Unity]` profile** (`profiles/Fall of Avalon.ini`). One code change, for BepInEx (below).
+  - Install: next to `Fall of Avalon.exe`. No anti-cheat files; the game's own file check at start doesn't mind
+    `winmm.dll`.
+  - **Gyro4All stopped BepInEx (Unity Doorstop 4.4.0 as `winhttp.dll`): fixed in `overlay.cpp`.** BepInEx was already
+    in the game's folder and was taken to coexist, unchecked; the user's plugin (WeightControl) had stopped working:
+    `BepInEx\LogOutput.log` was no longer rewritten. Doorstop's `DllMain` finds `UnityPlayer.dll`'s `GetProcAddress`
+    import by the address of the real function and puts its own there (it starts the Mono bootstrap from that hook).
+    `UnityPlayer.dll` imports `WINMM.dll` before `WINHTTP.dll`, so our `DllMain` runs first and our own import hook on
+    `GetProcAddress` (the overlay's run-time graphics lookups) was already in that slot: Doorstop found nothing and did
+    nothing, without a message.
+    - First fix (in the user's second session below): `doorstop_config.ini` next to the exe meant no `GetProcAddress`
+      hook at all. Checked in game: `LogOutput.log` rewritten with `Plugin jonanoj.WeightControl is loaded!`, the D3D11
+      swapchain still captured. But Firewatch and Outer Wilds get their panel through that hook (`UnityPlayer.dll`
+      imports neither DXGI nor D3D11 there; review of pull request #128), so with BepInEx they would lose it.
+    - Now the hook is delayed instead (`hooks::add_after_startup`): registered in `DllMain`, patched at the game modules'
+      next `LoadLibrary` call, when the `DllMain`s of every DLL loaded with the exe have run. An import another hook
+      holds by then is taken first, and that hook becomes our original, so both run (`hooks: kernel32.dll!GetProcAddress
+      in module ... is held by another hook (winhttp.dll+0x...): ours goes in front of it`); the modules whose import
+      still is the system's are then left alone (`resolves elsewhere`, here the exe's own import). Doorstop's hook calls
+      the real function for every name but the runtime's, so the graphics lookups still reach it through ours first.
+      Which engine delays is the engine module's call (`Engine::loader_takes_get_proc_address`, Unity: `doorstop_config.ini`
+      next to the exe; `overlay: a mod loader next to the game takes GetProcAddress at start: our hook on it goes in
+      after start-up`). Doorstop as `version.dll` loads before us (`UnityPlayer.dll` imports `VERSION.dll` first) and
+      needed no fix, but gets the same delay: the file's name isn't checked.
+    - Unit test (`tests/hooks_tests.cpp`): the test exe's own imports, a stand-in loader hook written into one between
+      the registration and a `LoadLibrary` call; ours ends in front of it and both run, the other import is hooked as
+      with `add`.
+    - **In game with the delayed hook (2026-12-08, the user, this branch's build; Steam Controller, Steam Input on,
+      Smooth Motion on): BepInEx starts and the F10 panel works.** `hooks: KERNEL32.dll!GetProcAddress in module ... is
+      held by another hook (WINHTTP.dll+0x2500): ours goes in front of it`, then the exe's `GetProcAddress ... resolves
+      elsewhere ...; such modules are left alone`; `LogOutput.log`: `Chainloader startup complete`, `Plugin
+      jonanoj.WeightControl is loaded!`; `panel: captured D3D11 swapchain`, `panel: panel open` twice, a setting changed
+      in it (`gyrolib.ini changed, reloaded`). Not tested: a game that needs the hook for its panel (Firewatch, Outer
+      Wilds) next to BepInEx, and an older Unity; the PC has no other Unity game.
+    - Not checked: the plugin's effect in the inventory (the game's `TG.Main.dll` is newer than BepInEx's last run
+      before this, so its patches may still miss).
+  - Without a profile: `gyro on (target Camera.main (Mono))`, then AutoProbe after 45 s on one camera wrote
+    `PitchPath=<HeroCamera>k__BackingField.<CinemachineTargetPitch>k__BackingField` (asked 3.0, moved 3.0, kept),
+    `YawObject=_heroBodyInstance` (`FppArms(Clone) < FppParent < Hero:0[VHeroController]`: asked 3.0, moved 3.0) and
+    `ZoomReference=tppVirtualCamera.m_Lens.FieldOfView`. Pitch is right. The yaw object and the zoom reference are not:
+    see below. The camera's parents (`Cameras < CameraShaker < Root`) and `rvoController` failed the yaw test.
+  - The game's look code, read from `TG.Main.dll` with the Mono.Cecil that BepInEx ships (names and IL only, nothing
+    written to disk): `Awaken.TG.Main.Heroes.Combat.VHeroController.ProcessUpdate` calls
+    `HeroCamera.CameraRotation(dt)`: nothing when the hero is dead; `FinisherCameraRotation` while
+    `finisherVirtualCamera.enabled`; `DialogueCameraRotation` while `dialogueVirtualCamera.enabled` (and no `ShopUI`);
+    `HeroKnockdownCameraRotation` with a `HeroKnockdown` element; else `WorldCameraRotation`:
+    - pitch: `CinemachineTargetPitch += look.y`, clamped with `HeroControllerData.bottomClamp` / `topClamp`
+      (`topClampOnHorse` when mounted), written as `fppParent`'s local `Euler(pitch, 0, roll)` in first person or
+      `tppPivot`'s local `Euler(pitch, yaw, 0)` in third;
+    - yaw: `_rotationVelocity = look.x`, then `HeroTransform.Rotate(up * _rotationVelocity)` when `CanRotateHero`
+      (always, except third person on a mount). `HeroTransform` is the `VHeroController`'s own Transform (its
+      `_transform` field), so the hero's Transform is the yaw state and it is read back every frame;
+    - `_freeLookYaw`: in first person it is added to `_rotationVelocity` and zeroed every frame (the probe's nudge:
+      "camera turned 0.25, value rewritten"); in third person on foot, standing still with free hands, the stick adds to
+      it instead of turning the hero (orbit), and it is damped back to 0 while the hero turns by the same amount once he
+      moves. Third person on a mount: the yaw is `tppPivot`'s own local yaw (`localEulerAngles.y - _freeLookYaw +
+      _rotationVelocity`), the hero isn't turned.
+    - `tppPivot` (`TppPivot < TppParent < Hero`) has a `RotationConstraint` to the body's `HeroBodyData.tppPivot` bone:
+      axes Y and Z while `_freeLookYaw == 0` on foot, Z only otherwise (`UpdateRotationConstraint`).
+  - Profile: `YawObject=_transform` (not the arms: turning `FppArms(Clone)` turns the camera but not the hero, so he
+    would walk where the camera doesn't look), the probe's `PitchPath`, `Look=Target.IsAlive, !Mounted,
+    !dialogueVirtualCamera.enabled, !finisherVirtualCamera.enabled`. All four conditions resolve (`Target` is
+    `View<Hero>`'s property, `Mounted` the controller's own): the view stayed on with them.
+  - FOV: `HeroFoV.FoV = DefaultFoV * _toolFovMultiplier (spyglass) * _bowZoomFovMultiplier (the weapon's
+    RangedZoomModifier)`, times sprint 1.055 / slide 1.1 / dash 1.05, `_weaponFovMultiplier`, `_bowShotFovMultiplier` and
+    `_slowTimeFovMultiplier` when the game's "FOV changes" option allows them. `VHeroController.SetFoV` tweens **both**
+    `baseVirtualCamera` and `tppVirtualCamera` `m_Lens.FieldOfView` to it, so the probe's `tppVirtualCamera` reference is
+    the current FOV, not the unzoomed one (scale always 1). `DefaultFoV` is the FOV option converted to vertical
+    (`FOVSetting.FOV`: `2*atan(tan(h/2)/1.777778)`; option 100 -> 67.67). `ZoomReference=Target.FoV.DefaultFoV`,
+    `ZoomReferenceAxis=Vertical` reads 67.7 (checked against a temporary `ZoomReference=80`: `status: zoom: ... 35.0,
+    unzoomed 80.0 ... gyro x0.376` on the inventory's 35-degree camera, where the gyro is off anyway).
+  - Keys (defaults): perspective `Z`, quick save `F5`, quick load `F9`. Bow zoom is `ToggleCameraZoom`, only with a bow
+    (`VHeroKeys.HasBowToUse`).
+  - **In game** (Steam Controller 2026 through its puck, Steam Input on, 3840x2160 borderless,
+    v1.14.0 with pull requests #105, #109 and #116,
+    driven by synthetic keyboard and mouse with the controller lying on the desk): first person, the controller's
+    residual drift (about 0.11 deg/s applied yaw) turned the view through the profile: `applied yaw` 32.2 -> 39.7
+    between two screenshots, a landmark moved about 6.8 degrees; `camera updates 45/s, 100% turned`, no follow-check
+    complaint. `gyro off: mouse cursor shown` in the inventory and the pause menu. Clean exit, no crash dump.
+  - **Not tested:** a real turn of the controller in hand; third person (the profile's object is found and the view
+    stays on there, `F7`: `tppPivot` and the body share the hero's yaw, but the controller had switched itself off after
+    15 idle minutes, so nothing turned); the mount, dialogue and finisher gates (no horse, NPC or finisher in the
+    test); the bow's and the spyglass's zoom (the save's hero has neither equipped; overloaded, so no sprint FOV either).
+  - User's first session (same controller, in hand): the gyro turns the view; off on the horse, which is what the user
+    wants (no shooting from horseback). Their report: the counter shows 60 but the camera feels like 30 while animations
+    look smooth; they remember NVIDIA's 2x frame generation (Smooth Motion) on in this game before.
+- 2026-12-08 **DX12 panel closing by itself (GTA V Enhanced): fix written, not tested in game.** GyroLib's DX12 overlay
+  closes the panel when the owner thread publishes nothing for 250 ms. On some PCs the game's message loop stalls longer
+  than that unless window messages keep coming (moving the mouse keeps the panel open). While the panel is open, the
+  render worker now posts `WM_NULL` to the game window (at most one pending, every 8 ms). Second cause: installing the
+  inline mouse hooks on the first opening blocked that thread (286 ms frame); the first menu-key press now installs them
+  and the panel opens on the next frame. Opening with the pad shortcut still installs them after opening.
+      frames): the game turns the view itself there. No probe started and the profile wasn't changed. The user noticed
+      nothing; the hero died at the end (`gameplay view off: Target.IsAlive is false`).
+  - **What undoes the yaw in a fight: the game's gamepad aim assist** (read from `TG.Main.dll`, not confirmed in game
+    yet). Setting `Awaken.TG.Main.Settings.Gameplay.AimAssistSetting` (`AimAssistType` Off / Low / High, default Low).
+    In `HeroCamera.WorldCameraRotation`, on a gamepad with the setting on, a weapon equipped, **no look input**, no
+    target yet and `_freeLookYaw == 0`: a `Physics.Raycast` forward from `TargetFollower` within `GetAssistRange`
+    (`assistShortRange`, `assistLongRange` with a bow or magic) that hits a hostile `NpcElement` parents `_assistTarget`
+    to it at the hit point and calls `LockToTarget`. From then on, at the end of the function: look input ->
+    `DisableLockToTarget()`; none -> `TrackTarget()`, which turns `TargetFollower` toward the target
+    (`Vector3.RotateTowards`, speed between `minAssistSpeed` and `maxAssistSpeed`; unlock past
+    `angleToStopTrackingRadians`) and `FollowRotation` -> `SetAngles`, the hero's angles. The lock also ends at the
+    NPC's death, at the end of combat and when it is discarded. With the gyro the stick is idle, so the game sees "no
+    look input", locks and pulls the yaw to the enemy against the gyro; after 8 undone frames the fallback's stick input
+    is look input, which unlocks; the next direct write lasts, the fallback ends, the game locks again.
+    - **Fix: `StickFallback=0` in the profile's `[Gyro4All]` section.** The fallback's stick input
+      only switched the assist off for a moment (look input unlocks) and the lock came back. Without the fallback the
+      assist keeps turning the view to the locked enemy while the gyro aims (for the game the stick is idle). Aim
+      assist: Off in the game's settings gives the gyro alone (GAMES.md, the profile's comment). A `Look=` condition can't do it (it would turn the gyro
+      off in every fight). Not built: the profile holding a game value (the setting, or `_lockedTarget` cleared).
+    - In game (2026-12-08, the user, `StickFallback=0` in `Gyro4All.ini`, 2.5 minutes of gyro in one session): Aim
+      assist Off, then on again: "everything works" both ways. `camera updates 60/s, 100% turned`, zoom compensation
+      between x0.907 (FOV 62.6) and x1.072 (71.4). With the fallback off the log has no line for an assist's turn, so
+      the cause still rests on the game's code, and whether each part had a fight isn't in the log. The setting read
+      from the profile instead of `Gyro4All.ini`: not run yet (Mass Effect 3's profile does the same).
+    - That session's build has no stick-touch activation (pull request #105, not merged): `gyro.activation=3` in the
+      user's `gyrolib.ini` left the gyro off (`gyro enabled=0`) until they picked another mode in the panel.
+    - **The user on the two levels (same session, `StickFallback=0`): Low** helps to get the view onto the enemy at
+      once, and it can then be turned away; **High** sticks the view to the enemy and practically nothing moves it. So
+      the assist is what turns the view against the gyro, and with the fallback off Low is playable and High isn't.
+      GAMES.md and the profile say Low or Off.
+    switch to (not wanted so far). Third person and the bow's zoom: still no log of them (FOVs seen: 67.7, and 68.1 to
+    70.5 while sprinting).
+    did so on this update. Fix: its process is hooked and the held point turns around the pivot with the gyro. Works in game.
+    - What the mod does per frame, from the code: pitch goes into the game's own float, read in `ProcessUpdate` every
+      frame; yaw into the hero's Transform before the frame. The hero moves with a `CharacterController` (no Rigidbody
+      interpolation to break). The game sets `Time.fixedDeltaTime = max(0.0033, 0.033 * timeScale)`
+      (`GlobalTime.UpdateTimeScale`): a 30 Hz fixed step. The first-person virtual camera aims with a
+      `CinemachineComposer` (damping from a setting, `HeroCamera.UpdateDamping`). If the brain runs SmartUpdate (its
+      constructor default; the serialized value wasn't read), its `UpdateTracker` would pick the fixed clock only when a
+      window of 30 frames has more than 3 moves seen after FixedUpdate and fewer than a third as many seen in LateUpdate:
+      our yaw is seen after FixedUpdate only on frames that have one, and the pitch pivot changes in Update every frame,
+      so at 45-60 fps it stays on LateUpdate. No way found for the mod to halve the camera's rate.
+    - NVIDIA: `NvPresent64.dll` isn't in the game's process (module list at the title screen, with Gyro4All), and the
+      driver's profile for `fall of avalon.exe` holds no user setting but "Enable Streamline override" (NvAPI DRS, read
+      only: 3 settings in the game's profile, 2 user settings in the base profile, neither Smooth Motion). Driver 621.14,
+      installed 2026-11-05, after the user's last session with it on. So Smooth Motion was off for the game. The
+      session's `Gyro4All.log` (presents 46-63/s, one PeekMessageW pump per frame, `camera updates
+      32-47/s, 100% turned`) was overwritten by the next start: copy a user's log before starting the game again.
+  - User's second session, two runs (same controller, Steam Input on, the build with the Doorstop fix, `MotionTrace=120`):
+    "everything works well", the camera smooth in both; BepInEx loaded in both.
+    - Without Smooth Motion: 4,785 `F` rows, game-thread frames 12.5 ms (median; p95 12.6, p99 13.0), a turn in every one.
+    - With Smooth Motion on for the game (NVIDIA app): `NvPresent64.dll` in the process, frames 16.7 ms (p95 16.8) and
+      about 120 presents a second (`perf: present: n=3594` in 30 s), a turn in every frame, `camera updates 59-60/s`.
+      No crash next to Gyro4All; that build has the fix for `NvPresent64`'s second swapchain (Mafia II: Definitive
+      Edition, pull request #116). Without that fix: not tested.
+    - So the first session's choppy camera wasn't seen again and isn't explained (that session's log is gone).
+    - In the second run's fight the stick fallback came on six times, for 1.5 to 29 s (`stick fallback: the game undid
+      the gyro's camera writes 8 frames in a row`, then `stick fallback off` at one of its direct writes, every 90
+      frames): the game turns the view itself there. Which code isn't known (`HeroKnockdownCameraRotation`,
+      `FollowRotation` and the target lock `_lockedTarget` are candidates). No probe started and the profile wasn't
+      changed. The user noticed nothing; the hero died at the end (`gameplay view off: Target.IsAlive is false`).
+  - Open: gyro on a mount in third person would need `tppPivot` as the yaw object, which one `[Unity]` section can't
+    switch to (not wanted so far). What undoes the writes in a fight, and a `Look=` condition for it. Third person and
+    the bow's zoom: still no log of them (FOVs seen: 67.7, and 68.1 to 70.5 while sprinting).
+  - Test notes: Gyro4All's Steam mouse blocker (`input.steam_mouse=1`, Block) drops synthetic mouse input while the
+    controller is under Steam Input: set to 0 for the test, restored after. Synthetic wheel and arrow keys don't move the
+    game's settings lists; dragging the scrollbar does. The game autosaves on a timer (two autosave slots rewritten
+    during the test).
 - 2026-12-07 **GTA V Enhanced (Steam, 1.0.1158.16): with GTA IV's vehicle rules.
   Builds, unit tests pass.** Static check of the Steam exe (game closed): every vtable
   slot the module patches (+0x178, +0x118) holds the function known from the Epic copy in PR #117. Changes to the pull request:
