@@ -67,12 +67,23 @@ class Proc:
     def _find(exe):
         arr = (wt.DWORD * 4096)(); n = wt.DWORD()
         psapi.EnumProcesses(arr, ctypes.sizeof(arr), ctypes.byref(n))
+        denied = False
         for pid in arr[: n.value // 4]:
             h = k32.OpenProcess(PROCESS_ALL_READ, False, pid)
-            if not h: continue
+            if not h:
+                # An elevated game (Run as administrator) can't be opened from here: tell it apart from "not running".
+                h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+                if not h: continue
+                buf = ctypes.create_unicode_buffer(260); size = wt.DWORD(260)
+                k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)); k32.CloseHandle(h)
+                if buf.value.rsplit("\\", 1)[-1].lower() == exe.lower(): denied = True
+                continue
             buf = ctypes.create_unicode_buffer(260)
             psapi.GetModuleBaseNameW(h, None, buf, 260); k32.CloseHandle(h)
             if buf.value.lower() == exe.lower(): return pid
+        if denied:
+            sys.exit(f"{exe} is running but can't be read (access denied): it runs elevated (Run as administrator); "
+                     "run this tool from an elevated terminal, or start the game without elevation")
 
     def read(self, a, n):
         buf = ctypes.create_string_buffer(n); got = ctypes.c_size_t()
@@ -483,6 +494,8 @@ def cmd_sig(p, a):
 def main():
     ap = argparse.ArgumentParser(description="Find where a native game keeps its camera (see README.md).")
     ap.add_argument("exe", help="the game's exe name (for refs/sig: the exe file's path)")
+    ap.add_argument("--module", action="append", help="also a loaded DLL's static data and names (games whose engine "
+                    "lives in a DLL: Far Cry 3's FC3_d3d11.dll); repeatable")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("snap", help="snapshot the exe's static data (and --heap) to a file"); s.add_argument("out"); s.add_argument("--heap", action="store_true")
     s = sub.add_parser("vectors", help="unit vectors that turned between two snapshots"); s.add_argument("a"); s.add_argument("b")
@@ -512,6 +525,7 @@ def main():
     a = ap.parse_args()
     offline = a.cmd in ("refs", "sig")
     p = None if offline else Proc(a.exe, write=a.cmd == "write-test")
+    for m in (a.module or []) if p else []: p.add_module(m)
     {"snap": cmd_snap, "vectors": cmd_vectors, "find-vec": cmd_find_vec, "dump": cmd_dump, "ptrs": cmd_ptrs, "watch": cmd_watch,
      "write-test": cmd_write_test, "bp": cmd_bp, "refs": cmd_refs, "sig": cmd_sig}[a.cmd](p, a)
 

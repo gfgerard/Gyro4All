@@ -490,7 +490,7 @@ void attach(HMODULE self, bool late) {
                       "panel hooks the swapchain the game already has");
     gyro4all::hooks::init(engine.module_prefix(stem), engine.inline_hooks() || late);
     gyro4all::host_configure(engine);
-    gyro4all::overlay::install(data_dir + L"\\gyrolib.ini", late);
+    gyro4all::overlay::install(data_dir + L"\\gyrolib.ini", late, engine.loader_takes_get_proc_address(exe));
     g_session = instance;
     g_legacy_session = legacy;
     g_install_dir = lower(dir);

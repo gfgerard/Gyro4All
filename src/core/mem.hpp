@@ -51,6 +51,8 @@ struct Range {
 std::vector<Range> writable_sections(bool include_exec = false);
 // A module's executable sections (skip_writable: not the writable+executable ones), from its loaded headers.
 std::vector<Range> code_sections(uintptr_t module, bool skip_writable = false);
+// A module's read-only data sections (neither writable nor executable: vtables, constants), from its loaded headers.
+std::vector<Range> readonly_sections(uintptr_t module);
 // "48 8B ?? ..." as bytes and a mask (0x00 = any byte).
 void parse_pattern(const char* text, std::vector<uint8_t>& bytes, std::vector<uint8_t>& mask);
 // Every address in `sections` where bytes match under mask (mask[0] must be 0xFF), in order; each once. Guarded reads,

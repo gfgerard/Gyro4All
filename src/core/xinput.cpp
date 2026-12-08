@@ -5,6 +5,7 @@
 #include "dinputpad.hpp"
 #include "hooks.hpp"
 #include "log.hpp"
+#include "mem.hpp"
 #include "nativepad.hpp"
 #include "notify.hpp"
 #include "overlay.hpp"
@@ -216,8 +217,19 @@ DWORD get_state(GetState_t real, DWORD user, XINPUT_STATE* state) {
     return real_state(real ? real(user, state) : ERROR_DEVICE_NOT_CONNECTED, state);
 }
 
+// XInputTrace=1: the game's first calls through Gyro4All's hooks, with their slot, answer and caller (the trace's own
+// hooks can't go on exports Gyro4All already hooks inline: protected exes).
+DWORD traced(const char* function, DWORD user, DWORD result, void* caller) {
+    static std::atomic<int> calls{0};
+    if (g_settings.trace && !t_watcher && calls.fetch_add(1, std::memory_order_relaxed) < 32)
+        log("xinput trace: %s(%lu) -> %lu, called from %s", function, user, result,
+            mem::module_offset(reinterpret_cast<uintptr_t>(caller)).c_str());
+    return result;
+}
+
 DWORD WINAPI hk_get_state(DWORD user, XINPUT_STATE* state) {
-    return get_state(original(g_get_state, "XInputGetState", "xinput1_4.dll"), user, state);
+    return traced("XInputGetState", user, get_state(original(g_get_state, "XInputGetState", "xinput1_4.dll"), user, state),
+                  _ReturnAddress());
 }
 
 DWORD WINAPI hk_get_state_ex(DWORD user, XINPUT_STATE* state) {
@@ -265,7 +277,8 @@ DWORD get_caps(GetCaps_t real, DWORD user, DWORD flags, XINPUT_CAPABILITIES* cap
 }
 
 DWORD WINAPI hk_get_caps(DWORD user, DWORD flags, XINPUT_CAPABILITIES* caps) {
-    return get_caps(original(g_get_caps, "XInputGetCapabilities", "xinput1_4.dll"), user, flags, caps);
+    return traced("XInputGetCapabilities", user,
+                  get_caps(original(g_get_caps, "XInputGetCapabilities", "xinput1_4.dll"), user, flags, caps), _ReturnAddress());
 }
 
 void WINAPI hk_enable(BOOL enable) {
@@ -435,7 +448,7 @@ bool passes_through(const void* return_address) {
 
 DWORD WINAPI hk14_get_state(DWORD user, XINPUT_STATE* state) {
     if (passes_through(_ReturnAddress())) return g14_get_state(user, state);
-    return get_state(g14_get_state, user, state);
+    return traced("XInputGetState (1_4)", user, get_state(g14_get_state, user, state), _ReturnAddress());
 }
 
 DWORD WINAPI hk14_set_state(DWORD user, XINPUT_VIBRATION* vibration) {
@@ -445,7 +458,7 @@ DWORD WINAPI hk14_set_state(DWORD user, XINPUT_VIBRATION* vibration) {
 
 DWORD WINAPI hk14_get_caps(DWORD user, DWORD flags, XINPUT_CAPABILITIES* caps) {
     if (passes_through(_ReturnAddress())) return g14_get_caps(user, flags, caps);
-    return get_caps(g14_get_caps, user, flags, caps);
+    return traced("XInputGetCapabilities (1_4)", user, get_caps(g14_get_caps, user, flags, caps), _ReturnAddress());
 }
 
 void WINAPI hk14_enable(BOOL enable) {

@@ -16,11 +16,13 @@
 #include "overlay.hpp"
 #include "panel_host.hpp"
 #include "perf.hpp"
+#include "profile_trigger.hpp"
 #include "sensor_pacer.hpp"
 #include "settings.hpp"
 #include "settings_text.hpp"
 #include "thread_value.hpp"
 #include "util.hpp"
+#include "crashlog.hpp"
 #include "writewatch.hpp"
 #include "xinput.hpp"
 #include "zoom.hpp"
@@ -123,10 +125,11 @@ FILETIME g_mod_ini_time{}, g_profile_ini_time{};
 // StickCameraPassButtons: held longer than kPassMs, the right stick goes to the game (a weapon wheel on R1).
 std::vector<int> g_pass_buttons;
 constexpr uint64_t kPassMs = 200;
-// GyroOffButtons: held longer than kPassMs, the gyro doesn't turn the camera until they are released (a weapon wheel the
+// GyroOffButtons: held for GyroOffHoldMs (0 = at once), the gyro doesn't turn the camera until they are released (a weapon wheel the
 // game opens on a held button while it keeps the camera's writes: Zombie Army 4's triangle). Decided from last frame's
 // buttons, like the sensitivity profiles.
 std::vector<int> g_off_buttons;
+int g_off_hold_ms = 200;
 bool g_off_held = false;
 bool g_long_press = false;         // GL_HOST_LONG_PRESS_BLOCKING declared (longpress.cpp, applied by xinput/nativepad)
 std::vector<uint32_t> g_registered;  // engine view ids registered with GyroLib (tabs in the panel)
@@ -156,11 +159,12 @@ void GL_CALL on_recenter_step(void*, double fraction) {
 // Gyro4All.ini; until then its tab is labelled "<label> - disabled" (in the panel's language) and says how to enable it.
 struct Profile {
     uint32_t id = 0;
-    const char* key;  // Gyro4All.ini prefix: <key>ProfileButton, <key>ProfileMode
+    const char* key;  // Gyro4All.ini prefix for this profile
     const char* label;
     uint32_t parent;  // settings inheritance (ALT_ADS from ADS)
     int button = -1;  // SDL_GamepadButton, or kLeftTrigger / kRightTrigger; -1 = disabled
-    std::string button_name;
+    std::string button_name, mode_name;  // as written in the INI
+    int trigger_threshold = kDefaultProfileTriggerThreshold;
     bool registered = false;  // has its tab in the panel
     bool toggle = false;
     bool down = false, on = false;
@@ -200,11 +204,22 @@ int parse_button(std::string name) {
     return -1;
 }
 
-void load_sensitivity_profiles() {
+int g_profiles_language = -1;  // settings_text column of the profile tabs' texts; -1 = not written yet
+
+// At start and when Gyro4All.ini or the game's profile is saved. A changed button or mode starts the profile over (off)
+// and rewrites its tab's texts.
+void load_sensitivity_profiles(bool start) {
     for (Profile& p : g_profiles) {
+        if (!start && !p.registered) continue;  // its view id is the engine's: off (register_sensitivity_profiles)
         const std::wstring key(p.key, p.key + std::strlen(p.key));
         const std::string button = settings::get_string((key + L"ProfileButton").c_str());
         std::string mode = settings::get_string((key + L"ProfileMode").c_str());
+        p.trigger_threshold = parse_profile_trigger_threshold(
+            settings::get_string((key + L"ProfileTriggerThreshold").c_str()));
+        if (!start && button == p.button_name && mode == p.mode_name) continue;
+        p.mode_name = mode;
+        p.down = p.on = false;
+        g_profiles_language = -1;
         std::transform(mode.begin(), mode.end(), mode.begin(), [](unsigned char c) { return char(std::tolower(c)); });
         const bool mode_ok = mode == "hold" || mode == "toggle";
         p.button = mode_ok ? parse_button(button) : -1;
@@ -218,10 +233,9 @@ void load_sensitivity_profiles() {
     }
 }
 
-int g_profiles_language = -1;  // settings_text column of the profile tabs' texts; -1 = not written yet
-
 // The profile tabs' labels and descriptions in the language of GyroLib's panel: written once GyroLib's settings are read,
-// and again when the player picks another language (GyroLib keeps a view's settings when it is registered again).
+// and again when the player picks another language or changes a profile's button or mode (GyroLib keeps a view's
+// settings when it is registered again).
 void localize_sensitivity_profiles(gl_context* ctx) {
     const int language = g4a::settings_text::language_index(gl_get_language(ctx));
     if (language == g_profiles_language) return;
@@ -261,9 +275,10 @@ void register_sensitivity_profiles(gl_context* ctx, const std::vector<ViewInfo>&
     g_profiles_language = -1;
 }
 
-bool profile_button_down(SDL_Gamepad* pad, int button) {
+bool profile_button_down(SDL_Gamepad* pad, int button, int trigger_threshold = kDefaultProfileTriggerThreshold) {
     if (button == kLeftTrigger || button == kRightTrigger)
-        return SDL_GetGamepadAxis(pad, button == kLeftTrigger ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000;
+        return SDL_GetGamepadAxis(pad, button == kLeftTrigger ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) >=
+               trigger_threshold;
     return SDL_GetGamepadButton(pad, SDL_GamepadButton(button));
 }
 
@@ -351,7 +366,7 @@ void mark_touch_sensors() {
 void update_sensitivity_profiles(SDL_Gamepad* pad, bool gameplay) {
     static uint64_t order = 0;
     for (Profile& p : g_profiles) {
-        const bool down = gameplay && pad && p.button >= 0 && profile_button_down(pad, p.button);
+        const bool down = gameplay && pad && p.button >= 0 && profile_button_down(pad, p.button, p.trigger_threshold);
         const bool pressed = down && !p.down;
         p.down = down;
         if (!gameplay) p.on = false;
@@ -636,6 +651,10 @@ bool start_gyro() {
     gl_setting_set(ctx, "gyro.activation", 0);
     gl_setting_set(ctx, "calibration.automatic", 1);
     gl_setting_set(ctx, "flick.mode", 0);
+    // Adapt to Zoom on, in the views that don't inherit it. Not only where zoom is available now: an engine may find the
+    // FOV later, and GyroLib ignores and hides the switch until then.
+    for (const ViewInfo& v : g_engine->views())
+        if (!v.parent) gl_setting_set(ctx, ("context." + std::to_string(v.id) + ".gyro.zoom_compensation").c_str(), 1);
     for (const ViewInfo& v : g_engine->views())
         for (const auto& [key, value] : v.defaults)
             if (gl_setting_set(ctx, ("context." + std::to_string(v.id) + "." + key).c_str(), value) != GL_OK)
@@ -733,7 +752,7 @@ int button_setting(const wchar_t* key) {
 
 // Zoom compensation's settings (zoom.hpp): at start and when Gyro4All.ini or the game's profile is saved (logged when
 // they change). The zoom levels start over only when their own settings change.
-// GyroOffButtons= (comma-separated button names): at start and when Gyro4All.ini or the game's profile is saved.
+// GyroOffButtons= (comma-separated button names) and GyroOffHoldMs=: at start and when Gyro4All.ini or the game's profile is saved.
 void load_off_buttons(const char* why) {
     std::vector<int> buttons;
     std::string names;
@@ -745,12 +764,14 @@ void load_off_buttons(const char* why) {
             log("settings: GyroOffButtons: unknown button '%s'", name.c_str());
         }
     static bool loaded = false;
-    if (loaded && buttons == g_off_buttons) return;  // logged at start and on a change only
+    const int hold_ms = std::clamp(settings::get(L"GyroOffHoldMs", 200), 0, 2000);
+    if (loaded && buttons == g_off_buttons && hold_ms == g_off_hold_ms) return;  // logged at start and on a change only
     loaded = true;
     g_off_buttons = buttons;
+    g_off_hold_ms = hold_ms;
     g_off_held = false;
-    if (!names.empty()) log("settings: GyroOffButtons=%s (held over %llu ms: no gyro until released) (%s)", names.c_str(),
-                            (unsigned long long)kPassMs, why);
+    if (!names.empty()) log("settings: GyroOffButtons=%s (held for %d ms: no gyro until released) (%s)", names.c_str(),
+                            hold_ms, why);
 }
 
 void load_zoom(const char* why) {
@@ -859,6 +880,7 @@ void check_settings_file() {
         }
         if (mod || profile) {
             const bool manual = manual_zoom();
+            load_sensitivity_profiles(false);
             load_zoom(why);
             load_off_buttons(why);
             g_engine->settings_changed();
@@ -1812,7 +1834,7 @@ void frame() {
         for (int b : g_off_buttons) held = held || (pad && profile_button_down(pad, b));
         if (!held) off_since = 0;
         else if (!off_since) off_since = now_ns;
-        g_off_held = held && now_ns - off_since >= kPassMs * 1'000'000;
+        g_off_held = held && now_ns - off_since >= uint64_t(g_off_hold_ms) * 1'000'000;
     }
     const bool aim_gameplay = default_view && host.camera_allowed && host.focused && !f.paused && !neutral;
     update_sensitivity_profiles(pad, aim_gameplay);
@@ -1973,7 +1995,7 @@ void frame() {
     const bool turning = view && host.camera_allowed && !g_engine->hold_gyro();
     if (g_fallback_off) {
         static bool logged = false;
-        if (f.no_camera && !logged) {
+        if (f.no_camera && !f.no_camera_for_now && !logged) {
             logged = true;
             log("stick fallback: off (StickFallback=0), and the engine has no hook for this game's camera: the gyro "
                 "can't turn it");
@@ -2144,7 +2166,7 @@ void host_configure(Engine& engine) {
     log("settings: Notices=%d (Gyro4All.ini, the game's profile overrides)", notices ? 1 : 0);
     notify::set_enabled(notices);
     engine.configure();
-    load_sensitivity_profiles();
+    load_sensitivity_profiles(true);
     g_native_flick = settings::get(L"NativeFlickStick", 0) != 0;
     // StickFallback=0: for games whose camera writes always last, where the fallback would only start by mistake (the
     // gyro pushed against a pitch limit, a scene that takes the camera over) and turn the camera through the stick.
@@ -2184,6 +2206,8 @@ void host_configure(Engine& engine) {
     dinputpad::install();
     // Diagnostics: which code writes an address (finding a camera's source); off unless WriteWatch is set.
     if (!settings::get_string(L"WriteWatch").empty()) writewatch::start();
+    // Diagnostics: the exceptions that end the game, logged when raised; off unless CrashLog=1.
+    if (settings::get(L"CrashLog", 0)) crashlog::start();
 }
 
 bool host_frame() {

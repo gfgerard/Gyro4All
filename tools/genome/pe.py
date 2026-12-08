@@ -9,6 +9,7 @@
 #     vtable CLASS                      the RTTI vtables of .?AV<CLASS>@@ and their first slots
 #     strings REGEX [--refs]            strings matching REGEX (and the code that loads them)
 #   ... python -I tools/genome/pe.py <exe name> dump <out.exe>   the running game's image, as a file pe.py can read
+#                                                     [--module <dll>]  a loaded DLL's image instead
 import argparse, functools, os, re, struct, sys
 import capstone, numpy as np, pefile
 
@@ -152,14 +153,16 @@ def parse_range(s):
     return int(a, 16), (int(b, 16) if b else None)
 
 
-def dump(exe, out):
-    """The running game's image (decrypted) as a PE file: sections at their virtual addresses."""
+def dump(exe, out, module=None):
+    """The running game's image (decrypted) as a PE file: sections at their virtual addresses. With module: that DLL's
+    image instead (Far Cry 4's FC64.dll is packed on disk)."""
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "camtrace"))
     import camtrace as ct
     p = ct.Proc(exe)
-    img = bytearray(p.size)
-    for o in range(0, p.size, 0x10000):
-        b = p.read(p.base + o, min(0x10000, p.size - o))
+    base, size = (p.base, p.size) if not module else (p.add_module(module), p.dlls[-1][2])
+    img = bytearray(size)
+    for o in range(0, size, 0x10000):
+        b = p.read(base + o, min(0x10000, size - o))
         if b: img[o:o + len(b)] = b
     nt = struct.unpack_from("<I", img, 0x3C)[0]
     nsec, optsize = struct.unpack_from("<HH", img, nt + 6)[0], struct.unpack_from("<H", img, nt + 20)[0]
@@ -168,7 +171,7 @@ def dump(exe, out):
         vsize, va = struct.unpack_from("<II", img, o + 8)
         struct.pack_into("<II", img, o + 16, vsize, va)  # SizeOfRawData, PointerToRawData = the virtual layout
     open(out, "wb").write(img)
-    print(f"{exe}: {len(img):#x} bytes from {p.base:#x} -> {out}")
+    print(f"{module or exe}: {len(img):#x} bytes from {base:#x} -> {out}")
 
 
 def main():
@@ -180,9 +183,9 @@ def main():
     r = sub.add_parser("refs"); r.add_argument("range")
     v = sub.add_parser("vtable"); v.add_argument("cls"); v.add_argument("--slots", type=int, default=16)
     s = sub.add_parser("strings"); s.add_argument("regex"); s.add_argument("--refs", action="store_true")
-    u = sub.add_parser("dump"); u.add_argument("out")
+    u = sub.add_parser("dump"); u.add_argument("out"); u.add_argument("--module", help="a DLL of the running exe")
     a = ap.parse_args()
-    if a.cmd == "dump": return dump(a.file, a.out)
+    if a.cmd == "dump": return dump(a.file, a.out, a.module)
     g = PE(a.file)
     if a.cmd == "exports":
         for rva, n in sorted(g.exports.items(), key=lambda x: x[1]):

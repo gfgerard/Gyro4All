@@ -25,6 +25,8 @@ enum class Text : uint16_t {
     Buttons,
     GyroOffHelp,
     GyroOffHint,
+    GyroOffHold,
+    GyroOffHoldHelp,
     SecControllerEmulation,
     XInputLabel,
     XInputHelp,
@@ -82,6 +84,8 @@ enum class Text : uint16_t {
     ProfileAds,
     ProfileAltAds,
     ProfileHelp,
+    TriggerThreshold,
+    TriggerThresholdHelp,
     ProfileTabLabelDisabled,
     ProfileTabDisabled,
     ProfileTabToggle,
@@ -134,29 +138,29 @@ inline constexpr Row kRows[] = {
       "Giroscópio desligado ao segurar"}},
     {Text::Buttons, {"Buttons", "Boutons", "Tasten", "Botones", "Pulsanti", "Botões"}},
     {Text::GyroOffHelp,
-     {"held over 200 ms, the gyro stops turning the camera until they are released\n"
+     {"held for the hold time below, the gyro stops turning the camera until they are released\n"
       "(a weapon wheel the game opens on a held button). A short press (switching weapons) doesn't stop it.\n"
       "Names: LT RT LB RB LS RS A B X Y (or L2 R2 L1 R1 L3 R3 Cross Circle Square Triangle), Back Start\n"
       "Up Down Left Right Touchpad. Applies on save.",
-      "maintenus plus de 200 ms, le gyro cesse de tourner la caméra jusqu'à leur relâchement\n"
+      "maintenus pendant la durée d'appui ci-dessous, le gyro cesse de tourner la caméra jusqu'à leur relâchement\n"
       "(une roue d'armes que le jeu ouvre sur un bouton maintenu). Un appui bref (changer d'arme) ne l'arrête pas.\n"
       "Noms : LT RT LB RB LS RS A B X Y (ou L2 R2 L1 R1 L3 R3 Cross Circle Square Triangle), Back Start\n"
       "Up Down Left Right Touchpad. Appliqué à l'enregistrement.",
-      "länger als 200 ms gehalten, dreht das Gyro die Kamera nicht mehr, bis sie losgelassen werden\n"
+      "für die Haltezeit unten gehalten, dreht das Gyro die Kamera nicht mehr, bis sie losgelassen werden\n"
       "(ein Waffenrad, das das Spiel bei gehaltener Taste öffnet). Kurzes Drücken (Waffenwechsel) stoppt es nicht.\n"
       "Namen: LT RT LB RB LS RS A B X Y (oder L2 R2 L1 R1 L3 R3 Cross Circle Square Triangle), Back Start\n"
       "Up Down Left Right Touchpad. Wird beim Speichern übernommen.",
-      "mantenidos más de 200 ms, el giroscopio deja de girar la cámara hasta que los sueltes\n"
+      "mantenidos durante el tiempo indicado abajo, el giroscopio deja de girar la cámara hasta que los sueltes\n"
       "(una rueda de armas que el juego abre al mantener un botón). Una pulsación corta (cambiar de arma) no lo "
       "detiene.\n"
       "Nombres: LT RT LB RB LS RS A B X Y (o L2 R2 L1 R1 L3 R3 Cross Circle Square Triangle), Back Start\n"
       "Up Down Left Right Touchpad. Se aplica al guardar.",
-      "tenuti premuti oltre 200 ms, il giroscopio smette di girare la visuale finché non vengono rilasciati\n"
+      "tenuti premuti per il tempo indicato sotto, il giroscopio smette di girare la visuale finché non vengono rilasciati\n"
       "(una ruota delle armi che il gioco apre tenendo premuto un pulsante). Una pressione breve (cambio arma) non "
       "lo ferma.\n"
       "Nomi: LT RT LB RB LS RS A B X Y (o L2 R2 L1 R1 L3 R3 Cross Circle Square Triangle), Back Start\n"
       "Up Down Left Right Touchpad. Si applica al salvataggio.",
-      "segurados por mais de 200 ms, o giroscópio para de girar a câmera até serem soltos\n"
+      "segurados pelo tempo indicado abaixo, o giroscópio para de girar a câmera até serem soltos\n"
       "(uma roda de armas que o jogo abre ao segurar um botão). Um toque curto (trocar de arma) não o interrompe.\n"
       "Nomes: LT RT LB RB LS RS A B X Y (ou L2 R2 L1 R1 L3 R3 Cross Circle Square Triangle), Back Start\n"
       "Up Down Left Right Touchpad. Aplicado ao salvar."}},
@@ -164,6 +168,18 @@ inline constexpr Row kRows[] = {
      {"Comma-separated (e.g. Triangle)", "Séparés par des virgules (ex. Triangle)", "Kommagetrennt (z. B. Triangle)",
       "Separados por comas (p. ej., Triangle)", "Separati da virgole (es. Triangle)",
       "Separados por vírgula (ex.: Triangle)"}},
+    {Text::GyroOffHold,
+     {"Hold time (ms)", "Durée d'appui (ms)", "Haltezeit (ms)", "Tiempo de pulsación (ms)", "Tempo di pressione (ms)",
+      "Tempo de pressão (ms)"}},
+    {Text::GyroOffHoldHelp,
+     {"how long a button must be held before the gyro stops.\n0 = at once. Applies on save.",
+      "durée pendant laquelle un bouton doit être maintenu avant que le gyro s'arrête.\n0 = aussitôt. Appliqué à "
+      "l'enregistrement.",
+      "wie lange eine Taste gehalten werden muss, bevor das Gyro stoppt.\n0 = sofort. Wird beim Speichern übernommen.",
+      "cuánto hay que mantener un botón antes de que el giroscopio se detenga.\n0 = al instante. Se aplica al guardar.",
+      "per quanto tempo tenere premuto un pulsante prima che il giroscopio si fermi.\n0 = subito. Si applica al "
+      "salvataggio.",
+      "por quanto tempo um botão deve ser segurado antes de o giroscópio parar.\n0 = na hora. Aplicado ao salvar."}},
 
     {Text::SecControllerEmulation,
      {"Controller emulation", "Émulation de manette", "Controller-Emulation", "Emulación de mando",
@@ -527,17 +543,33 @@ inline constexpr Row kRows[] = {
       "ALT_ADS (seconda mira)", "ALT_ADS (segunda mira)"}},
     {Text::ProfileHelp,
      {"Extra sensitivity tab in the F10 panel (starts with the Exploration/ADS settings).\n"
-      "A profile needs both its button and its mode. Restart the game to apply.",
+      "A profile needs both its button and its mode. Applies on save.",
       "Onglet de sensibilité supplémentaire dans le panneau F10 (part des réglages Exploration/ADS).\n"
-      "Un profil a besoin de son bouton et de son mode. Redémarrez le jeu pour l'appliquer.",
+      "Un profil a besoin de son bouton et de son mode. Appliqué à l'enregistrement.",
       "Zusätzlicher Empfindlichkeits-Tab im F10-Panel (startet mit den Exploration/ADS-Einstellungen).\n"
-      "Ein Profil braucht Taste und Modus. Zum Übernehmen das Spiel neu starten.",
+      "Ein Profil braucht Taste und Modus. Wird beim Speichern übernommen.",
       "Pestaña de sensibilidad adicional en el panel F10 (parte de los ajustes de Exploration/ADS).\n"
-      "Un perfil necesita su botón y su modo. Reinicia el juego para aplicarlo.",
+      "Un perfil necesita su botón y su modo. Se aplica al guardar.",
       "Scheda di sensibilità aggiuntiva nel pannello F10 (parte dalle impostazioni Exploration/ADS).\n"
-      "Un profilo richiede sia il pulsante sia la modalità. Riavvia il gioco per applicarlo.",
+      "Un profilo richiede sia il pulsante sia la modalità. Si applica al salvataggio.",
       "Aba de sensibilidade extra no painel F10 (começa com as configurações de Exploration/ADS).\n"
-      "Um perfil precisa do botão e do modo. Reinicie o jogo para aplicar."}},
+      "Um perfil precisa do botão e do modo. Aplicado ao salvar."}},
+    {Text::TriggerThreshold,
+     {"Trigger threshold (%)", "Seuil de la gâchette (%)", "Trigger-Schwelle (%)", "Umbral del gatillo (%)",
+      "Soglia del grilletto (%)", "Limiar do gatilho (%)"}},
+    {Text::TriggerThresholdHelp,
+     {"how far the trigger must be pulled to activate the profile.\n"
+      "100 = only a full pull. Applies on save.",
+      "course de la gâchette à partir de laquelle le profil s'active.\n"
+      "100 = seulement enfoncée à fond. Appliqué à l'enregistrement.",
+      "wie weit der Trigger gedrückt sein muss, um das Profil zu aktivieren.\n"
+      "100 = nur ganz durchgedrückt. Wird beim Speichern übernommen.",
+      "cuánto hay que apretar el gatillo para activar el perfil.\n"
+      "100 = solo a fondo. Se aplica al guardar.",
+      "quanto va premuto il grilletto per attivare il profilo.\n"
+      "100 = solo a fondo corsa. Si applica al salvataggio.",
+      "quanto é preciso apertar o gatilho para ativar o perfil.\n"
+      "100 = somente até o fim. Aplicado ao salvar."}},
     // The profile's own tab in GyroLib's panel (host.cpp, localize_sensitivity_profiles); %s = its label or its button.
     {Text::ProfileTabLabelDisabled,
      {"%s - disabled", "%s - désactivé", "%s - deaktiviert", "%s - desactivado", "%s - disattivato",

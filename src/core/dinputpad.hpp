@@ -51,6 +51,12 @@ void desktop_input(uint32_t& mouse, uint32_t& keyboard);
 // gets the Xbox controller (RDR2 opens the DualSense through DirectInput and leaves the Xbox one unused).
 void refuse_pads(bool refuse);
 
+// For games that make an XInput device only of a DirectInput controller whose path (DIPROP_GUIDANDPATH) is an XInput
+// device's ("IG_"; Far Cry 4), from Engine::configure: PlayStation and Nintendo controllers' paths read as one while the
+// XInput translation is on, and the game then polls XInput. XInput=2 no longer refuses the devices: the game must open
+// one to ask for its path.
+void show_paths_as_xinput();
+
 // Stick fallback (stick_fallback.hpp; game thread): right-stick deflection added to what the game's GetDeviceState
 // returns (x right, y up, -1..1; 0, 0 = none). Standard joystick formats only, right stick on Z/Rz (PlayStation
 // controllers).

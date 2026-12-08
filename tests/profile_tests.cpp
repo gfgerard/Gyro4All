@@ -4,7 +4,12 @@
 // aim-camera verdict (unity_profile.cpp, unity_aim.hpp) and zoom compensation (zoom.hpp). Built with Gyro4All (target
 // gyro4all_tests); run with tools/test-gyro4all.sh.
 #include "camera_match.hpp"
+#include "com.hpp"
+#include "decima.hpp"
 #include "fov.hpp"
+#include "hid_path.hpp"
+#include "fusion_camera.hpp"
+#include "illusion_camera.hpp"
 #include "sensor_pacer.hpp"
 #include "stick_camera.hpp"
 #include "stick_fallback.hpp"
@@ -19,6 +24,11 @@
 #include "unity_quat.hpp"
 #include "util.hpp"
 #include "zoom.hpp"
+#if defined(_M_X64)
+#include "insomniac_camera.hpp"
+#include <cstring>
+#include <unordered_map>
+#endif
 
 #include <array>
 #include <windows.h>
@@ -46,6 +56,65 @@ int g_failed = 0, g_checks = 0;
             std::printf("  FAILED %s:%d: %s\n", __FILE__, __LINE__, #cond);        \
         }                                                                          \
     } while (0)
+
+#if defined(_M_X64)
+void test_insomniac_camera(const insomniac::CameraLayout& layout, const insomniac::CameraLayout& fixture,
+                           const insomniac::CameraLayout& other) {
+    constexpr uintptr_t image = 0x140000000;
+    const uintptr_t views = image + fixture.view_table;
+    const uintptr_t pool_count = image + fixture.actor_pool_count;
+    constexpr uintptr_t table = 0x20000, node = 0x30000, pool = 0x40000, mover = 0x50000;
+    constexpr uintptr_t actor = pool + 0xC0 * 2, slots = 0x60000;
+    const uintptr_t descriptor = image + fixture.mover_descriptor;
+    const uintptr_t slot = slots + 16 * ((descriptor >> 4) & 3);
+    std::unordered_map<uintptr_t, uint64_t> memory{
+        {views, table}, {views + 0xB0, 1}, {views + 0x106, 0}, {table, node},
+        {node, image + fixture.camera_node_vtable}, {node + 8, 1}, {node + 0xB8, 0x00300002},
+        {image + fixture.actor_pool_pointer, pool}, {pool_count, 3}, {actor + 0x10, 3},
+        {actor + 0x80, slots}, {actor + 0x88, 4}, {slot, descriptor}, {slot + 8, mover},
+        {mover, image + fixture.follow_mover_vtable},
+    };
+    const auto read = [&memory](uintptr_t address, auto& out) {
+        const auto it = memory.find(address);
+        if (it == memory.end()) return false;
+        std::memcpy(&out, &it->second, sizeof out);
+        return true;
+    };
+    CHECK(insomniac::active_camera(image, layout, read).mover == mover);
+    CHECK(!insomniac::active_camera(image, other, read).mover);
+    memory[actor + 0x10] = 4;
+    CHECK(!insomniac::active_camera(image, layout, read).mover);
+    memory[actor + 0x10] = 3;
+    memory[pool_count] = 2;
+    CHECK(!insomniac::active_camera(image, layout, read).mover);
+    memory[pool_count] = 3;
+    memory[views + 0x106] = 1;
+    CHECK(!insomniac::active_camera(image, layout, read).mover);
+    memory[views + 0x106] = 0;
+    memory[node + 8] = 2;
+    CHECK(!insomniac::active_camera(image, layout, read).mover);
+    memory[node + 8] = 1;
+    memory[mover] = image + other.follow_mover_vtable;
+    CHECK(!insomniac::active_camera(image, layout, read).mover);
+    memory[mover] = image + fixture.follow_mover_vtable;
+    CHECK(insomniac::active_camera(image, layout, read).mover == mover);
+}
+
+void test_insomniac() {
+    std::printf("Insomniac: the primary player view must own a live FollowCameraMover\n");
+    constexpr insomniac::CameraLayout remastered{0x60444D0, 0x7A44380, 0x7A4439C, 0x6D04170, 0x3CF3730, 0x3871FD8};
+    constexpr insomniac::CameraLayout miles{0x6A4B920, 0x83FA000, 0x83FA01C, 0x7763C20, 0x43E9A00, 0x3DC8708};
+    test_insomniac_camera(insomniac::kRemasteredCamera, remastered, insomniac::kMilesMoralesCamera);
+    test_insomniac_camera(insomniac::kMilesMoralesCamera, miles, insomniac::kRemasteredCamera);
+
+    const auto turned = insomniac::turn({0, 0}, 5, 6);
+    CHECK(std::abs(turned.yaw + 0.10472f) < 0.00001f);
+    CHECK(std::abs(turned.pitch + 0.08727f) < 0.00001f);
+    const auto clamped = insomniac::turn({-3.1f, 0}, -95, 10);
+    CHECK(clamped.yaw > 3.0f);
+    CHECK(std::abs(clamped.pitch - 1.48353f) < 0.00001f);
+}
+#endif
 
 std::wstring temp_profile(const wchar_t* name) {
     wchar_t dir[MAX_PATH];
@@ -384,6 +453,23 @@ void test_fov_conversion() {
 }
 
 // ---------------------------------------------------------------- profile
+
+void test_xinput_path() {
+    using gyro4all::hid::as_xinput_path;
+    int vendor = 0, product = 0;
+    // USB, Bluetooth, then paths left alone: an XInput device's, not a HID one, no IDs, cut short.
+    CHECK(as_xinput_path(LR"(\\?\hid#vid_054c&pid_0ce6&mi_03#7&abc&0&0000#{4d1e55b2})", vendor, product) ==
+          LR"(\\?\hid#vid_054c&pid_0ce6&ig_00#7&abc&0&0000#{4d1e55b2})");
+    CHECK(vendor == 0x054C && product == 0x0CE6);
+    CHECK(as_xinput_path(LR"(\\?\HID#{00001124-0000}_VID&0002057e_PID&2009#8&Def&0#{4d1e55b2})", vendor, product) ==
+          LR"(\\?\hid#vid_057e&pid_2009&ig_00#8&Def&0#{4d1e55b2})");
+    CHECK(vendor == 0x057E && product == 0x2009);
+    CHECK(as_xinput_path(LR"(\\?\hid#vid_045e&pid_028e&ig_00#8&abc#{4d1e55b2})", vendor, product).empty());
+    CHECK(as_xinput_path(LR"(\\?\usb#vid_054c&pid_0ce6#1#{a5dcbf10})", vendor, product).empty());
+    CHECK(as_xinput_path(LR"(\\?\hid#converteddevice#1#{4d1e55b2})", vendor, product).empty());
+    CHECK(as_xinput_path(LR"(\\?\hid#vid_054c&pid_0ce6)", vendor, product).empty());
+    CHECK(as_xinput_path(L"", vendor, product).empty());
+}
 
 void test_load_missing() {
     std::puts("profile: a missing file gives the default view alone");
@@ -2233,9 +2319,82 @@ void test_unity_pitch_state() {
     CHECK(empty.hopeless());
 }
 
+// A slot hook set aside right after it is patched (overlay.cpp's patch_swapchain_slot inside a swapchain creation): a
+// hooker reading the vtable meanwhile sees the original, and what it writes there becomes our original afterwards.
+void test_slot_set_aside() {
+    int original = 0, hook = 0, foreign = 0;
+    void* vtable[2] = {&original, &original};
+    void* object = vtable;  // a COM object: its first field points to the vtable
+    void* saved = nullptr;
+    CHECK(com::patch_slot(vtable, 0, &hook, &saved) && saved == &original && vtable[0] == &hook);
+    CHECK(com::unhook_slot(&vtable[0], &hook) && vtable[0] == &original);
+    CHECK(!com::unhook_slot(&vtable[0], &hook));  // aside already
+    CHECK(com::rehook_slot(&vtable[0], &hook) == nullptr && vtable[0] == &hook);
+    CHECK(com::original_of(&object, 0, static_cast<void*>(nullptr)) == &original);
+    CHECK(com::unhook_slot(&vtable[0], &hook));
+    vtable[0] = &foreign;
+    CHECK(com::rehook_slot(&vtable[0], &hook) == &foreign && vtable[0] == &hook);
+    CHECK(com::original_of(&object, 0, static_cast<void*>(nullptr)) == &foreign);
+}
+
+// Illusion (Mafia II): which player camera modes zoom, and the yaw kept in [-pi, pi].
+void test_illusion_camera() {
+    using namespace gyro4all::illusion;
+    for (uint32_t mode : {1u, 3u, 5u, 7u, 9u, 10u, 11u, 12u}) CHECK(is_aim_mode(mode));
+    for (uint32_t mode : {0u, 2u, 4u, 6u, 8u, 13u, 14u, 15u, 0xFFFFFFFFu}) CHECK(!is_aim_mode(mode));
+    CHECK(is_reference_mode(0) && is_reference_mode(2) && !is_reference_mode(8) && !is_reference_mode(9));
+    CHECK(wrap_pi(1.0f) == 1.0f && wrap_pi(-3.0f) == -3.0f);
+    CHECK(std::fabs(wrap_pi(3.2f) - (3.2f - 6.2831853f)) < 1e-5f);
+    CHECK(std::fabs(wrap_pi(-3.2f) - (6.2831853f - 3.2f)) < 1e-5f);
+}
+
+// Fusion (Mafia: Definitive Edition): turning the camera's stored direction.
+void test_fusion_camera() {
+    using namespace gyro4all::fusion;
+    const auto near_to = [](const float (&d)[3], float x, float y, float z) {
+        return std::fabs(d[0] - x) < 1e-5f && std::fabs(d[1] - y) < 1e-5f && std::fabs(d[2] - z) < 1e-5f;
+    };
+    float d[3] = {0, 1, 0};
+    CHECK(turn_direction(d, 1.5707963f, 0) && near_to(d, 1, 0, 0));           // right: from y towards x
+    CHECK(turn_direction(d, 0, 0.5235988f) && near_to(d, 0.8660254f, 0, 0.5f));  // the eye rises
+    CHECK(turn_direction(d, 3.1415927f, -0.5235988f) && near_to(d, -1, 0, 0));
+    CHECK(turn_direction(d, 0, 9) && d[2] < 1 && d[2] > 0.999f && d[0] < 0);  // never over the pole
+    float none[3] = {0, 0, 0}, bad[3] = {NAN, 1, 0};
+    CHECK(!turn_direction(none, 1, 1) && !turn_direction(bad, 1, 1) && near_to(none, 0, 0, 0));
+    float point[3] = {10, 5, 2};  // ahead of the pivot (the direction runs back from it): turned right around it
+    const float pivot[3] = {10, 15, 2};
+    CHECK(turn_point(point, pivot, 1.5707963f, 0) && near_to(point, 0, 15, 2));
+    // Two modes blending: each takes the whole turn; one new or idle for a while starts from now.
+    TurnShares shares;
+    float yaw = 9, pitch = 9;
+    const auto takes = [&](uintptr_t mode, double total_yaw, double total_pitch, uint64_t now, float y, float p) {
+        shares.take(mode, total_yaw, total_pitch, now, 150, yaw, pitch);
+        return std::fabs(yaw - y) < 1e-6f && std::fabs(pitch - p) < 1e-6f;
+    };
+    CHECK(takes(0x1000, 5, 2, 1000, 0, 0) && takes(0x1000, 5.5, 1.75, 1010, 0.5f, -0.25f));
+    CHECK(takes(0x2000, 5.5, 1.75, 1010, 0, 0));
+    CHECK(takes(0x1000, 6, 2, 1020, 0.5f, 0.25f) && takes(0x2000, 6, 2, 1020, 0.5f, 0.25f));
+    CHECK(takes(0x2000, 7, 2, 1030, 1, 0) && takes(0x1000, 8, 2, 1180, 0, 0) && takes(0x1000, 8.5, 2, 1190, 0.5f, 0));
+    for (uintptr_t mode = 0x3000; mode < 0x3007; ++mode) CHECK(takes(mode, 9, 2, 1200, 0, 0));  // 0x1000 stays
+    CHECK(takes(0x1000, 9, 2, 1210, 0.5f, 0) && takes(0x2000, 9, 2, 1210, 0, 0));
+}
+
+void run_profile_trigger_tests(int& checks, int& failed);
 void run_update_rotation_x86_tests(int& checks, int& failed);  // update_rotation_x86_tests.cpp
+void run_hooks_tests(int& checks, int& failed);  // hooks_tests.cpp
 
 int main() {
+    test_slot_set_aside();
+    test_illusion_camera();
+    test_fusion_camera();
+    CHECK(decima::is_hzd_remastered_executable(L"HorizonZeroDawnRemastered.exe"));
+    CHECK(decima::is_hzd_remastered_executable(L"games\\HORIZONZERODAWNREMASTERED.EXE"));
+    CHECK(!decima::is_hzd_remastered_executable(L"games/HorizonZeroDawn.exe"));
+    CHECK(!decima::is_hzd_remastered_executable(L"HorizonZeroDawnRemastered.exe/Other.exe"));
+    CHECK(!decima::is_hzd_remastered_executable(L"HorizonZeroDawnRemasteredLauncher.exe"));
+#if defined(_M_X64)
+    test_insomniac();
+#endif
     test_unity_pitch_state();
     test_unity_profile();
     test_unity_aim_check();
@@ -2332,7 +2491,10 @@ int main() {
     test_surface_turn_wall();
     test_surface_turn_pitch_limit();
     test_surface_turn_straight_up_a_wall();
+    test_xinput_path();
+    run_profile_trigger_tests(g_checks, g_failed);
     run_update_rotation_x86_tests(g_checks, g_failed);
+    run_hooks_tests(g_checks, g_failed);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
