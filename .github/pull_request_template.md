@@ -11,7 +11,10 @@ _What does this pull request change, and why?_
 ## Testing
 
 > [!IMPORTANT]
-> "It builds" is not "it works in game". Fill in every game you tested with. Write "not tested" where it applies.
+> "It builds" is not "it works in game". Fill in every game you tested with. Write "not tested" where it applies.<br/>
+> New game support must include zoom compensation if any kind of FOV change can happen (most common being aiming down sights)<br/>
+> Make sure changes don't break working controllers/games   
+
 
 | Game (and store/build) | Engine | Controller | USB / BT | Steam Input on / off | Result |
 |---|---|---|---|---|---|
