@@ -602,6 +602,10 @@ bool start_gyro() {
     gl_setting_set(ctx, "gyro.activation", 0);
     gl_setting_set(ctx, "calibration.automatic", 1);
     gl_setting_set(ctx, "flick.mode", 0);
+    // Adapt to Zoom on, in the views that don't inherit it. Not only where zoom is available now: an engine may find the
+    // FOV later, and GyroLib ignores and hides the switch until then.
+    for (const ViewInfo& v : g_engine->views())
+        if (!v.parent) gl_setting_set(ctx, ("context." + std::to_string(v.id) + ".gyro.zoom_compensation").c_str(), 1);
     for (const ViewInfo& v : g_engine->views())
         for (const auto& [key, value] : v.defaults)
             if (gl_setting_set(ctx, ("context." + std::to_string(v.id) + "." + key).c_str(), value) != GL_OK)

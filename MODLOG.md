@@ -5,6 +5,12 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-08 **Adapt to Zoom (`gyro.zoom_compensation`) on by default in new installs.** Set with the other mod defaults
+  in `start_gyro` before `gyrolib.ini` loads, for every view without a parent; GyroLib ignores it in views with no zoom
+  support. Existing installs keep their value: GyroLib writes the key for every such view, and resets a view found in the
+  file to its own defaults (off) before reading it. The panel's reset also returns to GyroLib's default, off. Not yet run
+  in a game.
+
 - 2026-12-07 **GTA V Enhanced (Steam, 1.0.1158.16): with GTA IV's vehicle rules.
   Builds, unit tests pass.** Static check of the Steam exe (game closed): every vtable
   slot the module patches (+0x178, +0x118) holds the function known from the Epic copy in PR #117. Changes to the pull request:
