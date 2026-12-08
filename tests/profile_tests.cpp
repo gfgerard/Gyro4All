@@ -5,6 +5,7 @@
 // gyro4all_tests); run with tools/test-gyro4all.sh.
 #include "camera_match.hpp"
 #include "com.hpp"
+#include "decima.hpp"
 #include "fov.hpp"
 #include "illusion_camera.hpp"
 #include "sensor_pacer.hpp"
@@ -2264,11 +2265,17 @@ void test_illusion_camera() {
     CHECK(std::fabs(wrap_pi(-3.2f) - (6.2831853f - 3.2f)) < 1e-5f);
 }
 
+void run_profile_trigger_tests(int& checks, int& failed);
 void run_update_rotation_x86_tests(int& checks, int& failed);  // update_rotation_x86_tests.cpp
 
 int main() {
     test_slot_set_aside();
     test_illusion_camera();
+    CHECK(decima::is_hzd_remastered_executable(L"HorizonZeroDawnRemastered.exe"));
+    CHECK(decima::is_hzd_remastered_executable(L"games\\HORIZONZERODAWNREMASTERED.EXE"));
+    CHECK(!decima::is_hzd_remastered_executable(L"games/HorizonZeroDawn.exe"));
+    CHECK(!decima::is_hzd_remastered_executable(L"HorizonZeroDawnRemastered.exe/Other.exe"));
+    CHECK(!decima::is_hzd_remastered_executable(L"HorizonZeroDawnRemasteredLauncher.exe"));
     test_unity_pitch_state();
     test_unity_profile();
     test_unity_aim_check();
@@ -2365,6 +2372,7 @@ int main() {
     test_surface_turn_wall();
     test_surface_turn_pitch_limit();
     test_surface_turn_straight_up_a_wall();
+    run_profile_trigger_tests(g_checks, g_failed);
     run_update_rotation_x86_tests(g_checks, g_failed);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;

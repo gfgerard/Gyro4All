@@ -10,7 +10,7 @@
 // drawn inside gyrolib.dll and invisible to this DLL. Everything is applied locally (style vars pushed for this window
 // only), so the shared ImGui context and GyroLib's panel are untouched. Edits are written to Gyro4All.ini as they
 // happen; each setting's help says whether it applies on save or needs a restart (host.cpp: the pacer, the stick
-// camera and zoom compensation reload live via the settings-file watcher; everything else is read in host_configure at
+// camera, the sensitivity profiles and zoom compensation reload live via the settings-file watcher; everything else is read in host_configure at
 // start). Texts follow the language picked in GyroLib's panel (settings_text.hpp), read once per draw().
 #include "settings_ui.hpp"
 #include "settings_text.hpp"
@@ -454,8 +454,21 @@ void button_mode_row(const char* id, const char* label, const std::string& help_
     ImGui::PopID();
 }
 
-void profile_row(const char* id, const char* label, const char* button_key, const char* mode_key, float s) {
+// A profile's button and mode and, while its button is a trigger, how far the trigger must be pulled.
+void profile_row(const char* id, const char* label, const char* button_key, const char* mode_key,
+                 const char* threshold_key, float s) {
     button_mode_row(id, label, keyed(nullptr, Text::ProfileHelp), button_key, mode_key, s);
+    const int button = button_ordinal(get(button_key));
+    if (button != 100 && button != 101) return;
+    ImGui::Indent(kSectionIndent * s);
+    ImGui::AlignTextToFramePadding();
+    ImGui::Text("%s", tr(Text::TriggerThreshold));
+    help(keyed(threshold_key, Text::TriggerThresholdHelp));
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - 12.0f * s);  // the reset arrow
+    // No "%" in the format: it is also what is written to the INI. 24.4 = the default in core/profile_trigger.hpp.
+    slider_float("", threshold_key, 1.0f, 100.0f, 24.4f, "%.1f");
+    ImGui::Unindent(kSectionIndent * s);
 }
 
 // A free-text setting (comma lists), committed when the box loses focus or Enter is pressed. The buffer is read from
@@ -573,9 +586,11 @@ void widgets(float s) {
     }
 
     section(tr(Text::SecProfiles), s);
-    profile_row("ads", tr(Text::ProfileAds), "AdsProfileButton", "AdsProfileMode", s);
-    profile_row("alt_ads", tr(Text::ProfileAltAds), "AltAdsProfileButton", "AltAdsProfileMode", s);
-    profile_row("other", "OTHER", "OtherProfileButton", "OtherProfileMode", s);  // the F10 tab's own name
+    profile_row("ads", tr(Text::ProfileAds), "AdsProfileButton", "AdsProfileMode", "AdsProfileTriggerThreshold", s);
+    profile_row("alt_ads", tr(Text::ProfileAltAds), "AltAdsProfileButton", "AltAdsProfileMode",
+                "AltAdsProfileTriggerThreshold", s);
+    profile_row("other", "OTHER", "OtherProfileButton", "OtherProfileMode", "OtherProfileTriggerThreshold",
+                s);  // "OTHER": the F10 tab's own name
 
     section(tr(Text::SecPacing), s);
     checkbox(Text::Pacing, "SensorPacing", 1);

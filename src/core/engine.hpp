@@ -12,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace gyro4all {
@@ -22,6 +23,9 @@ struct ViewInfo {
     std::string label;
     uint32_t parent = 0; // settings inheritance (0 = none)
     bool zoom_available = false;  // the engine can report this view's current and unzoomed vertical FOV
+    // GyroLib settings this view starts with (keys without the "context.<id>." prefix, e.g. "gyro.activation"); a saved
+    // gyrolib.ini overrides them, as it does the mod's other defaults.
+    std::vector<std::pair<std::string, double>> defaults = {};
 };
 
 struct ZoomFov {
@@ -122,6 +126,11 @@ public:
     // pumps messages and starts the game later): Gyro4All stays a plain system-DLL proxy there and leaves the session to
     // the game it starts.
     virtual bool is_launcher(const std::wstring& /*exe_path*/) const { return false; }
+
+    // DllMain: at start the game may open every file of its folder and keep it open without write sharing (GTA V
+    // Enhanced), so Gyro4All's settings couldn't be saved: until the first gyro frame, the core holds its INI files open
+    // for writing, which refuses such opens.
+    virtual bool locks_install_folder() const { return false; }
 
     // Game thread, once per frame: read the scene and pick the view.
     virtual EngineFrame read_frame() = 0;

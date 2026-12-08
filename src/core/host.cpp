@@ -16,6 +16,7 @@
 #include "overlay.hpp"
 #include "panel_host.hpp"
 #include "perf.hpp"
+#include "profile_trigger.hpp"
 #include "sensor_pacer.hpp"
 #include "settings.hpp"
 #include "settings_text.hpp"
@@ -156,11 +157,12 @@ void GL_CALL on_recenter_step(void*, double fraction) {
 // Gyro4All.ini; until then its tab is labelled "<label> - disabled" (in the panel's language) and says how to enable it.
 struct Profile {
     uint32_t id = 0;
-    const char* key;  // Gyro4All.ini prefix: <key>ProfileButton, <key>ProfileMode
+    const char* key;  // Gyro4All.ini prefix for this profile
     const char* label;
     uint32_t parent;  // settings inheritance (ALT_ADS from ADS)
     int button = -1;  // SDL_GamepadButton, or kLeftTrigger / kRightTrigger; -1 = disabled
-    std::string button_name;
+    std::string button_name, mode_name;  // as written in the INI
+    int trigger_threshold = kDefaultProfileTriggerThreshold;
     bool registered = false;  // has its tab in the panel
     bool toggle = false;
     bool down = false, on = false;
@@ -200,11 +202,22 @@ int parse_button(std::string name) {
     return -1;
 }
 
-void load_sensitivity_profiles() {
+int g_profiles_language = -1;  // settings_text column of the profile tabs' texts; -1 = not written yet
+
+// At start and when Gyro4All.ini or the game's profile is saved. A changed button or mode starts the profile over (off)
+// and rewrites its tab's texts.
+void load_sensitivity_profiles(bool start) {
     for (Profile& p : g_profiles) {
+        if (!start && !p.registered) continue;  // its view id is the engine's: off (register_sensitivity_profiles)
         const std::wstring key(p.key, p.key + std::strlen(p.key));
         const std::string button = settings::get_string((key + L"ProfileButton").c_str());
         std::string mode = settings::get_string((key + L"ProfileMode").c_str());
+        p.trigger_threshold = parse_profile_trigger_threshold(
+            settings::get_string((key + L"ProfileTriggerThreshold").c_str()));
+        if (!start && button == p.button_name && mode == p.mode_name) continue;
+        p.mode_name = mode;
+        p.down = p.on = false;
+        g_profiles_language = -1;
         std::transform(mode.begin(), mode.end(), mode.begin(), [](unsigned char c) { return char(std::tolower(c)); });
         const bool mode_ok = mode == "hold" || mode == "toggle";
         p.button = mode_ok ? parse_button(button) : -1;
@@ -218,10 +231,9 @@ void load_sensitivity_profiles() {
     }
 }
 
-int g_profiles_language = -1;  // settings_text column of the profile tabs' texts; -1 = not written yet
-
 // The profile tabs' labels and descriptions in the language of GyroLib's panel: written once GyroLib's settings are read,
-// and again when the player picks another language (GyroLib keeps a view's settings when it is registered again).
+// and again when the player picks another language or changes a profile's button or mode (GyroLib keeps a view's
+// settings when it is registered again).
 void localize_sensitivity_profiles(gl_context* ctx) {
     const int language = g4a::settings_text::language_index(gl_get_language(ctx));
     if (language == g_profiles_language) return;
@@ -261,9 +273,10 @@ void register_sensitivity_profiles(gl_context* ctx, const std::vector<ViewInfo>&
     g_profiles_language = -1;
 }
 
-bool profile_button_down(SDL_Gamepad* pad, int button) {
+bool profile_button_down(SDL_Gamepad* pad, int button, int trigger_threshold = kDefaultProfileTriggerThreshold) {
     if (button == kLeftTrigger || button == kRightTrigger)
-        return SDL_GetGamepadAxis(pad, button == kLeftTrigger ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000;
+        return SDL_GetGamepadAxis(pad, button == kLeftTrigger ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) >=
+               trigger_threshold;
     return SDL_GetGamepadButton(pad, SDL_GamepadButton(button));
 }
 
@@ -318,7 +331,7 @@ void mark_grip_sensors(SDL_Gamepad* pad) {
 void update_sensitivity_profiles(SDL_Gamepad* pad, bool gameplay) {
     static uint64_t order = 0;
     for (Profile& p : g_profiles) {
-        const bool down = gameplay && pad && p.button >= 0 && profile_button_down(pad, p.button);
+        const bool down = gameplay && pad && p.button >= 0 && profile_button_down(pad, p.button, p.trigger_threshold);
         const bool pressed = down && !p.down;
         p.down = down;
         if (!gameplay) p.on = false;
@@ -602,6 +615,14 @@ bool start_gyro() {
     gl_setting_set(ctx, "gyro.activation", 0);
     gl_setting_set(ctx, "calibration.automatic", 1);
     gl_setting_set(ctx, "flick.mode", 0);
+    // Adapt to Zoom on, in the views that don't inherit it. Not only where zoom is available now: an engine may find the
+    // FOV later, and GyroLib ignores and hides the switch until then.
+    for (const ViewInfo& v : g_engine->views())
+        if (!v.parent) gl_setting_set(ctx, ("context." + std::to_string(v.id) + ".gyro.zoom_compensation").c_str(), 1);
+    for (const ViewInfo& v : g_engine->views())
+        for (const auto& [key, value] : v.defaults)
+            if (gl_setting_set(ctx, ("context." + std::to_string(v.id) + "." + key).c_str(), value) != GL_OK)
+                log("gyro: view %u '%s' default %s=%g not taken by GyroLib", v.id, v.label.c_str(), key.c_str(), value);
     const char* system_language = windows_language();
     gl_set_language(ctx, system_language);
     const std::string dir = narrow(settings::mod_dir());
@@ -821,6 +842,7 @@ void check_settings_file() {
         }
         if (mod || profile) {
             const bool manual = manual_zoom();
+            load_sensitivity_profiles(false);
             load_zoom(why);
             load_off_buttons(why);
             g_engine->settings_changed();
@@ -1086,7 +1108,10 @@ void log_gyro_changes(bool focused, const gl_gyro_state& gs) {
     const ULONGLONG now = GetTickCount64();
     // With the bias, so a drift that stops after an Alt+Tab can be told apart: bias learned while unfocused, or not the gyro.
     if (focus.changed(focused, now, 500))
-        log("focus: %s (bias=(%.2f %.2f %.2f))", focused ? "the game window is in front" : ("lost to " + foreground_window()).c_str(),
+        log("focus: %s (bias=(%.2f %.2f %.2f))",
+            focused                ? "the game window is in front"
+            : host::steam_overlay_open() ? "lost to the Steam overlay"
+                                   : ("lost to " + foreground_window()).c_str(),
             d.bias.x, d.bias.y, d.bias.z);
     if (enabled.changed(gs.enabled != 0, now, 1000))
         log("gyro: GyroLib %s", gs.enabled ? "enables the gyro"
@@ -1796,7 +1821,6 @@ void frame() {
         m.view = profile ? profile : f.view_id;
         m.focused = host.focused;
         m.camera = view && host.camera_allowed && host.focused && !f.paused && !g_engine->hold_gyro();
-        m.gyrolib_panel = overlay::gyrolib_panel();
         m.panel_mouse = (panel_capture & GL_OVERLAY_CAPTURE_MOUSE) != 0;
         m.legacy_steam = legacy_steam::g_reader && legacy_steam::g_pads_connected > 0;
         steammouse::frame(m, mouse_pitch, mouse_yaw);
@@ -2020,10 +2044,35 @@ void frame() {
 
 namespace host {
 
+bool steam_overlay_open() {
+    // Steam's in-game overlay (Shift+Tab, the Steam button) draws inside the game window, which keeps the focus, and is
+    // driven with the same injected mouse Steam Input makes from a trackpad or the gyro: blocking that mouse while it is
+    // open leaves the overlay without a cursor (MODLOG 2026-12-06). GameOverlayRenderer's exports, no arguments: true
+    // while the overlay is open (SteamOverlayIsUsingMouse: in its desktop mode; ...Gamepad: in either mode). Looked up
+    // again every 5 s until Steam has injected the renderer.
+    using Fn = bool(__cdecl*)();
+    static Fn mouse = nullptr, gamepad = nullptr;
+    static ULONGLONG next_look = 0;
+    if (!mouse && !gamepad) {
+        const ULONGLONG now = GetTickCount64();
+        if (now < next_look) return false;
+        next_look = now + 5000;
+        HMODULE renderer = nullptr;
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN,
+                                sizeof(void*) == 8 ? L"GameOverlayRenderer64.dll" : L"GameOverlayRenderer.dll", &renderer))
+            return false;
+        mouse = reinterpret_cast<Fn>(GetProcAddress(renderer, "SteamOverlayIsUsingMouse"));
+        gamepad = reinterpret_cast<Fn>(GetProcAddress(renderer, "SteamOverlayIsUsingGamepad"));
+        log("steam overlay: GameOverlayRenderer found (%s%s); the gyro and the Steam Input mouse rows pause while it is open",
+            mouse ? "SteamOverlayIsUsingMouse" : "", gamepad ? (mouse ? ", SteamOverlayIsUsingGamepad" : "SteamOverlayIsUsingGamepad") : "");
+    }
+    return (mouse && mouse()) || (gamepad && gamepad());
+}
+
 bool game_has_focus() {
     DWORD pid = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &pid);
-    return pid == GetCurrentProcessId();
+    return pid == GetCurrentProcessId() && !steam_overlay_open();
 }
 
 bool right_stick_moving(bool* available) {
@@ -2066,7 +2115,7 @@ void host_configure(Engine& engine) {
     log("settings: Notices=%d (Gyro4All.ini, the game's profile overrides)", notices ? 1 : 0);
     notify::set_enabled(notices);
     engine.configure();
-    load_sensitivity_profiles();
+    load_sensitivity_profiles(true);
     g_native_flick = settings::get(L"NativeFlickStick", 0) != 0;
     // StickFallback=0: for games whose camera writes always last, where the fallback would only start by mistake (the
     // gyro pushed against a pitch limit, a scene that takes the camera over) and turn the camera through the stick.
