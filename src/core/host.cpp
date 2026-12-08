@@ -22,6 +22,7 @@
 #include "settings_text.hpp"
 #include "thread_value.hpp"
 #include "util.hpp"
+#include "crashlog.hpp"
 #include "writewatch.hpp"
 #include "xinput.hpp"
 #include "zoom.hpp"
@@ -2158,6 +2159,8 @@ void host_configure(Engine& engine) {
     dinputpad::install();
     // Diagnostics: which code writes an address (finding a camera's source); off unless WriteWatch is set.
     if (!settings::get_string(L"WriteWatch").empty()) writewatch::start();
+    // Diagnostics: the exceptions that end the game, logged when raised; off unless CrashLog=1.
+    if (settings::get(L"CrashLog", 0)) crashlog::start();
 }
 
 bool host_frame() {

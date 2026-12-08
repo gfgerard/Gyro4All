@@ -1,10 +1,12 @@
 #include "dinputpad.hpp"
 
+#include "hid_path.hpp"
 #include "hooks.hpp"
 #include "log.hpp"
 #include "mem.hpp"
 #include "thread_value.hpp"
 #include "vtable_hook.hpp"
+#include "xinput.hpp"
 
 #define DIRECTINPUT_VERSION 0x0800
 #include <windows.h>
@@ -39,7 +41,7 @@ constexpr int kCreateDevice = 3, kGetCapabilities = 3, kGetProperty = 5, kAcquir
               kGetDeviceState = 9, kGetDeviceData = 10, kSetCooperativeLevel = 13;
 
 Create_t g_create = nullptr;
-VtableHook g_create_device, g_get_state, g_get_data, g_acquire, g_cooperative;
+VtableHook g_create_device, g_get_property, g_get_state, g_get_data, g_acquire, g_cooperative;
 std::atomic<ReadFn> g_on_read{nullptr};
 std::atomic<CreateFn> g_on_create{nullptr};
 
@@ -363,6 +365,31 @@ HRESULT STDMETHODCALLTYPE hk_cooperative(void* device, HWND window, DWORD flags)
 
 std::atomic<bool> g_refuse{false};  // XInput=2
 std::atomic<int> g_refused{0};
+std::atomic<bool> g_xinput_paths{false};  // show_paths_as_xinput()
+
+bool translated_vendor(int vendor) { return vendor == 0x054C || vendor == 0x057E; }  // Sony, Nintendo
+
+// The path of a controller Gyro4All shows as XInput (show_paths_as_xinput). By the path alone, not by device: Far Cry 4
+// opens a new device each time it lists them.
+HRESULT STDMETHODCALLTYPE hk_get_property(void* device, REFGUID property, LPDIPROPHEADER header) {
+    const void* caller = _ReturnAddress();
+    auto real = reinterpret_cast<GetProperty_t>(g_get_property.original_for(device));
+    const HRESULT hr = real ? real(device, property, header) : E_FAIL;
+    if (FAILED(hr) || !header || &property != &DIPROP_GUIDANDPATH || header->dwSize < sizeof(DIPROPGUIDANDPATH) ||
+        ours(caller) || overlay(caller) || !xinput::translates())
+        return hr;
+    auto* value = reinterpret_cast<DIPROPGUIDANDPATH*>(header);
+    int vendor = 0, product = 0;
+    const std::wstring shown =
+        hid::as_xinput_path(std::wstring(value->wszPath, wcsnlen(value->wszPath, MAX_PATH)), vendor, product);
+    if (shown.empty() || shown.size() >= MAX_PATH || !translated_vendor(vendor)) return hr;
+    std::wmemcpy(value->wszPath, shown.c_str(), shown.size() + 1);
+    static std::atomic<int> logged{0};
+    if (logged++ < 4)
+        log("dinputpad: the game asks for controller %04X:%04X's path: shown as an XInput one (\"IG_\")", vendor, product);
+    xinput::listed_as_xinput(uint16_t(vendor), uint16_t(product), false);
+    return hr;
+}
 
 HRESULT STDMETHODCALLTYPE hk_create_device(void* input, REFGUID guid, void** out, LPUNKNOWN outer) {
     const void* caller = _ReturnAddress();
@@ -400,7 +427,8 @@ HRESULT STDMETHODCALLTYPE hk_create_device(void* input, REFGUID guid, void** out
         SUCCEEDED(reinterpret_cast<GetProperty_t>(method(device, kGetProperty))(device, DIPROP_VIDPID, &vidpid.diph))
             ? (vidpid.dwData & 0xFFFF) << 16 | vidpid.dwData >> 16
             : 0;
-    if (const uint16_t vendor = uint16_t(id >> 16); g_refuse && (vendor == 0x054C || vendor == 0x057E)) {
+    if (g_xinput_paths) g_get_property.patch(device, kGetProperty, reinterpret_cast<void*>(&hk_get_property));
+    if (g_refuse && !g_xinput_paths && translated_vendor(int(id >> 16))) {
         static_cast<IUnknown*>(device)->Release();
         *out = nullptr;
         if (g_refused++ < 4)
@@ -518,6 +546,8 @@ void set_capture(bool mouse, bool keyboard) {
 }
 
 void refuse_pads(bool refuse) { g_refuse = refuse; }
+
+void show_paths_as_xinput() { g_xinput_paths = true; }
 
 void set_stick(float x, float y) {
     g_stick_x.store(x, std::memory_order_relaxed);

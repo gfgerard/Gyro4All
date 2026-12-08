@@ -531,7 +531,15 @@ int redirect_slots(const char* dll, std::span<const Redirect> redirects) {
 bool hook_function(void* target, void* replacement, void** original) {
     static const MH_STATUS init = MH_Initialize();
     if (init != MH_OK && init != MH_ERROR_ALREADY_INITIALIZED) return false;
-    return target && MH_CreateHook(target, replacement, original) == MH_OK && MH_EnableHook(target) == MH_OK;
+    if (!target) return false;
+    MH_STATUS status = MH_CreateHook(target, replacement, original);
+    if (status == MH_OK) {
+        status = MH_EnableHook(target);
+        if (status != MH_OK) MH_RemoveHook(target);
+    }
+    // Callers log the failure in their terms; MinHook's reason is only here (Far Cry 4's packed FC64.dll, MODLOG 2026-12-05).
+    if (status != MH_OK) log("hooks: MinHook at %s: %s", describe(target).c_str(), MH_StatusToString(status));
+    return status == MH_OK;
 }
 
 namespace {

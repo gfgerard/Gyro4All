@@ -7,6 +7,7 @@
 #include "com.hpp"
 #include "decima.hpp"
 #include "fov.hpp"
+#include "hid_path.hpp"
 #include "fusion_camera.hpp"
 #include "illusion_camera.hpp"
 #include "sensor_pacer.hpp"
@@ -388,6 +389,23 @@ void test_fov_conversion() {
 }
 
 // ---------------------------------------------------------------- profile
+
+void test_xinput_path() {
+    using gyro4all::hid::as_xinput_path;
+    int vendor = 0, product = 0;
+    // USB, Bluetooth, then paths left alone: an XInput device's, not a HID one, no IDs, cut short.
+    CHECK(as_xinput_path(LR"(\\?\hid#vid_054c&pid_0ce6&mi_03#7&abc&0&0000#{4d1e55b2})", vendor, product) ==
+          LR"(\\?\hid#vid_054c&pid_0ce6&ig_00#7&abc&0&0000#{4d1e55b2})");
+    CHECK(vendor == 0x054C && product == 0x0CE6);
+    CHECK(as_xinput_path(LR"(\\?\HID#{00001124-0000}_VID&0002057e_PID&2009#8&Def&0#{4d1e55b2})", vendor, product) ==
+          LR"(\\?\hid#vid_057e&pid_2009&ig_00#8&Def&0#{4d1e55b2})");
+    CHECK(vendor == 0x057E && product == 0x2009);
+    CHECK(as_xinput_path(LR"(\\?\hid#vid_045e&pid_028e&ig_00#8&abc#{4d1e55b2})", vendor, product).empty());
+    CHECK(as_xinput_path(LR"(\\?\usb#vid_054c&pid_0ce6#1#{a5dcbf10})", vendor, product).empty());
+    CHECK(as_xinput_path(LR"(\\?\hid#converteddevice#1#{4d1e55b2})", vendor, product).empty());
+    CHECK(as_xinput_path(LR"(\\?\hid#vid_054c&pid_0ce6)", vendor, product).empty());
+    CHECK(as_xinput_path(L"", vendor, product).empty());
+}
 
 void test_load_missing() {
     std::puts("profile: a missing file gives the default view alone");
@@ -2406,6 +2424,7 @@ int main() {
     test_surface_turn_wall();
     test_surface_turn_pitch_limit();
     test_surface_turn_straight_up_a_wall();
+    test_xinput_path();
     run_profile_trigger_tests(g_checks, g_failed);
     run_update_rotation_x86_tests(g_checks, g_failed);
     run_hooks_tests(g_checks, g_failed);

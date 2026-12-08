@@ -551,6 +551,11 @@ or gyro to stick.
     (+0x1AC/+0x1A8) unchanged. When a camera's last update didn't call the filter, the gyro's turn goes into both pairs,
     +0x194/+0x190 and +0x1B4/+0x1B0, at the start of its next update (into +0x194/+0x190 alone it was lost: the update
     rebuilds them from the other pair). The drive-by view has no parent view (none of the default's settings).
+  - **Fusion Fix development builds (`master`, after 5.1.2):** `guidedladdercam.ixx` installs a mid-function hook at
+    `exe+0x6207B5` (`movss xmm0, [esp+0x6C]`, even with its setting off), inside the pattern that leads to the pitch
+    clamp, so no GTA IV camera was hooked ("doesn't clamp its pitch at +0x304 as known") and the gyro went to the right
+    stick. Those 6 bytes are now wildcards. No other `master` pattern falls on code this module matches. Not tested in
+    game with such a build.
   - Leads not used yet, from Fusion Fix's source (1.2.0.x patterns): `eCamMode` (CAM_FOLLOW_PED 1,
     CAM_FOLLOW_VEHICLE 2, CAM_AIM_WEAPON 9, CAM_1ST_PERSON 17), `CCamAimWeapon::AimFree`
     (`F3 0F 11 54 24 18 F3 0F 11 54 24 1C F3 0F 11 4C 24 10 84 C0`; rate fields cam+0x220 pitch, +0x224 yaw),
@@ -5811,6 +5816,252 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
     second store of a hooked method found no start); offsets read from code are believed only below 0x10000 (a wrong
     byte index gave +0xc95a0f00 and then +0x6d848e for the turret pitch; the check sent it to the stick instead).
 
+## 2026-11-29 Far Cry 3 (Steam 1.03, 32-bit, Dunia 2): new `dunia` module, game modules only
+- First run on the generic module: the log showed `hooks: game modules prefix '', 1 loaded`, `PeekMessageW not imported
+  by any loaded game module yet`, and no gyro start: no frame ran, so no panel and no XInput. The exe
+  (`farcry3_d3d11.exe`) is a stub; the game is `FC3_d3d11.dll` (DX9: `FC3.dll`), loaded later. Its imports:
+  `USER32 PeekMessageA`, `XINPUT1_3` by ordinal only, `DINPUT8 DirectInput8Create`, `d3d11 D3D11CreateDevice`,
+  `dxgi CreateDXGIFactory1`, `LoadLibraryA/W`. No Denuvo/Themida/VMProtect sections; Uplay loader only.
+- Fix: `src/engines/dunia/` (x86 registry): detects `FC3_d3d11.dll`/`FC3.dll` beside the exe, game modules prefix
+  `fc3`, `FC3Editor*`/`FC3Updater*` treated as launchers. Camera not found yet: `no_camera` (gyro as right stick) until
+  the view is found.
+- First run with the module: detected, `fc3` prefix (2 modules), XInputGetState/SetState (ordinals 2/3) and PeekMessageA
+  patched, the game lists the DualSense as XInput through WMI and polls XInputGetState. But the pump runs on another
+  thread (FC3_d3d11.dll+0x51E7) than the DllMain thread taken as game thread: no gyro frame, no panel, the game's XInput
+  got nothing ("Gamepad detected", then no response). Fix: `adopt_pump_thread`.
+- Then: gyro on, panel ready, DualSense shown as XInput controller 0, but loading a save crashed in the game:
+  0xc0000005 at `FC3_d3d11.dll+0xae084`, an LZO1X decompressor's copy loop writing to its output buffer (likely a
+  failed allocation). `farcry3_d3d11.exe` is not large-address-aware (2 GB). Confirmed on
+  2026-12-04: the address space runs out, and the large-address-aware flag fixes it.
+- camtrace/guided.py first run: "farcry3_d3d11.exe is not running" while it ran. The exe had the
+  "Run as administrator" compatibility flag (AppCompatFlags Layers `RUNASADMIN`): OpenProcess for VM read failed with
+  error 5. `camtrace.py` now says so (access denied, elevated) instead of "not running".
+- guided.py (`--module FC3_d3d11.dll --up z`, 6 poses): 408 view-direction copies (reference 0xb9f5904), Euler
+  triplets in radians (pitch +0, yaw +8; two value sets: -0.0336/1.9261 and -0.0312/1.9268), a pitch next to a yaw-only
+  quaternion. Write tests, all heap (addresses of that run): radians yaw 0x4aeb8a78, 0x70b5a76c, 0x1011bb34, pitch
+  0x4aeb8a70, 0x47d2d444, degrees 0x4bcb7450, 0x7aeaa0e8, double 0x7cae1a20: undone within a frame (copies). Double
+  0x7ca0bb78 (yaw degrees) kept +20 and +45 but the view didn't move (dead end). Next: write breakpoint on a copy.
+- **View source found** (one-hit breakpoints, cdbX86 on WOW64, no anti-debug seen). A write breakpoint on a yaw copy
+  hit a setter at `FC3_d3d11.dll+0x53AE64` (`this+0xA4 = 3 floats`). Its caller, an angle integrator at
+  `+0x6C7590..0x6C77AA` (ebx = the camera input object), each frame: `call +0x575477` gives object A, angles copied
+  from A+0xA4 (Euler radians: pitch +0xA4, roll +0xA8, yaw +0xAC); adds input `[ebx+0x28]` (yaw) and `[ebx+0x2C]`
+  (pitch, negated) times dt times scale; wraps each with `+0x175078` (into +-pi); `call +0x57545C` gives object B and
+  `+0x53AE64` writes B+0xA4. Writes to B are undone (rebuilt from A); a write of +0.35 to A's yaw (A+0xAC) held, B
+  followed, and the view turned left. A and B: heap; both obtained from `[ebx+0xA4]`.
+- The A/B getters: `+0x575477` = `[ecx+0x24]+0x4E0`, `+0x57545C` = `[ecx+0x24]+0x2D0`, ecx = `[ebx+0xA4]`. So with
+  C = `[[input+0xA4]+0x24]`: yaw C+0x58C, pitch C+0x584 (radians, + = left). No static pointer path to C or to the
+  input object from FC3_d3d11.dll's data, at one or two levels (`camtrace.py --module FC3_d3d11.dll ptrs`; the new
+  `--module` option). The module must catch the object at run time (hook the integrator, function start `+0x6C758B`).
+- Dunia module: the integrator found by its code (pattern of its first 0x24 bytes, one match required) and hooked
+  inline (MinHook) once the game DLL is loaded; `apply` queues the turn (radians: yaw negated, pitch as is, + up),
+  the hook adds it to A's pitch/yaw before calling the original. The on-foot camera counts as in
+  use while the integrator ran in the last 250 ms (else no gyro: menus, loading, vehicles, cutscenes not covered).
+- **Works in game** (DualSense, Steam Input not checked): `dunia: camera integrator
+  FC3_d3d11.dll+0x6C758B hooked`, on foot `gyro on (target on-foot camera)`, applied yaw/pitch logged, gyro off in
+  menus/loading. Pitch sign: + up. Not yet: vehicles, the DX9 `FC3.dll` (same pattern not checked).
+- FOV (photo camera, cued float search over the heap): `0xb60b05c` (heap, that run) holds the horizontal FOV in degrees,
+  77.06 unzoomed, 39.30 half, 20.55 max (copies: 1.3450 rad, tan(h/2) 0.7963, tan(v/2) 0.4479 on 16:9). No static
+  path to it (one or two levels, wide ranges). A write breakpoint: `FC3_d3d11.dll+0x337698`, a render-view struct copy
+  (`movaps` field by field, esi = edi; the FOV at struct+0x3AC). That source struct read 90.0 while the copy read 20.55
+  (zoomed): several writers; the zoomed one not yet caught. `[[FC3_d3d11.dll+0x1EE7C00]+0xA07]` was a false path.
+- FOV source found: conditional write breakpoint on the struct copy's source (value != 90) hit the render-view
+  builder: `FC3_d3d11.dll+0x337FD0` loads `[edi+0x228]` (horizontal FOV, radians), `+0x338007` stores it times 57.2958
+  (constant at +0x14D45F0) at struct+0x3AC. Execution breakpoint there (`[edi+0x228] != 90 deg`): edi = a camera
+  object (heap 0x4296dc90 that run), +0x228 = 0.3587 rad = 20.55 deg at max photo zoom (1.3450 = 77.06 unzoomed),
+  +0x220 = 0.6. No static path to it, not reachable from the on-foot camera's C or input objects. To use it: hook the
+  render-view builder (catch edi), or find who owns it (done: 2026-11-30).
+
+### 2026-11-30 Far Cry 3: cutscene gate
+- In a cutscene the camera integrator (FC3_d3d11.dll+0x6C758B) still runs and keeps A's writes, so the gyro turned the
+  view while the stick did nothing. Input object dumped in a cutscene and in gameplay (one-hit bp for its address,
+  then read-only reads): +0x0C bytes are `01 00 00` in the cutscene, `01 01 01` in gameplay; +0x1F8 0 vs 1. The input
+  object sits inside C (C+0xAF0 = input+0x0C). C+0x3FC is 1 in the cutscene, 0 in gameplay.
+- Dead end: a gate on input+0x0D != 0. That byte is input state, not a cutscene flag; replaced on 2026-12-03 by
+  input+0x1F8.
+
+### 2026-11-30 Far Cry 3: zoom compensation
+- Builder call log (120 hits of FC3_d3d11.dll+0x337883, unzoomed): FOV objects carry 1.3450 rad (77.06 deg, the main
+  view) or exactly pi/2 (90 deg views). Callers (return addresses): +0x33536D (main view objects plus one 90 deg),
+  +0x38F113 (stack objects, 1.345), +0x3578B9 / +0x32FFFB / +0x331BCF (90 deg only).
+- Hook: a naked detour on the builder notes [esp+4]+0x228 when the return address is the +0x335368 call
+  (pattern `8B 4D FC 50 FF 76 44 E8 ?? ?? ?? ?? F3 0F 10 05`); FOV objects on the calling thread's stack are skipped (the site's 90 deg view is one; the main view's are heap objects; the game's FOV setting can exceed 90), and the frame's smallest remaining value is the main view's FOV,
+  converted to vertical with the window's aspect. Reference: ZoomReferenceFOV=, else the widest seen. Both patterns
+  match once in Steam 1.03. In game: 2026-12-04.
+- Fix: the call-site search reused the builder pattern's vectors (`mem::parse_pattern` appends), so it searched both
+  patterns glued together and found nothing ("1 builders, 0 call sites"). The view now reports `zoom_available` once
+  the builder is hooked, through `views_changed()` (views() is read before the game DLL loads), so GyroLib shows
+  Adapt to Zoom.
+- 2026-12-03 Far Cry 3: the cutscene gate on input+0x0D was wrong: in a later session that byte read 0 in gameplay
+  (+0x0C..0x0E `01 00 00`, as in the cutscene sample), so the gyro never turned ("no on-foot camera"). The gate is now
+  the byte at input+0x1F8 (0 in the cutscene sample, 1 in gameplay in both sessions). Two gameplay samples and one
+  cutscene sample only.
+- 2026-12-04 Far Cry 3 zoom: the builder hook follows the FOV (77.7 down to 45 horizontal while zooming; GyroLib reports
+  Adapt to Zoom on in view 1), but the unzoomed reference was the widest FOV ever seen, and a 90-degree main-site view
+  shows for under a second while a level loads: reference 90 instead of 77, gyro x0.81 unzoomed. The reference is now the
+  widest FOV that held for 2 s (no compensation until one has). Also seen: GamerProfile.xml `FOVScaleFactor="1.0275"`
+  with the menu at 75.35 and the view at 77.06 horizontal (not used).
+- 2026-12-04 Far Cry 3 zoom: with the 2 s reference, unzoomed 77.7 horizontal (47.6 vertical, gyro x1.000); photo
+  camera zoomed: 29.8 vertical, gyro x0.603. Input+0x1F8 stays 1 with the photo camera raised and zooming; input+0x0D..0x0E
+  flip with the zoom input (01 01 01 / 01 01 00 / 01 00 00), so they are input state, not a cutscene flag.
+- 2026-12-04 Far Cry 3 zoom, values held 0.5 s (new log line): walking 77.74 horizontal (47.60 vertical), photo camera
+  raised 53.43 (30.79), max zoom 20.79 (11.47, gyro x0.228 = the tan ratio), a middle step 34.07 (19.04). The FOV object
+  changes with the zoom (three heap objects). Compensation matches the tan ratio at every step.
+
+### 2026-12-04 Far Cry 3, current Steam build (Ubisoft Connect, `upc_r1_loader.dll`)
+- A new Steam install: FC3.dll and FC3_d3d11.dll are another build (`.text` about 28 MB); none of the 1.03 patterns
+  (integrator, render-view builder, main call site) match, in the files or in memory. Tested with `farcry3.exe` (DX9,
+  FC3.dll).
+- Integrator found statically by its timer read (`movsd xmm0, [eax+60h]` after `mov eax, [timer]`): FC3.dll+0x12DA6D0,
+  the same logic (`[[self+0xA4]+0x24]+0x584`, input +0x28/+0x2C), but the input object comes in edi (its one caller at
+  +0x12DABE6 does `mov edi, esi`, pushes dt). Pattern `55 8B EC 83 E4 F8 A1 ?? ?? ?? ?? F2 0F 10 40 60 0F 57 E4 F3 0F 10
+  55 08 83 EC 38 53 66 0F 5A C0 0F 2F C4 56`: one match in FC3.dll and one in FC3_d3d11.dll. Hooked with a naked detour
+  (pushad, edi to the shared code, popad, jmp). Works in game (below).
+- The render-view builder of 1.03 (`sub esp, 0F8h` ... `[edi+228h] * 57.2958` stored at +0x3AC) has no match: the FOV
+  object's +0x228 is read in about 15 places (most `* 0.5`); another function is hooked on this build (below).
+- Current Steam build, FOV: a cued search (photo camera, 3 zoom steps) finds the FOV in radians at three heap objects'
+  +0x228 (1.3641 / 0.8200 / 0.3656, ratio 3.73) and a degrees copy (78.16 / 46.98 / 20.95). Read breakpoints: one is a
+  struct copy's destination (assignment at FC3.dll+0x57480, field by field, +0x228 at +0x5791D); real readers
+  FC3.dll+0x14F9E5C (ebx = the copy's source object) and FC3.dll+0x1ACE00 (ebx = another object), both
+  `movss xmm0, [ebx+228h]; mulss xmm0, [0.5]` (tan of the half FOV).
+- Zoom compensation for the current build: +0x14F9E5C lies in the camera projection function FC3.dll+0x14F9B90
+  (cdecl, the camera object as its one stack argument; +0x20 ortho flag, +0x18 aspect, +0x220/+0x224 near/far, +0x228
+  horizontal FOV radians; 34 callers). The breakpoint's object (the FOV copy's source) came from the call at
+  +0x15B1100 (`lea eax, [esi+20h]; push eax; movss [esi+244h], xmm0; call`, behind flag checks, so not every frame;
+  +0x15B1122 passes the same object). The 1.03 builder is tried first; else the projection function is hooked
+  (pattern from its prologue, unique in FC3.dll at file offset 0x14F8F90 and in FC3_d3d11.dll at 0x1503360), the object
+  passed from that site (call pattern unique in both DLLs) is kept, and its +0x228 is read every frame. Works in
+  game (below).
+- Current Steam build, frames: in a `farcry3.exe` (DX9) session the log ends after the hooks register: FC3.dll's
+  PeekMessageA IAT slot (+0x1BCB724) points into our winmm.dll, its three users load it with `mov esi, [slot]` and
+  `call esi` before each pump, yet no `hook: PeekMessageW on thread` line ever appears.
+- Cause: the log was the wrong process's. Steam's `farcry3.exe` starts `UbisoftGameLauncher.exe`, which starts
+  `farcry3.exe` again (the log's first line is 1 s older than the running process). The second process takes the session
+  over (`take_session_over`; the first never acks, it runs no frames) while the first still holds `Gyro4All.log` open
+  with `_SH_DENYWR`: the second's `log_open` failed and every later line was dropped. A one-hit exec breakpoint on
+  `hooked_peek_a` in the second process hit (caller FC3.dll), and a non-invasive stack dump showed no thread blocked in
+  Gyro4All: the hooks run there, only the log was lost. A first fix (keep the lines, retry the open) lost them all: the
+  first process held the file for the whole session and the game then crashed. Fix (`log.cpp`): a `Gyro4All.log` that
+  can't be opened falls back to `Gyro4All-2.log`.
+- A crash about 55 s after launch (access violation at FC3.dll+0x176BD84): the game's LZO decompressor
+  (`lzo1x_decompress`, `cmp dl, 11h` and a byte-copy loop) writing past its output: the 2 GB
+  address space running out (below).
+- Crashes when a loaded game's first scene starts, seconds after `gyro on`: access violation in MSVCR100's memcpy
+  (`movdqa [edi+30h], xmm3`, destination 0x000C5000, near null) on a game worker thread (thread start FC3.dll+0x6F907C),
+  called from FC3.dll+0x177CE86; the same stack in a dump from a build without the projection hook (both had the edi
+  integrator hook). The LZO crash above is on the same kind of worker thread. Neither the integrator nor the projection
+  function reads an XMM register before writing it, and the integrator's caller reloads what it uses after the call,
+  so the cause is not shown. Saving xmm0-7 in the Steam build's naked detours was tried and removed again: the cause was
+  the address space (below), not registers.
+- Bisect of that crash: still there without the projection hook (and without the XMM saving). A build logging every
+  turn write showed sane writes up to 2.5 s before the crash: one input object and one C, `+0x13` = 0, angles
+  (pitch ~0, yaw 1.867 rad) changed by at most 0.0004 rad. The integrator reads C+0x584/+0x588/+0x58C and writes its
+  result to C+0x2D0+0xA4 (twice, +0xA4 and +0xB0), in the same call: the C we write is the one the game uses.
+  The crashing memcpy (called from FC3.dll+0x177CE86, a streaming reader) is `memcpy([esi] + [esi+0x34], [[esi+8]] +
+  [esi+0x20], n)` with a null `[esi]`: the destination (0x000C4FD0, 0x000C6000) is an offset from a null buffer, an
+  allocation that failed. farcry3.exe and farcry3_d3d11.exe are not large-address-aware (2 GB of address space); the
+  crash dump has d3d11, NVIDIA's D3D11 driver (nvwgf2um, nvgpucomp32: ~150 MB) and D3DCOMPILER_47 loaded in this DX9
+  game besides GyroLib, SDL3 and the panel. The address space runs out when a level's first scene
+  streams in (confirmed by the next test).
+- With the large-address-aware flag set on farcry3.exe (the community "4GB patch"; characteristics 0x102 -> 0x122) the
+  same save loads past the scene start with no crash, full build (FOV hook): the memcpy/LZO crashes were the
+  2 GB address space running out. Far Cry 3 with Gyro4All needs the exe large-address-aware. The projection hook then
+  reads the player camera: `view FOV 77.74 degrees horizontal (unzoomed 77.74), vertical 47.60`, the same unzoomed
+  FOV as 1.03. Zoom: the same object (one heap camera for the whole session) goes 77.74 -> 20.79 degrees horizontal
+  (vertical 47.60 -> 11.47) at the photo camera's full zoom and back, with the turn applied in play (`applied yaw=-50.7
+  pitch=59.2`): the camera hook and Adapt to Zoom work on the current Steam build. Aiming the pistol doesn't change
+  the FOV (no `view FOV` line, status x1.000), as the game doesn't zoom on its iron sights. A scoped rifle zooms the
+  same camera object: 77.74 -> 22.87 degrees horizontal (vertical 12.63, gyro x0.251) and back; a light zoom of
+  75.67 also shows.
+- A cdb run with 15 software breakpoints ended with the game closed: after `g` cdb stopped on a thread-start break and
+  a shell timeout killed cdb with the game stopped. Use camtrace `bp` (it detaches on its own), never a killed cdb.
+
+## 2026-12-05 Far Cry 4 (Steam, Ubisoft Connect, 64-bit, Dunia): `dunia` module in the x64 build
+- Install: `FarCry4.exe` (stub, 100 KB) and the game in `FC64.dll` (44 MB). Like Far Cry 3's current Steam build,
+  Steam's exe relaunches through Ubisoft Connect: the game process logs to `Gyro4All-2.log`. `IGE_WPF64.exe` (the
+  editor) sits in the same folder.
+- `FC64.dll` is packed: `.text` has no raw data on disk, the code is in `.UBX2` (entropy 8.0), decrypted at run time.
+  `.pdata` stays encrypted in memory (no function table), there is no RTTI, and the import directory lists one function
+  per DLL (the packer resolves the rest itself): import-table hooks never see its `PeekMessage`, so the generic run had no
+  frames (`game modules prefix ''`, no `PeekMessageW on thread`). `tools/genome/pe.py dump --module <dll>` (new) dumps a
+  loaded DLL's decrypted image for offline reading.
+- Crash with the generic x64 build: the process ended about 10 s after the game recreated its swapchain, with no WER
+  report or dump; vanilla runs fine; with GyroLib's panel off (`gyrolib.ini` `ui.menu_key=`,
+  `ui.gamepad_menu_shortcut=0`: no graphics hooks) no crash. The panel's DXGI hooks (system factory vtable, the game
+  loads DXGI itself) are the trigger; cause not found. The panel
+  works in the other `FC64.dll` build (2026-12-07); not retested in this one.
+- View (guided.py `--up z --module FC64.dll`, second run; the first lost every candidate after the view drifted
+  during the long pose-2 wait): Euler radians (pitch, roll, yaw) in several heap copies. Write test (+0.35 rad to yaw):
+  kept at one triplet (A), copies followed; undone elsewhere. B = A - 0x200 carries the vtable FC64.dll+0x27EAD10
+  (heap objects of the same class with unwrapped angles are NPCs'). Getters FC64.dll+0xC02A20 = `[rcx+0x70]+0x400` (B)
+  and +0xC02A30 = `[rcx+0x70]+0x600` (A), 457+ callers each; the angles at A/B+0x8C (pitch), +0x90 (roll), +0x94 (yaw).
+- Static candidates that were not the integrator: FC64.dll+0xB50360 (a struct copy, called as A = B by four camera
+  methods), the pawn camera's config reader at +0x88D640, `CCameraPawnComponent`'s constructor (+0x88DA20, vtable
+  +0x2791CA0, creates its 0x20-byte `CCameraPawnInputListener`).
+- WriteWatch (no debugger, `WriteWatch=on` at start, then B's yaw): two writers every frame, FC64.dll+0xC888AC and
+  +0xB5D846 (176 hits each in 10 s). The first is in the integrator FC64.dll+0xC88410 (one caller, +0xC8B813 in
+  +0xC8AA80): a plain thiscall (rcx = the camera input object, xmm1 = dt; the timer double at
+  `[FC64.dll+0x2DD7A68]+0x60` as in Far Cry 3), input `[this+0x10C]`/`[this+0x110]` times dt, A from
+  `[this+0x190]` through the getter, yaw and pitch wrapped into +-pi, written to B+0x8C.. and B+0x98... The same shape
+  as Far Cry 3's (`[[input+0xA4]+0x24]+0x4E0`, angles +0xA4).
+- Dunia module now also in the x64 build: `FC64.dll` detected, module prefix `fc64`, inline hooks on system DLL
+  exports, `IGE_WPF*` treated as a launcher; the integrator found by its first 0x34 bytes (one match in the dump) and
+  hooked with a plain C++ detour that adds the gyro's turn to A's pitch/yaw before the game integrates (same signs as
+  Far Cry 3, confirmed below). No cutscene flag yet; FOV for zoom compensation: 2026-12-07.
+- First run with the module: `fc64` prefix (2 modules), inline export hooks, the pump thread adopted after 26 s
+  (`thread 29168 owns the game window`), then `fatal: Initialize settings failed (-1)`: the hand-written `gyrolib.ini`
+  (only `ui.menu_key=` and `ui.gamepad_menu_shortcut=0`) lacked GyroLib's `schema=0.2.0` line, so the gyro (and the
+  virtual XInput controller) stayed off. A `gyrolib.ini` written by hand needs `schema=` first.
+- Hooking the integrator: MinHook failed with `MH_ERROR_MEMORY_PROTECT` (`hook_function` now logs MinHook's reason):
+  VirtualProtect is refused on FC64.dll's code (pages `PAGE_EXECUTE_READ`, image), so nothing in it can be patched.
+  New `hooks::breakpoint_hook`: a hardware execute breakpoint (DR3; DR0 stays WriteWatch's) on every thread (new ones
+  armed within 2 s), caught by Gyro4All's own vectored handler, which runs a callback with the thread's registers and
+  resumes with RF. Dunia x64 falls back to it when MinHook fails: `before_integrate(rcx)` at the integrator's entry. One
+  exception per frame. Dead end (below).
+- With the gyro on (stick fallback), the game didn't poll XInput (`game polls per slot 0/0/0/0`): it reads the
+  DualSense through DirectInput (`GetDeviceState` from FC64.dll+0x9CC3D), so the right-stick fallback through XInput
+  doesn't reach it.
+- The breakpoint never fired (`last input heap 0x0` through a whole session; WriteWatch's DR0 also stopped after about
+  3 s in the earlier run: something in the game clears debug registers), and that process ended without a fatal line
+  or dump. `hooks::breakpoint_hook` removed (dead end). Instead: the integrator's one caller,
+  FC64.dll+0xC8B750 (`push rbx; sub rsp,30h; mov rbx,rcx; test r8b,r8b; je; mov rax,[rcx+190h]`, unique in the dump,
+  `E8` to the integrator at +0xC3), is a virtual method: its slot at FC64.dll+0x27F0F90 (the vtable seems to start at +0x27F0E60), followed in `.rdata` by the string `CPawnInputListener`. It reads only rcx (the input object) and r8b
+  (set: a reset path that doesn't integrate; no float arguments), its dt from the timer. Dunia x64 now finds it by
+  pattern, checks its call, finds its one pointer-aligned slot in FC64.dll's read-only sections (new
+  `mem::readonly_sections`) and patches the slot (`rtti::patch_slot`); `before_integrate` runs on r8b = 0 with
+  `[input+0x190]` set. Works in game (below).
+- XInput: the game opens the DualSense (054C:0CE6) with DirectInput at start and reads it with `GetDeviceState`; it
+  called `XInputGetState` once at start (before Gyro4All's virtual controller existed, 23 s later) and never after,
+  `WM_DEVICECHANGE` included. It also imports HID.DLL, so Gyro4All wrote `DualSenseAsDualShock4=1` (learned) into the
+  profile. The emulated XInput controller doesn't reach this game as configured (`XInput=1`).
+- Vtable route in game: `dunia: camera integrator FC64.dll+0xC88410: its caller FC64.dll+0xC8B750 hooked in its
+  vtable slot FC64.dll+0x27F0F90` (VirtualProtect is allowed on FC64.dll's `.rdata`). After loading a save:
+  `Dunia: on-foot camera, input heap ...`, camera updates 146/s, 91% turned, applied yaw 79.4 / pitch 32.1 degrees in
+  30 s; the process kept running through the load and after.
+- Signs as in Far Cry 3: yaw + left, pitch + up (`apply` unchanged).
+- Controllers in FC64.dll (dump): drivers `CInputDriverGamepad`, `XInputDriver` and `PCOrbisGamepadDriver` (a
+  PlayStation 4 pad driver on PC), and a table of DirectInput product GUIDs (`{VIDPID-0000-0000-0000-504944564944}`,
+  0x28 bytes each from FC64.dll+0x26C23A8): 054C:0268 (DualShock 3), 045E:028E (Xbox 360), Thrustmaster, Logitech,
+  Saitek and other wheels/sticks, 054C:05C4 (DualShock 4, first model), 0925:8866, 8888:0308, 045E:02A1. No DualSense
+  (0CE6). FC64.dll+0x9D920 returns the Xbox 360 GUID for a connected XInput slot (`[this+0x1F4]` the slot, connected
+  flag at `this+0xF0+slot*0x54`). FC64.dll's import directory names only XINPUT9_1_0's `XInputSetState`; its other
+  imports are called through the packer's thunks in `.UBX0` (E8 from the code); no pointer to (or past) the hooked
+  XInput entries was found in its image.
+- `XInput=2` in the profile: HID and DirectInput access to the DualSense refused, and the WMI check passed, but the
+  game still never polled XInput. A test that answered the first XInput call with the slot "connected" (before GyroLib
+  starts) changed nothing and was removed. `XInputTrace=1` now also logs the game's first 32 calls through Gyro4All's
+  own XInput hooks (slot, result, caller; the trace's own hooks can't go on exports hooked inline): at start
+  `XInputGetCapabilities(0..3)` from FC64.dll+0xA6293 (the XInput driver's constructor, FC64.dll+0xA6180, vtable
+  FC64.dll+0x26C2C00) and `XInputGetState(0..3)` once from FC64.dll+0xE8DDF, nothing after.
+- Why (live reads and the dump): the input manager `[FC64.dll+0x2DD5708]` (vtable FC64.dll+0x26C3108) keeps its drivers
+  at `[mgr+0x68]`: 0 (vtable +0x26C33A0, keyboard/mouse and the device list), 1 the XInput driver, 2 vtable +0x26C2EB0.
+  Its update (FC64.dll+0xA1640) runs driver 1 only if `driver0+0x89C != 0`, driver 2 only if `driver0+0x8A0 != 0`;
+  both were 0. They are counted by the DirectInput enumeration callback FC64.dll+0xBB7F0: a game controller for which
+  FC64.dll+0xBB370 says XInput (its check: see 2026-12-07) increments +0x89C, the other kind +0x8A0, the rest become DirectInput
+  devices. The XInput driver's update (FC64.dll+0xA9A30) polls slots 0-3 with XInputGetState (from +0xA9B47) only while
+  `[mgr+0x117]` is set (a copy of `+0x116` each frame, which the game set back to 0 after a write test). With
+  `XInput=2` dinput8.dll's own HID opens were refused too, so the enumeration never listed the DualSense: count 0, no
+  XInput driver. Now `XInput=2` lets dinput8.dll's HID opens through (`nativepad.cpp`); the game's own HID opens stay
+  refused. Its DirectInput CreateDevice was refused too until 2026-12-07, which kept this from working.
 
 ## 2026-12-06 Death Stranding Director's Cut on Steam: detection (issue #114)
 - The Steam build's exe is `ds.exe` (version 1.004, Steam build 13300582), not `DeathStranding.exe` (Epic): the Decima
@@ -5818,3 +6069,43 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
   crash reporter ("Access Violation", `error.txt` blaming WINMM.dll). `Engine=Decima` in `Gyro4All.ini` works around it.
 - Fix: `ds` added to the Decima module's exe stems (still requires `data\*.bin` next to the exe). Not tested on the
   Steam build here.
+
+## 2026-12-07 Far Cry 4: why it ignores the controller shown as XInput (DirectInput path check)
+- Corrects 2026-12-05: FC64.dll+0xBB370, the check the DirectInput enumeration callback (+0xBB7F0) counts XInput
+  controllers with, is not WMI (dump of the Steam build). It creates the DirectInput device from its product GUID (a failed
+  CreateDevice means "not XInput"), reads `DIPROP_VIDPID` and `DIPROP_GUIDANDPATH`, and says XInput for 045E:02D1
+  (Xbox One) or a path starting with `\\?\hid#vid_%04x&pid_%04x&ig_0` (wide string at FC64.dll+0x26C3680); 054C:05C4 (DualShock 4)
+  goes to the PlayStation driver, the rest to plain DirectInput devices. So `XInput=2` alone could not work: it refused
+  that CreateDevice.
+- The other gate, `[mgr+0x116]` (copied to +0x117), is set to 0x101 or 0 by FC64.dll+0xA66C0 from two flags
+  (FC64.dll+0x2DD56E1 and +0x2DD56E2, maybe the window being active): a write test made with the game in the background
+  was undone, which fits.
+- Fix: `dinputpad::show_paths_as_xinput()` (Dunia x64's `configure`): `IDirectInputDevice8::GetProperty` hooked; the game's
+  `DIPROP_GUIDANDPATH` of a PlayStation or Nintendo controller reads `...vid_xxxx&pid_xxxx&ig_00#...` (`hid_path.hpp`,
+  unit-tested; Bluetooth paths too), and `xinput::listed_as_xinput` makes auto mode show it. With it on, `XInput=2` no
+  longer refuses the game's DirectInput devices. In game (`XInput=1`, DualSense over USB, no Steam Input; the other
+  `FC64.dll` build below): the game polls all four slots (about 1640 `XInputGetState` calls per slot in 10 s) and slot 0 answers
+  with the controller; sticks, triggers and buttons work.
+- Another build of `FC64.dll` (time stamp 0x5521908B, packed sections `.vmp0`/`.vmp1`): the same signatures match
+  (integrator FC64.dll+0xC867C0, its caller +0xC89B00, vtable slot +0x27EEDC0); gyro and panel (D3D11) work. Loaded as
+  `winmm.dll` the process ends by itself right after Gyro4All's hooks go in (no exception seen by `CrashLog=1`, no WER
+  report, no first frame; cause not found); loaded through an ASI loader (the DLL renamed `gyro4all.asi`) it runs. The game
+  read the DualSense there with DirectInput's `GetDeviceState` (FC64.dll+0x9C45D) and polled no XInput slot before the fix.
+
+## 2026-12-07 Far Cry 4: FOV for zoom compensation
+- RVAs of the `FC64.dll` with time stamp 0x5521908B (the Steam build's in parentheses). Each frame FC64.dll+0x853900 fills a
+  0x440-byte render camera per view from a source camera reached through static pointers: view list `[+0x2E21C58]`
+  (Steam +0x2E24C58; +8 array, +0x10 count; one view seen), `view->vtable[+0x20]` (+0x817FB0; Steam +0x818B70) returns the
+  viewport handle `[[view+8]+0xDC]`, viewports `[[+0x2D1CAC0]]` (Steam +0x2D1FAC0; byte +0x68 in use, +0x10 camera handle),
+  cameras `[[+0x2D19BE0]]` (Steam +0x2D1CBE0). Handles: the low 24 bits are the index, 0xFFFFFF none.
+- Source camera: +0x0C near, +0x10 far, **+0x14 FOV in radians**, +0x1C the second FOV (render camera +0x238, likely the
+  weapon's), +0x24 1.309 in every sample, +0x54 position. Live: 75.0 degrees unzoomed, 50.0 and 35.0 aiming two
+  weapons, animated in about 0.25 s (second FOV 65, 15 and 25). The render camera (function +0x2465A0) has the FOV at +0x234
+  and its projection's x scale (+0xF0) is cot(FOV/2): horizontal. FC64.dll+0x233320 widens it from 16:9 to the window's
+  aspect (tan * aspect * 0.5625), so the vertical FOV is the 16:9 one.
+- `dunia_engine.cpp` (x64): the three static pointers come from one code signature (`kViewLoopPattern`, a single match at
+  +0x853C71, Steam +0x853DA1), read with guarded reads every frame; no code hook (FC64.dll's code can't be patched).
+  The unzoomed FOV is learned as in Far Cry 3 (the widest held for 2 s, or `ZoomReferenceFOV=`). In game
+  (log): unzoomed 75.00 learned; 50.00, 35.00 and 20.00 while aiming (vertical 29.39, 20.11 and 11.33 of 46.69; gyro x0.230
+  at 20). The camera object alternates between heap addresses, with the same values.
+- Dead end: the registry at FC64.dll+0x2D19920 (views with a camera at +0x20) only holds five inactive 90-degree views.

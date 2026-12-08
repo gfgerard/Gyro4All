@@ -67,22 +67,37 @@ std::vector<Range> writable_sections(bool include_exec) {
     return out;
 }
 
-std::vector<Range> code_sections(uintptr_t base, bool skip_writable) {
-    std::vector<Range> text;
+namespace {
+
+// A module's sections whose characteristics keep() accepts, from its loaded headers.
+template <class Keep>
+std::vector<Range> module_sections(uintptr_t base, Keep keep) {
+    std::vector<Range> out;
     IMAGE_DOS_HEADER dos;
     IMAGE_NT_HEADERS nt;
     if (!base || !rd(base, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE || !rd(base + dos.e_lfanew, nt) ||
         nt.Signature != IMAGE_NT_SIGNATURE)
-        return text;
+        return out;
     const uintptr_t first =
         base + dos.e_lfanew + offsetof(IMAGE_NT_HEADERS, OptionalHeader) + nt.FileHeader.SizeOfOptionalHeader;
     for (WORD i = 0; i < nt.FileHeader.NumberOfSections; ++i) {
         IMAGE_SECTION_HEADER s;
         if (!rd(first + i * sizeof s, s)) return {};
-        if ((s.Characteristics & IMAGE_SCN_MEM_EXECUTE) && !(skip_writable && (s.Characteristics & IMAGE_SCN_MEM_WRITE)))
-            text.push_back({base + s.VirtualAddress, base + s.VirtualAddress + s.Misc.VirtualSize});
+        if (keep(s.Characteristics)) out.push_back({base + s.VirtualAddress, base + s.VirtualAddress + s.Misc.VirtualSize});
     }
-    return text;
+    return out;
+}
+
+}  // namespace
+
+std::vector<Range> code_sections(uintptr_t base, bool skip_writable) {
+    return module_sections(base, [&](DWORD c) {
+        return (c & IMAGE_SCN_MEM_EXECUTE) && !(skip_writable && (c & IMAGE_SCN_MEM_WRITE));
+    });
+}
+
+std::vector<Range> readonly_sections(uintptr_t base) {
+    return module_sections(base, [](DWORD c) { return !(c & (IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_WRITE)); });
 }
 
 void parse_pattern(const char* text, std::vector<uint8_t>& bytes, std::vector<uint8_t>& mask) {
