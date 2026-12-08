@@ -11,28 +11,49 @@
 namespace gyro4all::insomniac {
 namespace {
 
-constexpr DWORD kImageTimestamp = 0x6A43CDE7;
-constexpr DWORD kImageSize = 0x85FD000;
-constexpr DWORD kEntryPoint = 0x3637C50;
+struct ExecutableBuild {
+    std::wstring_view executable;
+    const char* name;
+    DWORD timestamp;
+    DWORD image_size;
+    DWORD entry_point;
+    uintptr_t view_getter;
+    uintptr_t actor_getter;
+    const CameraLayout& camera;
+};
+
+constexpr ExecutableBuild kBuilds[] = {
+    {L"Spider-Man.exe", "Spider-Man Remastered Steam 4.0630.0.0", 0x6A43CDE7, 0x85FD000, 0x3637C50,
+     0x1642040, 0x15A0560, kRemasteredCamera},
+    {L"MilesMorales.exe", "Spider-Man: Miles Morales Steam 4.0630.0.0", 0x6A43D053, 0x9016000, 0x3B5EE00,
+     0x1B4CBA0, 0x1AA8E20, kMilesMoralesCamera},
+};
+
 constexpr auto kViewGetter = std::to_array<uint8_t>({0x4C, 0x8B, 0xD1, 0x44, 0x3B, 0x81, 0xB0, 0, 0, 0, 0x7C, 0x2F});
 constexpr auto kActorGetter = std::to_array<uint8_t>({0x44, 0x8B, 0x01, 0x41, 0x8B, 0xD0, 0xC1, 0xEA, 0x14, 0x81, 0xE2, 0xFF, 0x07, 0, 0});
 
-bool matches_build(uintptr_t image) {
+const ExecutableBuild* build_for_path(std::wstring_view path) {
+    const auto basename = path.substr(path.find_last_of(L"\\/") + 1);
+    if (basename.empty()) return nullptr;
+    for (const auto& build : kBuilds) {
+        if (CompareStringOrdinal(basename.data(), static_cast<int>(basename.size()), build.executable.data(),
+                                 static_cast<int>(build.executable.size()), TRUE) == CSTR_EQUAL)
+            return &build;
+    }
+    return nullptr;
+}
+
+bool matches_build(uintptr_t image, const ExecutableBuild& build) {
     IMAGE_DOS_HEADER dos{};
     IMAGE_NT_HEADERS64 nt{};
     std::array<uint8_t, kViewGetter.size()> view{};
     std::array<uint8_t, kActorGetter.size()> actor{};
     return image && mem::rd(image, dos) && dos.e_magic == IMAGE_DOS_SIGNATURE && dos.e_lfanew > 0 &&
            dos.e_lfanew < 0x1000 && mem::rd(image + dos.e_lfanew, nt) && nt.Signature == IMAGE_NT_SIGNATURE &&
-           nt.FileHeader.Machine == IMAGE_FILE_MACHINE_AMD64 && nt.FileHeader.TimeDateStamp == kImageTimestamp &&
-           nt.OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC && nt.OptionalHeader.SizeOfImage == kImageSize &&
-           nt.OptionalHeader.AddressOfEntryPoint == kEntryPoint && mem::rd(image + 0x1642040, view) &&
-           view == kViewGetter && mem::rd(image + 0x15A0560, actor) && actor == kActorGetter;
-}
-
-bool is_spider_man(std::wstring_view path) {
-    const auto basename = path.substr(path.find_last_of(L"\\/") + 1);
-    return CompareStringOrdinal(basename.data(), static_cast<int>(basename.size()), L"Spider-Man.exe", -1, TRUE) == CSTR_EQUAL;
+           nt.FileHeader.Machine == IMAGE_FILE_MACHINE_AMD64 && nt.FileHeader.TimeDateStamp == build.timestamp &&
+           nt.OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC && nt.OptionalHeader.SizeOfImage == build.image_size &&
+           nt.OptionalHeader.AddressOfEntryPoint == build.entry_point && mem::rd(image + build.view_getter, view) &&
+           view == kViewGetter && mem::rd(image + build.actor_getter, actor) && actor == kActorGetter;
 }
 
 bool read_angles(uintptr_t mover, Angles& angles) {
@@ -45,15 +66,17 @@ constexpr auto kRead = [](uintptr_t address, auto& out) { return mem::rd(address
 class InsomniacEngine final : public Engine {
 public:
     const char* name() const override { return "Insomniac"; }
-    bool detect(const std::wstring& path) const override { return is_spider_man(path); }
+    bool detect(const std::wstring& path) const override { return build_for_path(path) != nullptr; }
 
     void configure() override {
         wchar_t path[MAX_PATH]{};
         const DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
         const auto image = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-        if (length && length < MAX_PATH && is_spider_man({path, length}) && matches_build(image)) {
+        const auto* build = length && length < MAX_PATH ? build_for_path({path, length}) : nullptr;
+        if (build && matches_build(image, *build)) {
             image_ = image;
-            log("insomniac: Spider-Man Remastered Steam 4.0630.0.0 camera layout verified");
+            layout_ = &build->camera;
+            log("insomniac: %s camera layout verified", build->name);
         } else {
             log("insomniac: unsupported executable build; camera writes disabled");
         }
@@ -63,7 +86,7 @@ public:
 
     EngineFrame read_frame() override {
         EngineFrame frame{};
-        camera_ = image_ ? active_camera(image_, kRead) : Camera{};
+        camera_ = layout_ ? active_camera(image_, *layout_, kRead) : Camera{};
         if (!camera_.mover || !mem::rd(camera_.node + kViewTransform, transform_)) {
             camera_ = {};
             last_node_ = 0;
@@ -94,7 +117,7 @@ public:
 
     bool apply(double pitch, double yaw) override {
         if (!live_ || !std::isfinite(pitch) || !std::isfinite(yaw)) return false;
-        const Camera active = active_camera(image_, kRead);
+        const Camera active = active_camera(image_, *layout_, kRead);
         Angles current{};
         if (active.actor_handle != camera_.actor_handle || active.mover != camera_.mover || !read_angles(active.mover, current))
             return false;
@@ -117,6 +140,7 @@ public:
 
 private:
     uintptr_t image_ = 0;
+    const CameraLayout* layout_ = nullptr;
     Camera camera_{};
     uintptr_t last_node_ = 0;
     ULONGLONG last_update_ = 0;
