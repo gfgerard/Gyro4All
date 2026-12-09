@@ -12,6 +12,7 @@
 #include "stick_camera.hpp"
 #include "stick_fallback.hpp"
 #include "nativepad.hpp"
+#include "notice_text.hpp"
 #include "notify.hpp"
 #include "overlay.hpp"
 #include "panel_host.hpp"
@@ -204,6 +205,7 @@ int parse_button(std::string name) {
     return -1;
 }
 
+static_assert(notice::kLanguageCount == g4a::settings_text::kLanguageCount, "notices: the panel's languages");
 int g_profiles_language = -1;  // settings_text column of the profile tabs' texts; -1 = not written yet
 
 // At start and when Gyro4All.ini or the game's profile is saved. A changed button or mode starts the profile over (off)
@@ -469,7 +471,7 @@ void trace_frame(uint64_t now_ns, bool camera, uint32_t new_samples, const gl_ou
     if (mark && !g_trace.mark_down) {
         std::fprintf(g_trace.file, "M,%llu\n", (unsigned long long)now_ns);
         log("trace: drift mark");
-        notify::show(L"Gyro4All: drift mark saved", 2);
+        notify::show(notice::text<notice::Id::DriftMarkSaved>(), 2);
     }
     g_trace.mark_down = mark;
     if (camera)
@@ -926,8 +928,7 @@ void learn_dualsense() {
     log("dualsense: the game's own PlayStation support closed the DualSense unread (it only knows the DualShock 4): %s %s",
         ok ? (created ? "profile created," : "profile updated,") : "could not write", narrow(settings::profile_path()).c_str());
     if (ok)
-        notify::show(L"This game's PlayStation support doesn't know the DualSense: it works as an Xbox controller for now.\n"
-                     L"Restart the game to use it as a PlayStation controller (DualShock 4).", 15);
+        notify::show(notice::text<notice::Id::DualSenseAsXboxForNow>(), 15);
 }
 
 // The DualShock 4 identity learn_dualsense wrote was rejected too (the game opened the DualSense shown as a DualShock 4
@@ -943,7 +944,7 @@ void unlearn_dualsense() {
     log("dualsense: the game rejected the DualSense shown as a DualShock 4 too (opened, closed unread): shown as an Xbox "
         "controller, DualSenseAsDualShock4=0 %s %s",
         ok ? "written to" : "could not be written to", narrow(settings::profile_path()).c_str());
-    notify::show(L"This game doesn't take the DualSense as a DualShock 4 either: it works as an Xbox controller.", 10);
+    notify::show(notice::text<notice::Id::DualSenseNotDs4>(), 10);
 }
 
 void status() {
@@ -1130,9 +1131,7 @@ void restore_after_reopen(const gl_diagnostics& d, ULONGLONG now, bool reopened,
             return;
         }
         log("gyro: calibration still missing after the reopen (bias 0 0 0): notice to recalibrate");
-        notify::show(L"Gyro4All: the controller reconnected without its gyro calibration, so the camera may drift. "
-                     L"Put the controller down and use \"Recalibrate gyro\" in the settings panel.",
-                     12);
+        notify::show(notice::text<notice::Id::ReconnectedUncalibrated>(), 12);
     }
 }
 
@@ -1689,10 +1688,7 @@ void warn_hidden_controller(bool focused) {
     told = true;
     log("gyro: Steam Input hides the controller: GyroLib sees only Steam Input's endpoint, no controller of its own "
         "(the game's official Steam Input layout)");
-    notify::show(L"Gyro4All: Steam Input hides the controller with this game's official layout: the gyro panel can't be "
-                 L"used with the controller and its controller settings are missing. In Steam, choose a gamepad template "
-                 L"for this game, or turn Steam Input off.",
-                 15);
+    notify::show(notice::text<notice::Id::SteamInputOfficialLayout>(), 15);
 }
 
 // Game thread, after the SDL poll and before gl_update, once per frame (the game updates Steam once per frame too).
@@ -1871,6 +1867,7 @@ void frame() {
     const bool aim_gameplay = default_view && host.camera_allowed && host.focused && !f.paused && !neutral;
     update_sensitivity_profiles(pad, aim_gameplay);
     localize_sensitivity_profiles(g_gyro->get());
+    notice::set_language(g4a::settings_text::language_index(gl_get_language(g_gyro->get())));
     // Manual zoom levels, like the profiles: read after gl_update, reported on the next frame.
     if (manual_zoom()) {
         const auto down = [&](int b) { return pad && b >= 0 && profile_button_down(pad, b); };
@@ -2032,9 +2029,7 @@ void frame() {
             logged = true;
             log("stick fallback: off (StickFallback=0), and the engine has no hook for this game's camera: the gyro "
                 "can't turn it");
-            notify::show(L"Gyro4All: this game's camera wasn't found, and StickFallback=0 keeps the gyro off the right "
-                         L"stick: the gyro turns nothing (see Gyro4All.log)",
-                         10);
+            notify::show(notice::text<notice::Id::NoCameraNoFallback>(), 10);
         }
     } else if (f.no_camera || f.stick_pitch) {
         g_stick_fallback.frame_blind(turning && host.focused && !f.paused && !neutral, now_ns);
@@ -2057,9 +2052,7 @@ void frame() {
                 phase = now_phase;
                 g_stick_fallback.force(phase == 0);
                 log("stick fallback test: %s for a minute", phase == 0 ? "forced on" : "detection only");
-                notify::show(phase == 0 ? L"Stick fallback test: the gyro turns the game's right stick for a minute"
-                                        : L"Stick fallback test: direct gyro writes for a minute",
-                             4);
+                notify::show(phase == 0 ? notice::text<notice::Id::FallbackTestStick>() : notice::text<notice::Id::FallbackTestDirect>(), 4);
             }
         }
         g_stick_fallback.frame(known, view_pitch, view_yaw, camera, player_stick, now_ns);
@@ -2198,6 +2191,7 @@ void host_configure(Engine& engine) {
     const bool notices = settings::get(L"Notices", 1) != 0;
     log("settings: Notices=%d (Gyro4All.ini, the game's profile overrides)", notices ? 1 : 0);
     notify::set_enabled(notices);
+    notice::set_language(g4a::settings_text::language_index(windows_language()));  // until GyroLib's panel has one
     engine.configure();
     load_sensitivity_profiles(true);
     g_native_flick = settings::get(L"NativeFlickStick", 0) != 0;

@@ -5,6 +5,7 @@
 #include "log.hpp"
 #include "mem.hpp"
 #include "hooks.hpp"
+#include "notice_text.hpp"
 #include "notify.hpp"
 #include "settings.hpp"
 #include "unity_aim.hpp"
@@ -141,9 +142,7 @@ void update_api() {
         g_api_state = ApiState::Failed;
         log("unity: Camera/Transform methods not found (main %d, transform %d, get_rotation %d, set_rotation %d): gyro as right stick",
             g_api.main != nullptr, g_api.transform != nullptr, g_api.get_rotation != nullptr, g_api.set_rotation != nullptr);
-        notify::show(L"Gyro4All: this game's Unity camera can't be reached, so the gyro goes to the right stick.\n"
-                     L"Please report it with Gyro4All\\Gyro4All.log.",
-                     15);
+        notify::show(notice::text<notice::Id::UnityCameraUnreachable>(), 15);
     }
 }
 
@@ -581,8 +580,7 @@ public:
         const Backend backend = g_runtime.initialize();
         if (backend == Backend::Failed) {
             tell_once(told_runtime_, "unity: the runtime's exports can't be used: gyro as right stick",
-                      L"Gyro4All: this game's Unity runtime can't be read, so the gyro goes to the right stick.\n"
-                      L"Please report it with Gyro4All\\Gyro4All.log.");
+                      notice::text<notice::Id::UnityRuntimeUnreadable>());
             return blind(f, "no Unity runtime");
         }
         if (backend == Backend::Waiting) {
@@ -913,7 +911,7 @@ private:
         return axis == FovAxis::Vertical ? raw : 0;
     }
 
-    static void tell_once(bool& told, const char* line, const wchar_t* notice) {
+    static void tell_once(bool& told, const char* line, const std::wstring& notice) {
         if (told) return;
         told = true;
         log("%s", line);
@@ -1097,9 +1095,7 @@ private:
                 log("unity: the gyro turned the profile's values by %.0f degrees but its camera moved only %.0f: the profile "
                     "may be outdated",
                     applied, moved);
-                notify::show(L"Gyro4All: the camera doesn't follow this game's profile, which may be outdated.\nTo find the "
-                             L"camera again, press the probe key (Ctrl+F7) or set Probe=1 in Gyro4All\\Gyro4All.ini.",
-                             15);
+                notify::show(notice::text<notice::Id::UnityProfileNotFollowed>(), 15);
             }
         } else {
             if (w.ignored_windows >= 3 && !w.ignored) {
@@ -1108,9 +1104,7 @@ private:
                     "as right stick",
                     applied, moved);
                 if (!probe_request_auto(g_runtime, "the game rewrites the camera's Transform") && !probe_watching_quietly())
-                    notify::show(L"Gyro4All: the game keeps rebuilding this camera, so the gyro goes to the right stick.\nTo "
-                                 L"find the real camera, press the probe key (Ctrl+F7) or set Probe=1 in Gyro4All\\Gyro4All.ini.",
-                                 15);
+                    notify::show(notice::text<notice::Id::UnityCameraRebuilt>(), 15);
             }
             // Look input the game can see, and the game doesn't turn the camera for it: a fixed scene camera.
             if (w.idle_ms >= 200) w.idle_rate = w.idle / (double(w.idle_ms) / 1000);
@@ -1130,10 +1124,8 @@ private:
                                                       : "the camera answers look input again: the gyro turns it");
                 if (notices_left_ > 0) {
                     --notices_left_;
-                    notify::show(g_aim.unresponsive()
-                                     ? L"Gyro4All: this camera doesn't turn with the stick or mouse (a fixed scene camera), so "
-                                       L"the gyro stays off it.\nTurning the camera with the stick or mouse brings the gyro back."
-                                     : L"Gyro4All: the camera answers the stick or mouse again: the gyro turns it.",
+                    notify::show(g_aim.unresponsive() ? notice::text<notice::Id::UnityFixedCamera>()
+                                                     : notice::text<notice::Id::UnityCameraBack>(),
                                  g_aim.unresponsive() ? 10 : 5);
                 }
             }
@@ -1152,9 +1144,7 @@ private:
         if (told_no_mouse_look_ || now - no_mouse_look_since_ < 5000) return;
         told_no_mouse_look_ = true;
         log("unity: the cursor is hidden but not locked: the game has no mouse look here, so the gyro stays off this camera");
-        notify::show(L"Gyro4All: this game doesn't capture the mouse here, so the gyro stays off this camera.\nIf the camera "
-                     L"should turn, press the probe key (Ctrl+F7) to find it.",
-                     10);
+        notify::show(notice::text<notice::Id::UnityNoMouseCapture>(), 10);
     }
 
     // The camera is written only while it is still and the player isn't turning it, so the blind stick's turn can't look
@@ -1181,8 +1171,7 @@ private:
         if (!first_frame_) first_frame_ = now;
         if (now - first_frame_ >= 60000)
             tell_once(told_runtime_, "unity: no Mono or IL2CPP runtime after 60 s: the gyro can't turn the camera. Please report the game with this log.",
-                      L"Gyro4All: this game's Unity runtime wasn't found, so the gyro can't turn the camera.\n"
-                      L"Please report it with Gyro4All\\Gyro4All.log.");
+                      notice::text<notice::Id::UnityRuntimeMissing>());
     }
 
     // No camera (or no profile object) for a long time, the game focused: loading screens don't last this long.
@@ -1192,14 +1181,10 @@ private:
         told_missing_ = true;
         if (g_profile.enabled()) {
             log("unity: the profile's object %s hasn't appeared in 90 s: the gyro can't turn the camera until it does", g_profile.object_type.c_str());
-            notify::show(L"Gyro4All: this game's profile hasn't found its camera yet (ignore this in menus).\nIf you are "
-                         L"playing, it may be outdated: press the probe key (Ctrl+F7) to find the camera again.",
-                         15);
+            notify::show(notice::text<notice::Id::UnityProfileNoCamera>(), 15);
         } else {
             log("unity: no Camera.main for 90 s: the gyro can't turn the camera until there is one");
-            notify::show(L"Gyro4All: no main camera found yet (ignore this in menus).\nIf you are playing, press the probe "
-                         L"key (Ctrl+F7) to look for the camera.",
-                         15);
+            notify::show(notice::text<notice::Id::UnityNoMainCamera>(), 15);
         }
     }
 

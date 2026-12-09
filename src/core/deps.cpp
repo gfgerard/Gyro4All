@@ -2,6 +2,7 @@
 
 #include "hooks.hpp"
 #include "log.hpp"
+#include "notice_text.hpp"
 #include "notify.hpp"
 
 #include <windows.h>
@@ -192,19 +193,12 @@ bool check_gyrolib(const std::wstring& gyrolib_path) {
     if (blocking_system) {
         log("deps: gyro disabled for this session. Fix: install the latest Microsoft Visual C++ Redistributable (" GYRO4ALL_ARCH ")");
         // One line per idea: notify wraps long lines to the game window's width.
-        notify::show(L"Gyro4All: gyro disabled for this session.\n"
-                     L"Windows' Visual C++ runtime is too old for GyroLib (it would crash the game).\n"
-                     L"Fix: install the latest Microsoft Visual C++ Redistributable (" GYRO4ALL_ARCH_W "), then restart the game.",
-                     30);
+        notify::show(notice::text<notice::Id::VcRuntimeSystem>(std::wstring_view(GYRO4ALL_ARCH_W)), 30);
     } else {
         log("deps: gyro disabled for this session. Fix: rename %s in %s (e.g. add .bak) so the game uses the system's "
             "newer copies, then restart",
             files.c_str(), narrow(blocking_folder).c_str());
-        notify::show(L"Gyro4All: gyro disabled for this session.\n"
-                     L"This game ships an old Visual C++ runtime that would crash GyroLib.\n"
-                     L"Fix: in the game's Binaries\\Win64 folder, rename " +
-                         widen(files) + L" (e.g. add .bak), then restart the game. Details in Gyro4All.log.",
-                     30);
+        notify::show(notice::text<notice::Id::VcRuntimeGame>(widen(files)), 30);
     }
     return false;
 }

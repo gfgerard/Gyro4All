@@ -5,6 +5,7 @@
 #include "fov.hpp"
 #include "host.hpp"
 #include "log.hpp"
+#include "notice_text.hpp"
 #include "notify.hpp"
 #include "settings.hpp"
 #include "ue_probe.hpp"
@@ -606,16 +607,13 @@ void follow_check(const Scene& s, const View* view, double gyro_yaw) {
             "(ADVANCED.md: \"Finding the camera of a new game\").",
             rotation.c_str(), view->label.c_str(), g_follow.total_applied, g_follow.total_moved, narrow(settings::settings_path()).c_str());
         if (probe_on())
-            notify::show(L"Gyro4All: the gyro doesn't move this camera yet.\nThe probe is on: turn the camera with the "
-                         L"right stick or mouse to find the right rotation.", 12);
+            notify::show(notice::text<notice::Id::UeProbeOnNotMoving>(), 12);
         else if (request_auto_probe())
             ;  // AutoProbe started: its own notice says what to do
         else if (view->offsets.empty() && view->property.empty())
-            notify::show(L"Gyro4All: this game's camera seems to ignore the gyro.\nTo find it, set Probe=1 in Gyro4All\\Gyro4All.ini, "
-                         L"restart the game. Ignore this if it's actually working.", 15);
+            notify::show(notice::text<notice::Id::UeCameraIgnoresGyro>(), 15);
         else
-            notify::show(L"Gyro4All: the camera doesn't follow the profile's rotation.\nThe profile may be outdated: "
-                         L"set Probe=1 in Gyro4All\\Gyro4All.ini to find the camera again.", 15);
+            notify::show(notice::text<notice::Id::UeProfileNotFollowed>(), 15);
     }
     if (!g_follow.confirmed && g_follow.followed >= 3) {
         g_follow.confirmed = true;
@@ -726,8 +724,7 @@ void engine_check() {
     told = true;
     log("ue: the engine's data still can't be read after 60 s: the gyro can't turn the camera in this game "
         "(the probe needs the same data). Please report the game with this log.");
-    notify::show(L"Gyro4All: this game isn't supported yet (its engine data can't be read),\n"
-                 L"so the gyro can't turn the camera. Please report it with Gyro4All\\Gyro4All.log.", 20);
+    notify::show(notice::text<notice::Id::UeUnsupported>(), 20);
 }
 
 }  // namespace

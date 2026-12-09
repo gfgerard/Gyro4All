@@ -7,6 +7,7 @@
 #include "log.hpp"
 #include "mem.hpp"
 #include "nativepad.hpp"
+#include "notice_text.hpp"
 #include "notify.hpp"
 #include "overlay.hpp"
 
@@ -124,6 +125,14 @@ std::string native_reason(Sign kind) {
     std::lock_guard lock(g_native_mutex);
     return g_native_reason[kind];
 }
+
+// Why the controller isn't shown as XInput: logged as is; the fixed ones have a translated notice.
+constexpr const char* kNoController = "no controller";
+constexpr const char* kAlreadyXbox = "the controller is already an Xbox (XInput) controller";
+constexpr const char* kSteamInput = "Steam Input handles the controller";
+constexpr const char* kRealPad =
+    "a real XInput controller is connected (Xbox pad, Steam Input or a remapper such as DS4Windows/DSX)";
+constexpr const char* kNoSlot = "no free XInput slot";
 
 // ------------------------------------------------------------------ hooks (any game thread)
 
@@ -933,6 +942,14 @@ std::wstring widen(const std::string& text) {
     return out;
 }
 
+std::wstring stopped_notice(const std::string& reason) {
+    if (reason == kAlreadyXbox) return notice::text<notice::Id::XInputStoppedXbox>();
+    if (reason == kSteamInput) return notice::text<notice::Id::XInputStoppedSteam>();
+    if (reason == kRealPad) return notice::text<notice::Id::XInputStoppedRealPad>();
+    if (reason == kNoSlot) return notice::text<notice::Id::XInputStoppedNoSlot>();
+    return notice::text<notice::Id::XInputStopped>(widen(reason));  // the game's own controller access (native_sign)
+}
+
 void stop_rumble(SDL_Gamepad* pad) {
     if (g_rumble_sent && pad) SDL_RumbleGamepad(pad, 0, 0, 0);
     g_rumble_sent = 0;
@@ -1237,16 +1254,16 @@ bool frame(gl_context* ctx, gl_sdl* reader, const gl_output& out, bool suppress_
     // through DirectInput or HID was only that check, it reads the controller through XInput.
     const bool listed = pad && g_listed.load() == (uint32_t(SDL_GetGamepadVendor(pad)) << 16 | SDL_GetGamepadProduct(pad));
     if (!pad) {
-        reason = "no controller";
+        reason = kNoController;
     } else if (const SDL_GamepadType type = SDL_GetGamepadType(pad);
                type == SDL_GAMEPAD_TYPE_XBOX360 || type == SDL_GAMEPAD_TYPE_XBOXONE) {
-        reason = "the controller is already an Xbox (XInput) controller";
+        reason = kAlreadyXbox;
     } else if (SDL_GetGamepadSteamHandle(pad)) {
-        reason = "Steam Input handles the controller";
+        reason = kSteamInput;
     } else if (!g_watch_ready) {
         reason = "waiting for the first XInput check";
     } else if (g_real_mask) {  // also with XInput=2: the same pad through a remapper would act twice
-        reason = "a real XInput controller is connected (Xbox pad, Steam Input or a remapper such as DS4Windows/DSX)";
+        reason = kRealPad;
     } else if (g_settings.mode == Auto && g_native[Any] && !rejected && !ignored && !listed) {
         reason = native_reason(Any);
     } else if (g_settings.mode == Auto && g_native[Sony] && SDL_GetGamepadVendor(pad) == 0x054C &&
@@ -1255,7 +1272,7 @@ bool frame(gl_context* ctx, gl_sdl* reader, const gl_output& out, bool suppress_
         // closed unread (it only knows the DualShock 4: from the next start the DualSense is shown to it as one).
         reason = native_reason(Sony);
     } else if (!free_slots) {
-        reason = "no free XInput slot";
+        reason = kNoSlot;
     } else if (g_settings.mode == Auto && !g_native[Sony] && !listed && !ignored && !rejected) {
         // The game opening the controller's HID device: not with a Sony library, whose enumeration opens every HID
         // device (Mortal Shell opens keyboards and lighting controllers for reading too), and not when it closed the
@@ -1359,9 +1376,9 @@ bool frame(gl_context* ctx, gl_sdl* reader, const gl_output& out, bool suppress_
         announce_device_change();
         if (g_settings.controllers_changed) g_settings.controllers_changed();
         if (show)
-            notify::show(L"Controller shown to the game as an Xbox controller (XInput).", 6);
-        else if (pad && reason != "no controller")
-            notify::show(L"Xbox controller translation stopped: " + widen(reason) + L".", 10);
+            notify::show(notice::text<notice::Id::XInputShown>(), 6);
+        else if (pad && reason != kNoController)
+            notify::show(stopped_notice(reason), 10);
     }
     return show;
 }
