@@ -1503,10 +1503,9 @@ Requirements:
 
 - Visual Studio 2022 or newer with the C++ desktop workload (MSVC, CMake 3.24+). C++20.
 - Git Bash (for the helper scripts).
-- The dependencies in `third_party/` (not in the repository): `bash tools/fetch-deps.sh` downloads them. It fetches the
-  pinned GyroLib Windows x64 SDK from the [GyroLib releases](https://github.com/lud-berthe/GyroLib/releases), checked
-  against its SHA256 (the pinned version is in `tools/gyrolib-sdk.sh`), plus MinHook, ImGui and Vulkan-Headers, and
-  builds the x86 GyroLib SDK from GyroLib's source (GyroLib publishes none). What is already there is kept.
+- The dependencies in `third_party/` (not in the repository): `bash tools/fetch-deps.sh` gets them. It downloads
+  MinHook, ImGui and Vulkan-Headers, and builds the x64 and x86 GyroLib SDKs from GyroLib's source at the commit pinned
+  in `tools/gyrolib-sdk.sh`. What is already there is kept.
 
 ```bash
 bash tools/fetch-deps.sh          # third_party/ (once)

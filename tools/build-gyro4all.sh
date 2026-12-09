@@ -25,7 +25,7 @@ case "${ARCH:-x64}" in
   *) echo "ARCH=${ARCH}: x64 or x86"; exit 1 ;;
 esac
 # A new GyroLib, or a cache configured from another source folder (an older layout, or a copied checkout): reconfigure.
-if ! grep -q "GyroLib-$GYROLIB_VERSION" "$B/CMakeCache.txt" 2>/dev/null ||
+if ! grep -q "$GYROLIB_NAME/" "$B/CMakeCache.txt" 2>/dev/null ||
    ! grep -qiF "CMAKE_HOME_DIRECTORY:INTERNAL=$(cygpath -m "$SRC")" "$B/CMakeCache.txt" 2>/dev/null; then rm -rf "$B"; fi
 "$CMAKE" -S "$SRC" -B "$B" -A "$PLATFORM" "-DCMAKE_PREFIX_PATH=$PREFIX" >/dev/null
 "$CMAKE" --build "$B" --config Release 2>&1 | grep -E "error|warning C|-> " | sed -E 's/\[C:.*\]//'

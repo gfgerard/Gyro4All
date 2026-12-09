@@ -5827,6 +5827,27 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
     (as Unity's `yaw_between_about` does for Outer Wilds); the recenter levels against the surface the same way. The
     turn's math moved from `ue.cpp` into that header (no game access), with unit tests (floor, wall, the pitch limit,
     straight up a wall).
+- 2026-12-05 **Steam Controller 2026: STICK TOUCH gyro activation, and grip sensors under Steam Input** (no version bump).
+  GyroLib offers STICK TOUCH and GRIP SENSOR only for buttons marked `gyrolib.controls.button.N.stick_touch` /
+  `.grip_touch`. SDL 3.4 reports them as plain buttons: Triton (`28DE:1302/1304`, 22 raw buttons) raw 18 = right stick
+  touch, 19 = left, 20 = right grip, 21 = left; mapping `misc3:b19,misc4:b18,misc5:b21,misc6:b20,`. The Steam Deck has the
+  same stick touches and no grips.
+  - Steam Input off: `mark_grip_sensors` became `mark_touch_sensors` (`host.cpp`). It marks the stick touches as well as the
+    grips, on the Steam Controller (2026) and Steam Deck IDs (`28DE:1302..1305`, `28DE:1205`), and checks every SDL gamepad
+    GyroLib opened: the selected one can be Steam's virtual pad (`28DE:1302` too, 11 buttons).
+  - Steam Input on: the game process sees only the virtual pad. GyroLib reads the real controller in its sensor worker
+    (`%LOCALAPPDATA%\GyroLib\runtime\<hash>\gyrolib_sensor_worker.exe`, its own SDL3.dll), where our marking can't reach.
+    GyroLib's SDL patches do the marking there, but the SDL3.dll of GyroLib 1.2.0 to 1.4.1 lacks the three Steam ones: no
+    `R3 touch`, `Grip Sense` or `gyrolib.output.right_pad_pulse` strings. `git apply` run inside another repository's work
+    tree skips `diff --git` patches silently and exits 0, and `build_sdl.ps1` unpacks SDL inside GyroLib's
+    (https://github.com/lud-berthe/GyroLib/issues/4). Our x86 GyroLib build had the same fault.
+  - Fix: GyroLib is now built from source, x64 too (`tools/build-gyrolib-x64.sh`), at a commit of our fork
+    (`tools/gyrolib-sdk.sh`) that applies the patches and moves SDL from 3.4.16 to 3.4.22
+    (https://github.com/lud-berthe/GyroLib/pull/5). The x86 script sets `GIT_CEILING_DIRECTORIES` and checks the DLL.
+  - New log line when a controller has touch sensors: `gyro: touch sensors: sticks 3, grips 3`.
+  - Tested: the earlier approach (a patched SDL 3.4.16 beside a copy of the worker) gave STICK TOUCH in Onimusha: Way of
+    the Sword with a Steam Controller 2026 through its puck, Steam Input on. GyroLib with SDL 3.4.22: DualSense in Cronos,
+    Steam Input on and off, no change. Not yet tested: this build with a Steam Controller, the Steam Deck.
 - 2026-12-08 **`GyroOffHoldMs`** (`host.cpp`, `load_off_buttons`): the hold time of `GyroOffButtons`, 0 to 2000 ms,
   default 200 (the old fixed value); slider in the settings window, applies on save. `StickCameraPassButtons` keeps its
   fixed 200 ms. Not yet run in game.
