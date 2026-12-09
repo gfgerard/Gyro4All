@@ -284,6 +284,9 @@ or gyro to stick.
     of four: `+0x286ba50`, `+0x286ba54` (scripts, set by the native at `exe+0x536d457`), `+0x286ba58` and `+0x286ba5c`
     (seemingly the special abilities). A script's own slow motion at 0.1 would also turn the gyro off. Builds, not yet
     run in game.
+  - 2026-12-09: gyro off while the weapon wheel shows: the time scale `exe+0x286ba58` goes from 1 to 0.1 (the scripts'
+    `+0x286ba54` stays 1; the game's `+0x286ba40` follows it to 0.1). Found by sampling the four scales in the wheel and in
+    play. Builds, not yet run in game.
   - 2026-12-08: gyro off while the game has taken the camera's control away. The shooting range's menu is drawn over the
     updating on-foot camera, with no cursor. Ped factory pointer `exe+0x434a958`, `+8` local ped (vtable `exe+0x2703400`),
     `+0x10a8` player info (vtable `exe+0x2633290`), `+0x274` disabled-controls bits: 0 in play, 0x21 in that menu. Bit 0 is

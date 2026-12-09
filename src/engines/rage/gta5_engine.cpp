@@ -97,6 +97,8 @@ enum { kOnFoot = 0, kVehicle = 2, kVehicleAim = 3, kFirstPerson = 11, kScope = 1
 // The time scale the game's scripts set (float, 1 = normal; the special abilities seem to have one of their own,
 // +0x286ba5c). The character-switch overlay (D-pad down held) sets it to 0.1 (MODLOG 2026-12-08).
 constexpr uintptr_t kScriptTimeScale = 0x286ba54;
+// The weapon wheel (L1 held) sets the next one, +0x286ba58, to 0.1 instead (the scripts' stays 1).
+constexpr uintptr_t kWheelTimeScale = 0x286ba58;
 constexpr float kOverlayTimeScale = 0.1f;
 // The ped factory (pointer) -> the player's ped -> its player info -> what has taken the player's control away (bits; 0
 // in play). Bit 0: the camera's, e.g. 0x21 in the shooting range's menu, drawn over the updating on-foot camera.
@@ -472,13 +474,20 @@ public:
             overlay_ = overlay;
             log("gta5: character-switch overlay %s", overlay ? "shown: the gyro is off" : "hidden");
         }
+        float wheel_scale = 1;
+        const bool wheel = state_ > 0 && mem::rd(g_base + kWheelTimeScale, wheel_scale) &&
+                           std::fabs(wheel_scale - kOverlayTimeScale) < 0.01f;
+        if (wheel != wheel_) {
+            wheel_ = wheel;
+            log("gta5: weapon wheel %s", wheel ? "shown: the gyro is off" : "hidden");
+        }
         const bool control_off = state_ > 0 && camera_control_off();
         if (control_off != control_off_) {
             control_off_ = control_off;
             log("gta5: the game %s", control_off ? "takes the camera's control away (menu, cutscene): the gyro is off"
                                                  : "gives the camera's control back");
         }
-        const bool no_view = driving || overlay || control_off;
+        const bool no_view = driving || overlay || wheel || control_off;
         f.in_game = true;
         f.cursor = cursor_;
         f.view_id = no_view ? 0 : drive_by && !passenger_now ? kDriveByView : 1;
@@ -602,6 +611,7 @@ private:
     bool cursor_ = false;
     bool passenger_ = false;  // riding in a vehicle somebody else drives
     bool overlay_ = false;  // the character-switch overlay is shown
+    bool wheel_ = false;    // the weapon wheel is shown
     bool control_off_ = false;  // the game has taken the camera's control away
     const Camera* shown_ = nullptr;
     uint64_t frames_ = 0;
