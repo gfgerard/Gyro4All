@@ -1663,6 +1663,38 @@ gl_steam* create(HMODULE steam) {
 }
 }  // namespace legacy_steam
 
+// A game that reads its controller through Steam Input's own API with its official in-game layout gets no Steam virtual
+// pad while it has focus, and Steam hides the physical controller from the game's process: GyroLib then sees only its
+// Steam Input endpoint ("Steam Input controller"), with no controls of its own, so the panel can't be used with the
+// controller and its controller settings are missing (Horizon Forbidden West, MODLOG 2026-12-09). Told once, after
+// 5 s in focus like that. Not with Gyro4All's reader for old Steamworks DLLs (Horizon Zero Dawn): it shows the controller.
+void warn_hidden_controller(bool focused) {
+    static ULONGLONG since = 0;
+    static bool told = false;
+    if (told || legacy_steam::g_reader) return;
+    bool steam = false, sdl = false;
+    for (uint32_t i = 0, n = gl_endpoint_count(g_gyro->get()); i < n; ++i) {
+        gl_endpoint e{};
+        if (gl_get_endpoint(g_gyro->get(), i, &e) != GL_OK || !e.connected) continue;
+        steam |= e.source == GL_SOURCE_STEAM;
+        sdl |= e.source == GL_SOURCE_SDL;
+    }
+    const ULONGLONG now = GetTickCount64();
+    if (!focused || !steam || sdl) {
+        since = 0;
+        return;
+    }
+    if (!since) since = now;
+    if (now - since < 5000) return;
+    told = true;
+    log("gyro: Steam Input hides the controller: GyroLib sees only Steam Input's endpoint, no controller of its own "
+        "(the game's official Steam Input layout)");
+    notify::show(L"Gyro4All: Steam Input hides the controller with this game's official layout: the gyro panel can't be "
+                 L"used with the controller and its controller settings are missing. In Steam, choose a gamepad template "
+                 L"for this game, or turn Steam Input off.",
+                 15);
+}
+
 // Game thread, after the SDL poll and before gl_update, once per frame (the game updates Steam once per frame too).
 void poll_steam(uint64_t now_ns) {
     if (!g_steam && !legacy_steam::g_reader) {
@@ -1943,6 +1975,7 @@ void frame() {
         gl_get_gyro_state(g_gyro->get(), &gs);
         const bool camera = view && host.camera_allowed && gs.enabled;
         log_gyro_changes(host.focused, gs);
+        warn_hidden_controller(host.focused);
         // Played back in sensor time while the gyro may turn the camera; otherwise what wasn't played back is dropped.
         // Not Steam's motion: it has no sensor timestamps (GyroLib stamps it on arrival), and played back with the
         // pacer's extrapolation it turned about 1.3 times too far (Horizon Zero Dawn's reader for old Steamworks DLLs,

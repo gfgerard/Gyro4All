@@ -196,20 +196,6 @@ DWORD real_state(DWORD result, XINPUT_STATE* state) {
         state->dwPacketNumber += g_mask_changes.load(std::memory_order_relaxed);
         if (g_real_stick_hide.load(std::memory_order_relaxed)) state->Gamepad.sThumbRX = state->Gamepad.sThumbRY = 0;
         add_stick(state->Gamepad);
-    } else if (g_settings.mode != Off &&
-               (g_stick_x.load(std::memory_order_relaxed) != 0 || g_stick_y.load(std::memory_order_relaxed) != 0)) {
-        // The stick fallback's deflection and the camera-wait touch reach a real XInput controller too while no
-        // translated one is shown: Steam Input's virtual pad, when Steam has the controller and SDL doesn't see it
-        // (Horizon Forbidden West's bow held its camera for seconds without the touch).
-        bool shown;
-        {
-            std::lock_guard lock(g_mutex);
-            shown = g_exposed;
-        }
-        if (!shown) {
-            add_stick(state->Gamepad);
-            state->dwPacketNumber += g_mask_changes.load(std::memory_order_relaxed);
-        }
     }
     return result;
 }

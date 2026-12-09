@@ -27,6 +27,7 @@
 
 #include "engine.hpp"
 #include "fov.hpp"
+#include "hooks.hpp"
 #include "log.hpp"
 #include "mem.hpp"
 
@@ -241,6 +242,46 @@ constexpr const char* kCompAngles =
 constexpr const char* kCompClass = ".?AVThirdPersonPlayerCameraComponent@@";
 constexpr const char* kOrbitClass = ".?AVCameraOrbitFollow@@";
 constexpr uint32_t kCompFov = 0xE0;  // float degrees, the camera component's current FOV (see read_comp_frame)
+// Horizon Forbidden West's camera update reads the right stick from the game's input (mov r8d,1; lea rdx,[rsp+..];
+// mov rcx,rbx; call get_stick; ... vmulps xmm1,xmm0,[rax]; vmovups [rdi+0x130],xmm1, exe+0x118B54D, MODLOG 2026-12-09)
+// and holds the camera after a mode change (L2 aims) until it moves. The getter is hooked (stick_touch) so that a touch
+// reaches the camera whatever the controller and its route (Steam Input actions, XInput, native HID): the component's
+// copy (+0x130) is rewritten from it every frame before use.
+constexpr const char* kStickRead =
+    "41 B8 01 00 00 00 48 8D 54 24 ?? 48 8B CB E8 ?? ?? ?? ?? C5 F8 28 C7 C5 C0 C6 C7 00 C5 F8 59 08 C5 F8 11 8F";
+constexpr ULONGLONG kStickTouchMs = 150;
+
+namespace stick_touch {
+using GetStick_t = float*(__fastcall*)(void* input, float* out, int stick);
+GetStick_t g_original = nullptr;
+std::atomic<ULONGLONG> g_until{0};
+std::atomic<float> g_x{0}, g_y{0};
+
+float* __fastcall hk_get_stick(void* input, float* out, int stick) {
+    float* r = g_original(input, out, stick);
+    if (stick == 1 && r && GetTickCount64() < g_until.load(std::memory_order_relaxed) && r[0] * r[0] + r[1] * r[1] < 0.04f) {
+        r[0] = g_x.load(std::memory_order_relaxed);
+        r[1] = g_y.load(std::memory_order_relaxed);
+    }
+    return r;
+}
+
+bool install() {
+    const auto hits = find(kStickRead);
+    if (hits.size() != 1) {
+        log("decima: the camera's right-stick read not found (%zu match(es)): no touch when the camera holds", hits.size());
+        return false;
+    }
+    const uintptr_t target = hits[0] + 19 + at<int32_t>(hits[0] + 15);
+    if (!hooks::hook_function(reinterpret_cast<void*>(target), reinterpret_cast<void*>(&hk_get_stick),
+                              reinterpret_cast<void**>(&g_original))) {
+        log("decima: the right-stick read %s not hooked: no touch when the camera holds", mem::module_offset(target).c_str());
+        return false;
+    }
+    log("decima: the camera's right-stick read %s hooked (touch when the camera holds)", mem::module_offset(target).c_str());
+    return true;
+}
+}  // namespace stick_touch
 
 struct CompAngles {
     uint32_t pitch = 0, heading = 0;
@@ -634,6 +675,7 @@ public:
                          : ds2_ ? true
                          : nixxes_ ? find_comp_angles(comp_angles_)
                                    : find_layout(layout_);
+            if (nixxes_ && found_) stick_hooked_ = stick_touch::install();
         }
         if (hzd_) return read_hzd_frame();
         if (ds2_) return read_ds2_frame();
@@ -793,8 +835,22 @@ private:
         const double lim = kHzdPitchLimit * kRad;
         p = static_cast<float>(std::clamp(p + pitch * kRad, -lim, lim));
         h = static_cast<float>(h - yaw * kRad);
-        return quiet_write(mode_ + comp_angles_.pitch, &p, sizeof p) &&
-               quiet_write(mode_ + comp_angles_.heading, &h, sizeof h);
+        const bool ok = quiet_write(mode_ + comp_angles_.pitch, &p, sizeof p) &&
+                        quiet_write(mode_ + comp_angles_.heading, &h, sizeof h);
+        // Horizon Forbidden West: once the gyro turns while the camera holds after a mode change, a right-stick touch
+        // toward the turn (kStickRead, stick_touch).
+        if (ok && stick_hooked_ && (pitch != 0 || yaw != 0) && holds_ != touched_hold_ &&
+            GetTickCount64() < hold_until_) {
+            touched_hold_ = holds_;
+            const double n = std::max(std::fabs(yaw), std::fabs(pitch));
+            stick_touch::g_x = static_cast<float>(0.3 * yaw / n);
+            stick_touch::g_y = static_cast<float>(0.3 * pitch / n);
+            stick_touch::g_until = GetTickCount64() + kStickTouchMs;
+            if (touch_logs_++ < 3)
+                log("decima: the camera holds after a mode change: a %llu ms right-stick touch (%.2f %.2f)", kStickTouchMs,
+                    stick_touch::g_x.load(), stick_touch::g_y.load());
+        }
+        return ok;
     }
 
     EngineFrame read_hzd_frame() {
@@ -938,6 +994,9 @@ private:
     ULONGLONG left_until_ = 0, hold_until_ = 0;
     uintptr_t comp_ = 0;
     uint32_t holds_ = 0;
+    uint32_t touched_hold_ = 0;  // the hold the right-stick touch was given in (apply_comp)
+    bool stick_hooked_ = false;
+    int touch_logs_ = 0;
 };
 
 }  // namespace

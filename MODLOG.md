@@ -12,15 +12,116 @@ or gyro to stick.
   Avalon (Unity); Steam Controller STICK TOUCH activation (also under Steam Input), flick stick under Steam Input,
   configurable sensitivity profile trigger thresholds, gyro off button hold time, zoom compensation on by default where
   the game supports it, the Steam Input mouse fix for DX12 games that capture the mouse through DirectInput or Raw
-  Input, GTA V hotfixes, and the real-XInput stick output below (not tested in game yet).
+  Input, and GTA V hotfixes.
 
-- 2026-12-09 **Horizon Forbidden West under Steam Input: the bow (L2) held its camera for seconds again. Fix written,
-  not tested in game.** With a Steam Controller (`28DE:1304`) under Steam Input, SDL loses the pad (`xinput: not shown:
-  no controller`, `motion source 2`), so `xinput::set_buttons` gets no pad and `g_real_filter` stays off. `real_state`
-  only added the stick output (stick fallback, the camera-wait touch of `camera_waits_for_stick`) under that filter, so
-  the 100 ms touch never reached Steam's virtual XInput pad, the one the game reads. Fix (`xinput.cpp`, `real_state`):
-  while no translated controller is shown and `XInput` isn't `0`, a non-zero stick output is added to real XInput slots
-  too, with the packet number bumped.
+- 2026-12-09 **Horizon Forbidden West under Steam Input: the bow (L2) held its camera for seconds again.**
+  - Steam Controller (`28DE:1304`) under Steam Input: SDL loses the pad (`xinput: not shown: no controller`,
+    `motion source 2`).
+  - First fix, which was the wrong route and is reverted: the camera-wait touch of `camera_waits_for_stick` was added to
+    real XInput slots without the `g_real_filter` (`xinput.cpp`, `real_state`), for Steam's virtual XInput pad. It did
+    nothing: the 1.15.0 log shows `real XInput controllers in slots 0x0` while the game has focus, and `0x1` only while
+    it doesn't. HFW reads the controller through its own Steam Input API (`SteamAPI_SteamInput_v006`): Steam gives it
+    no virtual pad.
+  - Fix (`host.cpp`), not tested in game: on the accessor route (`legacy_steam::bind_accessor`), the game's
+    `ISteamInput` gets the old route's private vtable too (`hook_game_reads`: digital and analog action data). Its
+    action reads are now held back under the panel, and the camera-wait touch reaches them. The game's action names
+    aren't known: `right_stick_action` takes an analog action read during a touch whose origins in the current action
+    set (`GetCurrentActionSet`, `GetAnalogActionOrigins`) include `GetActionOriginFromXboxOrigin(k_EXboxOrigin_RightStick_Move
+    = 18)`. Each action is judged once, and again a second later while it isn't the right stick; it is logged when
+    found. The pad route's touch still goes out unless the game reads Steam Input only (Horizon Zero Dawn).
+  - This hooks every game on GyroLib's Steam reader, not only HFW.
+  - To check in a log: `Steam Input: the game's action reads hooked` and `the game's right-stick action`.
+  - First in-game log: the game reads through the hooked object (about 9000 digital and 200 analog reads a second),
+    and the panel holds them back. But no right-stick action was found. With a Steam Controller (2026),
+    `GetActionOriginFromXboxOrigin(RightStick_Move)` gives `558` (`SteamController2026_RightPad_Swipe`), while the
+    game's camera action (handle 2) is bound to `366` (`SteamDeck_RightStick_Move`; its movement action, handle 1, to
+    `359`, `SteamDeck_LeftStick_Move`). Origin values come from counting Steamworks.NET's `EInputActionOrigin`
+    (`XBoxOne_A` = 114, `SteamDeck_A` = 333, `SteamController2026` from 542).
+  - Fix: an origin counts as the right stick when it is Steam's Xbox mapping, or `XBoxOne_RightStick_Move`
+    (132), `XBox360_RightStick_Move` (171) or `SteamDeck_RightStick_Move` (366), or when
+    `TranslateActionOrigin(k_ESteamInputType_XBoxOneController = 3, origin)` gives 132. The active action set layers
+    (`GetActiveActionSetLayers`) are searched too. The first 16 actions judged are logged with their origins, names and
+    Xbox One translations (each once, unless it becomes the right stick).
+  - In game (Steam Controller 2026, Steam Input on): `the game's analog action 2: origins set 366 'Right Stick Movement'
+    (Xbox One 132) ...: the camera-wait touch goes there`, and the bow (L2) aims with the gyro right away.
+    `TranslateActionOrigin` exists in the game's `steam_api64.dll` and confirms the counted values (366 -> 132,
+    359 -> 126).
+  - The fix depends on the layout. With a community template whose gyro is "gyro to mouse" (official layout: the game's
+    "Gyroscopic look" action), the game's Steam Input actions read `active 0` and `GetCurrentActionSet` gives 0 (`no
+    current action set`). Steam shows a virtual XInput pad instead (`real XInput controllers in slots 0x1`), and the
+    injected mouse is blocked by the Steam mouse row's Convert.
+  - The camera-wait touch is added to that XInput pad (`xinput: stick output -0.13 -0.50 on a real XInput controller:
+    added (RX -5425 RY -15769 ...)`), at 0.3 and then at 0.5 for 150 ms (`kNudge`, `kNudgeNs` raised for this). The
+    game still holds the camera. Its exe references `Windows.Gaming.Input` (Gamepad, RawGameController) and
+    `GameInput`. The XInput reads that log those lines may be SDL's own (Gyro4All hooks `xinput1_4`'s exports
+    process-wide). Probably the game reads Steam's virtual pad through Windows.Gaming.Input, which Gyro4All doesn't
+    change. Not confirmed.
+  - The hook measured the touch window with `g_now_ns`, which only advances on new Steam frames (new motion data). It
+    now uses `SDL_GetTicksNS()`.
+  - Decima-side release (`decima_engine.cpp`, `stick_touch`), found with a read-only 60 Hz sampler of the component and
+    its heap children around L2 presses:
+    - The component's float `+0x15C` counts seconds since the last camera input. The camera update
+      (`exe+0x118B932..0x118B982`) adds dt while `+0x130` (right stick, x + right) and `+0x140` (mouse) are below 0.001
+      squared length, and sets 0 otherwise; `+0x158`/`+0x150` do the same for the movement vector `+0x120`. It drops to 0
+      exactly on the stick touches that ended the hold. Writing 0 there from the frame hook did nothing (recomputed
+      every frame). Writing a touch into `+0x130` did nothing either: the update overwrites it before use with the
+      game's stick read.
+    - Dead end: the `+0x150..+0x164` reads at `exe+0x124EA28` belong to a settings resource (scaled by constants, state
+      at `+0x4B0`/`+0x4B4` of another object), not the component.
+    - The stick read: `mov r8d,1; lea rdx,[rsp+50h]; mov rcx,rbx; call get_stick; ... vmulps xmm1,xmm0,[rax];
+      vmovups [rdi+130h],xmm1` at `exe+0x118B54D` (one match, `kStickRead`); `get_stick` = `exe+0x1364480`
+      `(input, float4* out, int stick)`, stick 1 = camera, returns `out`. It is hooked inline (MinHook): after a camera
+      mode change, once the gyro turns, it returns a 0.3 touch toward the turn for 150 ms when the real stick is centred.
+      This releases the bow's hold under the gyro-to-mouse template, independent of the input route.
+  - Panel under the official layout (also in 1.14.0): while the game has focus, Steam hides the pad from SDL (`panel:
+    its controller navigation comes from no controller`), and GyroLib's runtime reader gives motion only; there is no
+    `SDL_GAMECONTROLLER_IGNORE_DEVICES` list then (`unhide_steam_controller` logs nothing), unlike the templates.
+    Tried and reverted: Gyro4All's provider reader in place of `gl_steam_runtime`, with controls from the actions the game
+    reads (each one's first origin through `TranslateActionOrigin` to the Xbox One, whose origins are `EXboxOrigin + 114`).
+    37 actions came out bound to buttons (`00007f8f`) and the d-pad navigated the panel, but no action has Options or
+    Create/touchpad in the current set (20 read with no origin: `1`-`4`, `1d`-`26`, `28`, `29`), so no pad shortcut,
+    and GyroLib still saw a "Steam Input controller", not the Steam Controller and its sensors.
+  - What GyroLib's in-game SDL sees under the templates is Steam's virtual XInput pad (GUID `0300fa67de280000ff11...`,
+    product `0x11FF`, reported with the controller's `28DE:1302`), never the physical HID device: a `CreateFileW` hook in
+    `SDL3.dll` logged no `vid_28de` open at all, in focus or not (diagnostic removed). Under the official layout Steam
+    makes no virtual pad while the game has focus (XInput `slots 0x0`), so SDL has nothing; the ignore list is there too
+    and `unhide_steam_controller` still unhides `1302`/`1304`.
+  - A desktop SDL process sees the physical controller meanwhile (`tools/gyroprobe` with HFW in front: "Steam
+    Controller", gyro, ~80 samples/s). GyroLib's isolated reader (`gyrolib_sensor_worker`, bundled in `gyrolib.dll`,
+    started through the desktop launch API without Steam's variables) is one, but `gl_sdl_poll` started it only for a
+    Steam pad without a gyro (`needs_motion`), and registered its controllers as motion companions (left out of the
+    panel's list).
+  - GyroLib fork, branch `sensor-worker-without-sdl-pad` (from `dfd6193`, `src/sdl.cpp`, `src/sensor_process.cpp`): the
+    reader also starts when the host's SDL has no pad and Steam's overlay is loaded (`steam_host`), and then registers
+    its controllers as full controllers (`standalone`). In game (Steam Controller 2026, official layout, Steam Input
+    on): the panel lists and selects "Steam Controller" (beside the "Steam Input controller"), with its touch sensors;
+    gyro, panel navigation and the pad shortcut work. While such a controller is connected, the host's Steam Input
+    endpoints (the same controllers) are left out of the panel's list (`panel_devices`) and of the automatic selection
+    (`core.cpp`, `standalone_reader_connected`); GyroLib's 51 tests pass. Not yet pinned: `tools/gyrolib-sdk.sh` still
+    names `dfd6193`. In game: only "Steam Controller" listed. Its controllers are also marked as under Steam Input
+    (`gl_set_endpoint_steam_input`): the panel's "Steam Input mouse" row needs the selected controller to be one
+    (`steam_input_available`), and it had gone with the SDL-source controller; it is back in game.
+  - Steam's mouse (trackpad as mouse) then passed through Block and Convert: `steammouse.cpp` took it only for
+    `legacy_steam` or an in-game SDL pad with a Steam handle, and there is none (`steam mouse: passes through (the
+    controller isn't under Steam Input)`). GyroLib branch: `gl_selected_device_steam_input` (additive export, the row's
+    own condition); `steammouse.cpp` takes the mouse when it is 1 too. In game: Block and Convert hold (the game's
+    prompts stay on the controller). Gyro4All now needs that export: pin the branch commit before building on CI.
+  - Review fixes. GyroLib branch: the standalone reader starts only after 3 s without any SDL controller (it could start
+    in any Steam game during SDL's first enumeration, or with no controller yet, and never stopped); it stops when no
+    longer needed (SDL sees a controller) and restarts when its role changes (standalone, motion companion), since its
+    endpoints are registered by role. Gyro4All: the temporary diagnostics are gone (XInput stick output, the game's
+    Steam Input read counters, the reads during a touch). `xinput.cpp` no longer adds the stick output to a real XInput
+    controller that isn't the selected one (the 8a86eae hotfix): the Decima stick read hook covers Horizon Forbidden
+    West on every route. In game with a non-official Steam layout too (Steam's mouse converted).
+  - Outcome: all of the Steam Input side is reverted, as too wide for its benefit (the standalone reader starts on a
+    heuristic, Steam's overlay plus no SDL controller, in any Steam game). Gone: the GyroLib branch (kept as a stash in
+    the fork, not pinned; `tools/gyrolib-sdk.sh` stays on `dfd6193`), and in Gyro4All the accessor route's action hooks,
+    `right_stick_action`, the Steam Input touch and its 0.5 / 150 ms (back to 0.3 / 100 ms), and the
+    `gl_selected_device_steam_input` use in `steammouse.cpp`. Kept: the Decima stick read hook (the bow fix, every
+    layout) and the removal of the 8a86eae XInput hotfix. New: `warn_hidden_controller` (`host.cpp`): while the game
+    has focus, GyroLib sees a Steam Input endpoint and no SDL controller for 5 s (not with the old-Steamworks reader,
+    Horizon Zero Dawn), a notice once per session: the official layout hides the controller; choose a gamepad
+    template or turn Steam Input off. In game: shown with the official layout, not with a template.
 
 - 2026-12-08 **DX12 panel closing by itself (GTA V Enhanced): fix written, not tested in game.** GyroLib's DX12 overlay
   closes the panel when the owner thread publishes nothing for 250 ms. On some PCs the game's message loop stalls longer
