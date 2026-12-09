@@ -30,6 +30,7 @@
 | Alan Wake Remastered | ✅ Works (tested on the Epic version) | Northlight | x64 | Install next to `Game_f_x64_EOS.exe` in the game's main folder. |
 | Alien: Isolation | ✅ Works | Cathode | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install next to `AI.exe` in the game's main folder. |
 | AMID EVIL | ✅ Works | Unreal Engine 4 | x64 | Install next to `AmidEvil-Win64-Shipping.exe`, in the game's `Binaries\Win64` folder. |
+| Atomic Heart | ✅ Works (tested on the Steam version) | Unreal Engine 4 | x64 | Install in `AtomicHeart\Binaries\Win64`, next to `AtomicHeart-Win64-Shipping.exe`. |
 | Battle Shapers | ✅ Works | Unity (Mono) | x64 | Install next to `BattleShapers.exe` in the game's main folder. Needs the profile provided. |
 | Battlefield 4 | ✅ Works (tested on the EA app version, Game Pass) | Frostbite 3 | x64 | Install next to `bf4.exe` in the game's main folder. Turn off the EA app's in-game overlay for the game (it freezes on start otherwise). Move the right stick once in game to start the gyro. On foot only so far (vehicles not tested). Campaign only: never play multiplayer with it (PunkBuster). |
 | Battlefield Hardline | ✅ Works (tested on the EA app version, Game Pass) | Frostbite 3 | x64 | Install next to `bfh.exe` in the game's main folder. Move the right stick once in game to start the gyro (again after cutscenes). Off in vehicles. Campaign only: never play multiplayer with it (PunkBuster). |
@@ -104,6 +105,7 @@
 | Outer Wilds | ✅ Works (tested on the Steam version) | Unity 2019 (Mono) | x64 | Install next to `OuterWilds.exe` in the game's main folder. Gyro off at the ship's flight console (the right stick turns the ship there); ship free look not covered. |
 | The Outer Worlds: Spacer's Choice Edition | ✅ Works | Unreal Engine 4.27.2 | x64 | Native DualSense support: Gyro4All leaves the controller to the game. |
 | Pacific Drive | ✅ Works | Unreal Engine 4.27 | x64 | Gyro on foot **and** in the car. |
+| Palworld | ✅ Works (tested on the Steam version) | Unreal Engine 5 | x64 | Install in `Pal\Binaries\Win64`, next to `Palworld-Win64-Shipping.exe`. |
 | PAYDAY 3 | ✅ Works | Unreal Engine 5.5.4 | x64 | ✅⚠️ **Always-online co-op game: use at your own risk**, in private or solo lobbies only. Its profile lets the gyro follow the camera during actions that take it over. |
 | The Planet Crafter | ✅ Works (tested on the demo) | Unity (Mono) | x64 | Install next to `Planet Crafter.exe` in the game's main folder. |
 | PowerWash Simulator | ✅ Works | Unity (IL2CPP) | x64 | Install next to `PowerWashSimulator.exe` in the game's main folder. |
