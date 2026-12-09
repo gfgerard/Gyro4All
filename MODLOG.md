@@ -71,6 +71,13 @@ or gyro to stick.
   file to its own defaults (off) before reading it. The panel's reset also returns to GyroLib's default, off. Not yet run
   in a game.
 
+- 2026-12-07 **Valheim 1.0.32 (Steam public build 27032906, Unity Mono, x64).** The game rebuilds
+  `Camera.main` from the local player's eye rotation. The probe verified `Player.m_lookPitch` at
+  -1 field unit per degree up. `Character.m_lookYaw`, inherited by `Player`, tracks world yaw
+  as a quaternion. The candidate `Player.m_eye` Transform did not keep a yaw write. The
+  `Player.SetMouseLook` pitch limit is ±89°. The profile takes the `Player` whose
+  `IsOwner()` holds (`ObjectCondition=`: other players would also be `Player(Clone)`; not tested in co-op) and turns it
+  while `TakeInput()` holds.
 - 2026-12-07 **Tainted Grail: The Fall of Avalon (Steam, v1.31; Unity 6000.3.21f1, Mono, HDRP, Cinemachine): works in
   first person with a hand-written `[Unity]` profile** (`profiles/Fall of Avalon.ini`). One code change, for BepInEx (below).
   - Install: next to `Fall of Avalon.exe`. No anti-cheat files; the game's own file check at start doesn't mind
