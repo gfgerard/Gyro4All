@@ -78,6 +78,9 @@ UnityProfile load_unity_profile(const std::wstring& path) {
     profile.yaw_object = split(setting(path, L"YawObject"), '.');
     const std::string look = setting(path, L"Look");
     if (!parse_look(look, profile.look)) log("unity: profile: Look=%s ignored (a malformed condition)", look.c_str());
+    const std::string object_condition = setting(path, L"ObjectCondition");
+    if (!parse_look(object_condition, profile.object_condition))
+        log("unity: profile: ObjectCondition=%s ignored (a malformed condition)", object_condition.c_str());
     const std::string zoom = trim(setting(path, L"ZoomReference"));
     if (!zoom.empty()) {
         char* end = nullptr;
@@ -102,6 +105,10 @@ UnityProfile load_unity_profile(const std::wstring& path) {
     }
     const int parent = std::atoi(setting(path, L"YawParent").c_str());
     if (parent >= 1 && parent <= 16) profile.yaw_parent = parent;
+    if (profile.path.empty() && profile.yaw_parent == 0 && profile.yaw_path.empty()) {
+        profile.yaw_path = split(setting(path, L"YawQuaternionPath"), '.');
+        profile.yaw_quaternion = !profile.yaw_path.empty();
+    }
     const std::string pitch_transform = setting(path, L"PitchTransform");
     profile.pitch_transform = pitch_transform == "1" || pitch_transform == "true";
     const std::string yaw_from_camera = setting(path, L"YawFromCamera");

@@ -6,7 +6,7 @@
 
 namespace gyro4all::unity {
 
-// Look=: one condition, a path to a bool (a field, or a property read through its getter), negated with a leading '!'.
+// Look= and ObjectCondition=: one condition, a path to a bool (a field, or a property read through its getter), negated with a leading '!'.
 struct LookCondition {
     std::vector<std::string> path;
     bool negate = false;
@@ -25,13 +25,17 @@ struct UnityProfile {
     std::string camera_field;     // CameraField: path to the Camera (FOV, follow check); "" = Camera.main
     std::vector<std::string> path;        // PitchYawPath: a value type with float pitch and yaw fields
     std::vector<std::string> pitch_path;  // PitchPath: a float
-    std::vector<std::string> yaw_path;    // YawPath: a float
+    std::vector<std::string> yaw_path;    // YawPath: a float, or YawQuaternionPath: a UnityEngine.Quaternion
+    bool yaw_quaternion = false;
     // PitchObject=/YawObject=: a path to a Unity object (component or GameObject) whose Transform holds the angle, for
     // games whose look state is a Transform the game reads back every frame and isn't the camera or one of its parents
     // (MOUSE: P.I. For Hire: the camera rig's pitch, the character controller's yaw; the camera follows through
     // Cinemachine). Used when PitchPath= (YawPath=, YawParent=) is empty.
     std::vector<std::string> pitch_object;
     std::vector<std::string> yaw_object;
+    // ObjectCondition=: conditions, as in Look=, that tell the ObjectType instance from others of its class (Valheim's
+    // local player among the Player objects). An instance for which they don't hold is never used.
+    std::vector<LookCondition> object_condition;
     // Look=: comma-separated conditions on ObjectType's object; the gyro turns the view only while all of them hold (the
     // game's own "can look" state, e.g. its Look input action's enabled, off in menus, dialogue and cutscenes).
     std::vector<LookCondition> look;

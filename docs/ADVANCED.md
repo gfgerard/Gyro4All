@@ -519,6 +519,7 @@ YawPath=_state.yaw
 | `YawObjectType` | `YawPath`'s class, when yaw lives in another object than pitch. |
 | `ObjectName`, `YawObjectName` | Optional: the name of the GameObject the `ObjectType` (`YawObjectType`) instance sits on, when the game has several instances of the class (Neon White: one `MouseLook` per axis, so `YawObjectType` repeats the class). Default: the first instance whose paths resolve. |
 | `PitchPath`, `YawPath` | Paths to two float fields. |
+| `YawQuaternionPath` | A writable `UnityEngine.Quaternion` field that stores the player's heading. Each gyro turn rotates it around world up, in degrees. Valheim uses `m_lookYaw` with `PitchPath=m_lookPitch`. |
 | `PitchYawPath` | Instead of those: a path to a value type with float `pitch` and `yaw` fields (`_cameraMode.DebugGetInstanceData(@).pitchYaw`). |
 | `PitchPerDegree`, `YawPerDegree` | The value's units for one degree up and right. Default `-1` and `1`: degrees, with pitch counting down. Radians are `0.0174533`; a negative number runs the other way. |
 | `YawParent` | Instead of `YawPath`: yaw turns the Transform this many levels above the camera (the player's body, or a head or pivot between the camera and the body). Alone, without `ObjectType`, pitch stays on the camera's own Transform. |
@@ -530,6 +531,7 @@ YawPath=_state.yaw
 |---|---|
 | `CameraField` | Optional path to the `Camera` (its FOV, and whether it follows the gyro). Default `Camera.main`. |
 | `PitchLimit` | Optional limit up and down, in degrees. Without it the generic view learns the game's clamp from how the game pulls the camera back, and a profile's value stops at 89. |
+| `ObjectCondition` | Optional conditions, written as in `Look`, that tell the right `ObjectType` instance from the others: one for which they don't hold is skipped (Valheim: `IsOwner()`, the local player among several `Player` objects). For lasting differences; states that come and go, like menus, go in `Look`. |
 | `Look` | Optional comma-separated conditions on `ObjectType`'s object that must all be true for the gyro to turn (`!` in front negates one). Usually the game's own "can look" state: `Look=gameObject.activeInHierarchy, inputs._controls.m_Player_Look.enabled` (off in menus, dialogue and cutscenes). A part `Name()` calls a method with no arguments, e.g. `player.GetPDA().isInUse`. The log says `unity: gameplay view off: <condition> is false`. |
 | `ZoomReference` | Optional unzoomed FOV for zoom compensation: a path to the game's own float (`cameraFovController._baseVerticalFOV`) or a number. Default: `ZoomReferenceFOV=` (horizontal) from `[Gyro4All]`. |
 | `ZoomReferenceAxis` | `Vertical` or `Horizontal`: which axis `ZoomReference` is in. `Camera.fieldOfView` is always vertical, but a game may keep its own FOV horizontal whatever the field's name, as MOUSE's `_baseVerticalFOV` does (105 horizontal, 72.5 vertical at 16:9). Empty: told from the camera while you play unzoomed (about 30 frames where the camera's FOV equals it in one axis; no zoom compensation until then). The log says `unity: ZoomReference 105.0 is horizontal ...`, or `... check the profile` when this key contradicts what the camera shows. |
