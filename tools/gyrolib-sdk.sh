@@ -1,9 +1,6 @@
 # Sourced by the dependency, build and deploy scripts: the GyroLib this project builds and ships with. Its source at a
 # pinned commit, built by tools/build-gyrolib-x64.sh and tools/build-gyrolib-x86.sh.
-# Our fork for now: the SDL3.dll inside the official 1.4.1 gyrolib.dll lacks GyroLib's Steam controller patches, so stick
-# touch and grip sensors are missing (https://github.com/lud-berthe/GyroLib/pull/5). Go back to lud-berthe/GyroLib once
-# it has that fix.
-GYROLIB_VERSION=1.4.1
+GYROLIB_VERSION=1.4.2
 GYROLIB_REPO=https://github.com/gfgerard/GyroLib
 GYROLIB_COMMIT=dfd6193056870bcc9b08bc9bb89a59d0f42c8fd5
 GYROLIB_NAME="GyroLib-$GYROLIB_VERSION-${GYROLIB_COMMIT:0:7}"
