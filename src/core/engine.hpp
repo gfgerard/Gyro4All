@@ -173,8 +173,10 @@ public:
     // The engine reports menus and pauses (EngineFrame in_game/paused/cursor/view_id). False: GyroLib's "menus only"
     // automatic calibration would never run, so the core makes it "any time".
     virtual bool sees_menus() const { return true; }
-    // After apply: gyro_deg = |yaw| + |pitch| actually written this frame (0 if none).
-    virtual void after_frame(double /*gyro_deg*/) {}
+    // After apply: gyro_deg = |yaw| + |pitch| actually written this frame (0 if none). follow_share (0..1): the part of
+    // that write a follow check may judge as the gyro's. Steam Input's mouse under Convert movement is left out: an
+    // always-on gyro-to-mouse keeps turning through moments the camera ignores writes, which falsely started AutoProbe.
+    virtual void after_frame(double /*gyro_deg*/, double /*follow_share*/) {}
     // Periodic status: the scene part of the status line ("view=... pc=..."), then any detail lines of its own.
     virtual std::string status_scene() const = 0;
     virtual void status_details() {}

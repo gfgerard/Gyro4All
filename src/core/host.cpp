@@ -2107,7 +2107,10 @@ void frame() {
         if (g_engine->recenter(g_recenter_fraction)) g_applied_this_frame = true;
         else log("recenter: view %u rotation not written, request dropped", f.view_id);
     }
-    g_engine->after_frame(gyro_deg);
+    // Convert movement's share of the yaw asked for: the follow check judges the gyro's (and stick camera's) turn only.
+    const double own_yaw = std::abs(yaw + stick_yaw), convert_yaw = std::abs(mouse_yaw);
+    const double follow_share = convert_yaw > 0 ? own_yaw / (own_yaw + convert_yaw) : 1.0;
+    g_engine->after_frame(gyro_deg, follow_share);
 
     const ULONGLONG now = GetTickCount64();
     if (now >= g_next_status) {

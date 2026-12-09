@@ -5,6 +5,17 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-10 **Convert movement no longer starts AutoProbe by itself.**
+  - Under GyroLib's `input.steam_mouse` = Convert movement, Steam's mouse turn joins the gyro's in one write
+    (`host.cpp`, `turn_yaw = yaw + stick_yaw + mouse_yaw`), and both follow checks (Unreal `follow_check`, Unity
+    `follow_result`) counted the whole written yaw as the gyro's. Steam's gyro-to-mouse is usually always on, so it kept
+    "turning" through moments the camera ignores writes (pawn, no pause, no cursor), which gave three ignored windows
+    in a row: "the camera stopped following the gyro" and AutoProbe started (the probe key ended it).
+  - Fix: `Engine::after_frame(gyro_deg, follow_share)`. The host passes the share of the yaw that isn't Convert's
+    (`|yaw + stick_yaw| / (|yaw + stick_yaw| + |mouse_yaw|)`, 1 without Convert); Unreal and Unity scale the judged yaw
+    by it. A turn from Convert alone is never judged; the stick camera stays judged as before.
+  - Not yet verified in game: builds x64 and x86, 1725 / 1705 checks pass.
+
 - 2026-12-09 **1.15.0** (MSVC 14.51, 1725 checks pass; `Gyro4All-v1.15.0.zip`). Since 1.14.0: GyroLib 1.4.2; new
   engine modules and games: GTA IV: The Complete Edition, GTA V Enhanced, Mafia II: Definitive Edition (Illusion Engine),
   Mafia: Definitive Edition (Fusion Engine), Far Cry 3 and 4 (Dunia Engine), Marvel's Spider-Man Remastered and Miles

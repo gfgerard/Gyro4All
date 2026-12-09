@@ -923,9 +923,9 @@ public:
         return delta == 0 || unreal::apply(*g_view, g_scene, delta, 0);
     }
 
-    void after_frame(double gyro_deg) override {
+    void after_frame(double gyro_deg, double follow_share) override {
         camera_match_frame(g_scene, g_view, g_write.yaw, g_write.pitch, g_write.failed, g_write.rewritten);
-        follow_check(g_scene, g_view, gyro_deg > 0 ? std::abs(g_write.yaw) : 0);
+        follow_check(g_scene, g_view, gyro_deg > 0 ? std::abs(g_write.yaw) * follow_share : 0);
         if (probe_on()) auto_probe(g_scene);
     }
 

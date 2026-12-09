@@ -347,7 +347,7 @@ public:
     }
 
     // A frame without a gyro turn right after a cut still carries it (a flick's turn ends while the body catches up).
-    void after_frame(double) override {
+    void after_frame(double, double) override {
         const bool applied = applied_;
         applied_ = false;
         if (applied || !wrote_cam_ || cursor_) return;

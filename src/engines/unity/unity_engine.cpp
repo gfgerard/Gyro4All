@@ -818,8 +818,8 @@ public:
         return true;
     }
 
-    void after_frame(double gyro_deg) override {
-        const double gyro_yaw = gyro_deg > 0 ? std::abs(last_write_yaw_) : 0;
+    void after_frame(double gyro_deg, double follow_share) override {
+        const double gyro_yaw = gyro_deg > 0 ? std::abs(last_write_yaw_) * follow_share : 0;
         last_write_yaw_ = 0;
         const bool judge = gameplay_ && (!probe_active() || probe_watching_quietly());
         const bool profile = g_profile.enabled();
