@@ -59,22 +59,31 @@
 | ELEX II | ✅ Works (tested on the Steam version) | Genome | x64 | Install in `system`, next to `ELEX2.exe`, renamed to `version.dll` (tested that way). Steam's DirectX 11 mode starts a separate copy of the game: install there too, in `ELEX2DX11\system` (tested). *Ranged aim* view in the panel while the game is in aim mode, e.g. holding LB; gyro only while aiming: *Default* tab's Activation Mode Off, *Ranged aim* Always on |
 | EVERSPACE | ✅ Works | Unreal Engine | x64 | Install next to `RSG-Win64-Shipping.exe`. |
 | EVERSPACE 2 | ✅ Works | Unreal Engine 5 | x64 | Install in `ES2\Binaries\Win64`, next to `ES2-Win64-Shipping.exe`. |
+| Far Cry 3 | ✅ Works (tested on the Steam version) | Dunia 2 | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install in `bin`, next to `farcry3.exe` and `farcry3_d3d11.exe`. Apply the [4GB patch](https://ntcore.com/4gb-patch/) to the exe you play with: without it the game runs out of memory and crashes when loading a save. |
+| Far Cry 4 | ✅ Works (tested on the Steam version) | Dunia 2 | x64 | Install in `bin`, next to `FarCry4.exe`. If the game closes on start, load Gyro4All through the x64 [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) instead (`winmm.dll` renamed to `gyro4all.asi`).|
 | The Forest | ✅ Works | Unity (Mono) | x64 | Install next to `TheForest.exe` in the game's main folder. Single-player only: never play multiplayer with it. |
 | Gears of War: E-Day (Game Pass) | ⚠️ Campaign only, **with EasyAntiCheat disabled**. Only usable with "snap" aim assist | Unreal Engine 5.6.1 | x64 | Install in `Binaries\WinGDK`. The gyro starts a few seconds after the main menu appears. Never play online with it. |
 | Ghostrunner | ✅ Works | Unreal Engine 4.26.2 | x64 | |
 | Ghostrunner II | ✅ Works | Unreal Engine 4.27.2 | x64 | |
 | Ghostwire: Tokyo | ✅ Works | Unreal Engine 4.27.2 | x64 | |
+| GTA IV: The Complete Edition | ✅ Works (tested on the Steam version) | RAGE | x86 | 32-bit: use the **x86** release. Needs win32 [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) (included in FusionFix): next to `GTAIV.exe`, the ASI Loader's DLL named `dinput8.dll` and Gyro4All's `winmm.dll` renamed to `gyro4all.asi`. Gyro off while driving; drive-by shooting has its own *Drive-by* view (hold L1). |
+| GTA V Enhanced | ✅⚠️ Story Mode only, **with BattlEye disabled** (tested on the Steam and Epic versions) | RAGE | x64 | Install next to `GTA5_Enhanced.exe` in the game's main folder. Turn BattlEye off in the Rockstar Games Launcher and never play GTA Online with it. Gyro off while driving; drive-by shooting has its own *Drive-by* view (hold L1). |
 | Halo: The Master Chief Collection | ✅ Works (tested on the Xbox app / Game Pass version) | Blam! | x64 | Install in `Content\mcc\binaries\win64`, next to `MCCWinStore-Win64-Shipping.exe`. Start MCC without anti-cheat. Gyro tested in Halo CE, Halo 2 (campaign and multiplayer) and Halo 2: Anniversary multiplayer; Halo 3, ODST, Reach and Halo 4. Zoom compensation (*Adapt to Zoom*) in all seven games, following MCC's FOV settings |
 | Hitman 3 (World of Assassination) | ✅ Works (tested on the Epic version) | Glacier 2 | x64 | Install in `Retail`, next to `HITMAN3.exe`. Offline / single-player only: never play the online modes with it. |
 | Hogwarts Legacy | ✅ Works | Unreal Engine 4 | x64 | Needs custom profile |
 | Horizon Zero Dawn (2020 PC version) | ✅ Works (Steam version Steam Input enabled) | Decima | x64 | Install next to `HorizonZeroDawn.exe` in the game's main folder. The game reads controllers only through Steam Input: keep it on, with Steam's official layout for the game. Turn Steam's own gyro off, or set Block in the panel. |
+| Horizon Zero Dawn Remastered | ✅ Works | Decima | x64 | Install next to `HorizonZeroDawnRemastered.exe` in the game's main folder. |
 | Horizon Forbidden West (Complete Edition) | ✅ Works (tested on the Steam version) | Decima | x64 | Install next to `HorizonForbiddenWest.exe` in the game's main folder. |
 | Indiana Jones and the Great Circle | ✅ Works (tested on the Game Pass / Microsoft Store version) | Motor (id Tech 7 based) | x64 | Install next to `TheGreatCircle.exe` |
 | Kena: Bridge of Spirits | ✅ Works | Unreal Engine 4 | x64 | DX12 tested |
 | Kingdom Come: Deliverance | ✅ Works (tested on the Epic version, 1.9.7) | CryEngine (Warhorse's) | x64 | Install in `bin\Win64MasterMasterEpicPGO`, next to `KingdomCome.exe`, **as `version.dll`** (rename `winmm.dll`). Gyro4All shows your controller to the game as an Xbox one. `F10` panel works (DX11). |
 | Life is Strange Remastered | ✅ Works | Unreal Engine 4.23.1 | x64 | DX11: the `F10` panel isn't verified in this game yet; you can always change settings in `gyrolib.ini` (see [Using it](../README.md#using-it)). |
 | Luto | ✅ Works | Unreal Engine 5.5.4 | x64 | |
+| Mafia: Definitive Edition | ✅ Works (tested on the GOG version) | Fusion | x64 | Install next to `mafiadefinitiveedition.exe` in the game's main folder. Gyro on foot; off while driving. |
+| Mafia II: Definitive Edition | ✅ Works (tested on the Steam version and GOG) | Illusion | x64 | Install in `pc`, next to `Mafia II Definitive Edition.exe`. Gyro on foot and in cover; off in cars. |
 | Marvel's Guardians of the Galaxy | ✅ Works (tested on the Epic version) | Dawn | x64 | Install in `retail`, next to `gotg.exe`. Needs renaming `msvcp140.dll` to `msvcp140.dll.bak`|
+| Marvel's Spider-Man Remastered | ✅ Works (tested on the Steam version) | Insomniac | x64 | Install next to `Spider-Man.exe` in the game's main folder. Only the latest game version is supported. |
+| Marvel's Spider-Man: Miles Morales | ✅ Works (tested on the Steam version) | Insomniac | x64 | Install next to `MilesMorales.exe` in the game's main folder. Only the latest game version is supported. |
 | Mass Effect (Legendary Edition) | ✅ Works (tested on the Steam version) | Unreal Engine 3 | x64 | Install in `Game\ME1\Binaries\Win64`. |
 | Mass Effect 2 (Legendary Edition) | ✅ Works (tested on the Steam version) | Unreal Engine 3 | x64 | Install in `Game\ME2\Binaries\Win64`. |
 | Mass Effect 3 (Legendary Edition) | ✅ Works (tested on the Steam version) | Unreal Engine 3 | x64 | Install in `Game\ME3\Binaries\Win64`. |
@@ -126,6 +135,7 @@
 | Star Wars Jedi: Fallen Order | ✅ Works | Unreal Engine 4 | x64 | |
 | Stellar Blade | ✅ Works | Unreal Engine 4 | x64 | Install next to the `*-shipping.exe` |
 | Subnautica | ✅ Works | Unity (Mono) | x64 | Install next to `Subnautica.exe` in the game's main folder. |
+| Tainted Grail: The Fall of Avalon | ✅ Works (tested on the Steam version) | Unity 6 (Mono) | x64 | Install next to `Fall of Avalon.exe` in the game's main folder. Needs the profile provided. Set the game's **Aim assist** to Low or Off: on High it holds the view on enemies against the gyro. Gyro off on a mount; third person not tested. |
 | Terminator: resistance | ✅ Works | Unreal Engine 4 | x64 | DX11: the `F10` panel isn't verified in this game yet |
 | Titanfall 2 | ✅ Works (tested on the EA app and Steam versions) | Source (Respawn) | x64 | EA app version: install in `bin\x64_retail`, **not** next to `Titanfall2.exe` (it never loads a `winmm.dll` from the main folder). Steam version: install next to `Titanfall2.exe` in the game's main folder (Steam's overlay, loaded even when it's turned off, takes Windows' own `winmm.dll` before the game would load the one in `bin\x64_retail`). If Gyro4All fails to load, close the game, go to **EA app → Settings → Application → In-game overlay → Turn it off** | 
 | Tomb Raider (2013) | ✅ Works (tested on the GOG version) | Foundation | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Needs win32 [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader): Next to `TombRaider.exe`: the ASI Loader's DLL named `xinput9_1_0.dll`, Gyro4All's `winmm.dll` renamed to `gyro4all.asi`. |
@@ -150,8 +160,6 @@ Apart from the list below, games with [open requests](https://github.com/gfgerar
 | Borderlands 3 | Unreal Engine 4 | x64 | 2019 |
 | Kingdom come deliverance II | CryEngine V | x64 | 2025 |
 | SOMA | HPL Engine | x64 | 2015 | |
-| Far Cry 4 | Dunia 2 | x64 | 2014 | |
 | Far Cry 5 | Dunia 2 | x64 | 2018 | |
 | Far Cry 6 | Dunia 2 | x64 | 2021 | |
-| Far Cry 3 | Dunia 2 | x86 | 2012 | |
 | Resident Evil Revelations / Revelations 2 | MT Framework | x86 | 2012 / 2015 | |
