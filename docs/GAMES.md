@@ -145,6 +145,7 @@
 | Vanquish | ✅ Works | PlatinumGames engine | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install next to `Vanquish.exe` in the game's main folder. Gyro on foot, aiming, in cover and on mounted turrets, with zoom compensation. Other game builds than the tested one get the gyro as right-stick input only. |
 | Viewfinder | ✅ Works (tested on the Epic version) | Unity (IL2CPP) | x64 | Install next to `Viewfinder.exe` in the game's main folder. |
 | Visage | ✅ Works | Unreal Engine 4.24.3 | x64 | DX11: the `F10` panel isn't verified in this game yet (or change settings in `gyrolib.ini`). |
+| Warhammer 40,000: Boltgun II | ✅ Works | Unreal Engine 5 | x64 | Install next to the game's `*-Win64-Shipping.exe`, in its `Binaries\Win64` folder. |
 | Warhammer 40,000: Space Marine 2 | ✅⚠️ Solo / private lobbies only, **with EasyAntiCheat disabled** (tested on the Steam version) | Swarm Engine | x64 | Install in `client_pc\root\bin\pc`, next to `Warhammer 40000 Space Marine 2 - Retail.exe`. Rename `msvcp140.dll` in that folder (e.g. to `.bak` incompatible VC++ old runtime shipped). |
 | Wolfenstein II: The New Colossus | ✅ Works (tested on the Game Pass / Microsoft Store version) | id Tech 6.5 | x64 | Install next to `NewColossus_x64vk.exe`  | 
 | Wolfenstein: The New Order | ✅ Works (tested on the Game Pass / Microsoft Store and GOG versions) | id Tech 5 | x64 | Install next to `WolfNewOrder_x64.exe` in the game's main folder |
