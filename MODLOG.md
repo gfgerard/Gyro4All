@@ -5,6 +5,23 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-09 **1.15.0** (MSVC 14.51, 1725 checks pass; `Gyro4All-v1.15.0.zip`). Since 1.14.0: GyroLib 1.4.2; new
+  engine modules and games: GTA IV: The Complete Edition, GTA V Enhanced, Mafia II: Definitive Edition (Illusion Engine),
+  Mafia: Definitive Edition (Fusion Engine), Far Cry 3 and 4 (Dunia Engine), Marvel's Spider-Man Remastered and Miles
+  Morales, Horizon Zero Dawn Remastered and Horizon Forbidden West (Decima), Valheim and Tainted Grail: The Fall of
+  Avalon (Unity); Steam Controller STICK TOUCH activation (also under Steam Input), flick stick under Steam Input,
+  configurable sensitivity profile trigger thresholds, gyro off button hold time, zoom compensation on by default where
+  the game supports it, the Steam Input mouse fix for DX12 games that capture the mouse through DirectInput or Raw
+  Input, GTA V hotfixes, and the real-XInput stick output below (not tested in game yet).
+
+- 2026-12-09 **Horizon Forbidden West under Steam Input: the bow (L2) held its camera for seconds again. Fix written,
+  not tested in game.** With a Steam Controller (`28DE:1304`) under Steam Input, SDL loses the pad (`xinput: not shown:
+  no controller`, `motion source 2`), so `xinput::set_buttons` gets no pad and `g_real_filter` stays off. `real_state`
+  only added the stick output (stick fallback, the camera-wait touch of `camera_waits_for_stick`) under that filter, so
+  the 100 ms touch never reached Steam's virtual XInput pad, the one the game reads. Fix (`xinput.cpp`, `real_state`):
+  while no translated controller is shown and `XInput` isn't `0`, a non-zero stick output is added to real XInput slots
+  too, with the packet number bumped.
+
 - 2026-12-08 **DX12 panel closing by itself (GTA V Enhanced): fix written, not tested in game.** GyroLib's DX12 overlay
   closes the panel when the owner thread publishes nothing for 250 ms. On some PCs the game's message loop stalls longer
   than that unless window messages keep coming (moving the mouse keeps the panel open). While the panel is open, the
