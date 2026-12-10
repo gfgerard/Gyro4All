@@ -5,6 +5,70 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-10 **Red Dead Redemption (2024 PC port, Epic, `RDR.exe`, DX12): new RAGE engine `rage::rdr_engine()`
+  (`engines/rage/rdr_engine.cpp`, `RAGE-RDR`): the on-foot orbit camera found and hooked. Builds; not yet run in game.**
+  - Static triage of `RDR.exe` (39.7 MB): sections `.text .rdata .data .pdata _RDATA CPADinfo .rsrc .reloc .rkstr`, no
+    Denuvo/Themida/Arxan markers; `.data` is 0x5853a9f0 bytes virtual (large static arena). Imports `WINMM.dll` (the proxy
+    loads as `winmm.dll`), `XINPUT1_4.dll`, `DINPUT8.dll`, `d3d12.dll`, `PeekMessageW`, `RegisterClassW`; also the port's
+    `d11epicutilities.dll`/`d11steamutilities.dll`. 57 `.?AV` RTTI names, none of a camera class; the only camera string
+    is `camGlueCMXGame`. FOV strings: `fTanHalfFOV`, `FOVDegrees`, `BCameraTanHalfFOV`, `AnimCamFov`. `PlayRDR.exe` (the
+    launcher) imports `VERSION.dll`, not winmm. No `sgaWindow` window class string.
+  - Detection: exe name `RDR.exe` with `game\camera.rpf` beside it; listed after GTA V, before RDR2.
+  - **The world is Y up** (height in y). `guided.py --up z` (as for RDR2/GTA V) gave nothing usable; the default (y)
+    worked. `exe+0xdde2380` (32 matrices, stride 0x40, each with a position) are the character's bones, not the camera.
+  - guided.py (default up axis) found pitch/yaw in radians at `exe+0xef7bbb0`/`+0xef7bbb4` (in a block named
+    `HorseRoamArc`, with a yaw-only matrix and the player's position) and copies at `exe+0xefb9520`, `exe+0xefbc240`,
+    `exe+0xefccb90`, `exe+0xf2dfec4`, `exe+0xf326444`, `exe+0xf8f2ef0`, `exe+0x2bee9a8`, `exe+0x2beea08`,
+    `exe+0x1072c520`: every write test (+0.5) was undone within 0.03 s. No code references them directly.
+  - Breakpoints (cdb, no reaction from the game) back from the copies: `exe+0xef7bbb4` written at `exe+0x378758` from
+    camera-graph nodes (`yaw = *(p+0x68) + *(p+0x18) + *(p+0x48)`, `pitch = *(p+0x20)`); node `exe+0xefbc240` written at
+    `exe+0x405e4d` (slot +0x90, `exe+0x405d80`) from the camera object's `+0x150`; `+0x150`/`+0x164` written at
+    `exe+0x41e0d8` from its frame `+0x4d0` (`exe+0x3a2f80`); `+0x4d0` and `+0x490` built by `exe+0x420a60`
+    (`exe+0x17ea70`, euler to matrix) in `exe+0x41f610`. Camera object: `exe+0xefcca40` this session (in the exe's
+    static arena, vtable `exe+0x1cac5b0`, update slot +0x70 = `exe+0x41de90`, args rcx/rdx only).
+  - `exe+0x41f610` (free-look branch `exe+0x41f952`, the one taken on foot; the graph branch `exe+0x41f8ae` and
+    `exe+0x41f82d` never ran) is an **orbit camera**: it builds a look-at frame from the camera's position (`+0x4c0`, the
+    translation row of `+0x490`) to a point beside the player (`+0x3c0` plus offsets `+0x410..+0x418`), takes its angles
+    (`exe+0x127320`), adds the stick/mouse, clamps, and rebuilds `+0x490` (before the clamp) and `+0x4d0` (after). Writes
+    to the rows of `+0x490` alone were undone (re-derived from the position); `exe+0x17ea70` is its only writer.
+  - **Write tests that held** (the view followed, seen on screen): position `+0x4c0` turned around `+0x3c0` together with
+    the three rows of `+0x490`, about +Y by 30 and 60 degrees (a positive angle turns the forward row, `+0x4b0`, from +Z
+    toward +X), and about the horizontal axis across the offset by 15 degrees (camera down 0.9, forward row's pitch
+    -4.1 -> 10.6). `+0x4d0`'s third row is the backward vector.
+  - **FOV:** the render viewport `[exe+0x2525e228]+0x68` (also `exe+0x2525e3e0`/`598`/`750`, the same object; the
+    viewport is on the heap, three copies 0x470 apart), vertical degrees, with tan of the half angles at `+0x78`
+    (vertical) and `+0x7c` (horizontal, x16:9): 55.52 on foot, eased to 40.65 in about 0.3 s while aiming and back.
+    `obj+0x424` (50.0) didn't change while aiming.
+  - Module: slot +0x70 of vtable `exe+0x1cac5b0` replaced (only if it holds `exe+0x41de90`); before the original, the
+    gyro's turn since the last update turns `+0x4c0` around `+0x3c0` and the rows of `+0x490` (yaw about +Y, negated for
+    "yaw right"; pitch about the horizontal axis, forward pitch kept within +-70 degrees, the game's limits not yet
+    known). Zoom compensation from the viewport FOV against the widest seen while the orbit camera updates. Not yet run
+    in game: the yaw's sign is deduced (Y up, right-handed), not tested.
+  - First run in game: hooked at load (`rdr: orbit camera update hooked`), 98-99% of the camera's updates turned, on the
+    gyro frames' own thread; about 120 updates a second (more than the frames: two updates a frame, or two cameras with
+    this vtable). The FOV read 0 all session: `[exe+0x2525e228]` doesn't hold the viewport in a new session (to find
+    again with the game running, and a route that holds).
+  - **Weapon wheel:** `states.py --max-section 2048` (3 cycles, 288 bytes kept, none referenced directly by code), then
+    two cued checks: `exe+0x7b273df` 0x00 -> 0xff while the wheel is open, back to 0 on closing; `exe+0x7b27e24`,
+    `exe+0x7b28244`, `exe+0x7b28304` go 0 -> 13 -> 5 with it; `exe+0x7b273cc` takes bits 0x20/0x40 while the button is held
+    before the wheel opens. `exe+0x2db9e09` toggles 3/4 every ~2.7 s on its own (not the wheel). The module turns the gyro
+    off (view 0) while `exe+0x7b273df != 0`; whether the address holds in a new session is not yet checked.
+  - Second session: the orbit camera object is at `exe+0xefc8ac0` (was `exe+0xefcca40`): the arena moves it, the vtable
+    hook doesn't mind. Through a rifle's scope only the yaw worked: the camera sits at the head, its offset from the
+    pivot (`+0x3c0`) points sideways (`+0x410` = 0.5, 1.6, 0: shoulder), and the pitch axis taken across the offset lay
+    along the view (a roll). Fixed: the pitch axis is the view's horizontal right, from the forward row (`+0x4b0`).
+  - **FOV, a static viewport:** a scan for (fov, tan(fov/2) 0x10 later) found `exe+0x2b66db8` (and `exe+0x2c0d298`):
+    55.52 on foot, 7.38 through the scope (cued, twice). Viewport at `exe+0x2b66d50`: 1920x1080 at `+0x30`, near/far
+    0.1/7500 at `+0x70`, tan of the half angles at `+0x78`/`+0x7c`. No code references it directly; static pointers to
+    the area from `exe+0x22a3c10` and `exe+0x2b661a0..`. The module reads `+0x68` only while `+0x78` matches it.
+  - Install beside RED Loader (K3rhos' `winmm.dll`, which loads `*.red` files with LoadLibrary after the game starts, with
+    RedHook): Gyro4All works renamed `gyro4all.red` next to `RDR.exe` (log: `session: loaded after the game started`,
+    inline hooks). `deploy-gyro4all.sh` refuses the foreign `winmm.dll`; the new build is copied over `gyro4all.red`.
+  - Third run (as `gyro4all.red`): the weapon wheel gate held (`rdr: weapon wheel open/closed` with each opening); the FOV
+    read 55.52 at rest and 30.2 at one status line, but the reference became 60.0 (the widest seen: the FOV reaches 60
+    for moments, e.g. running), so at rest the gyro was x0.912. Now the reference is the widest FOV held for 2 s (logged
+    `rdr: unzoomed FOV`).
+
 - 2026-12-10 **New engine module `src/engines/kinetica/` (God of War 2018). Builds; not yet run in game.**
   - Detected by the exe name `GoW.exe` (listed right after Insomniac). Finds `gCameraBlender` by the code that loads it
     (`48 8B ?? ?? ?? ?? ?? 80 B8 4F 08 00 00 00 74 0B 0F 57 C0`, one match in v1.0.475.7534) and turns the blender's
