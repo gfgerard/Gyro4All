@@ -5,6 +5,98 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-10 **New engine module `src/engines/kinetica/` (God of War 2018). Builds; not yet run in game.**
+  - Detected by the exe name `GoW.exe` (listed right after Insomniac). Finds `gCameraBlender` by the code that loads it
+    (`48 8B ?? ?? ?? ?? ?? 80 B8 4F 08 00 00 00 74 0B 0F 57 C0`, one match in v1.0.475.7534) and turns the blender's
+    yaw `+0xF2C` and pitch `+0xFC8`. Signs from the look-at code at `0x650C9C` (`atan2(-x', -z')` of a target in
+    camera space: the view looks along -row 2), so blender pitch grows looking up and yaw grows turning left; not yet
+    checked in game.
+  - Pause and cutscene gate: the update copies `+0xF2C` to `+0xB24` and `+0xFC8` to `+0xB20` every frame (equal in every
+    reading so far). When a write hasn't reached them by the next frame, the gyro is held until they agree again.
+  - Pitch is limited to 70 degrees either way (a guess until the game's own limits are measured). Blender mode
+    (`+0x848`) changes are logged, to see aiming, combat and cutscene modes in play. No zoom compensation yet.
+  - `GoW.exe` imports `version.dll`, not `winmm.dll`: install as `version.dll` (`PROXY=version.dll`).
+  - First run (DualSense `054C:0CE6`, USB report 0x01, not under Steam Input: the game's Steam Input service reports
+    no controller): detected as Kinetica, blender global `GoW.exe+0x22A93D0` found by its code, blender at a
+    `0x7FF4...` address. Blender modes seen: 0 at start, 0 -> 1 -> 3 on loading into play, 3 -> 0 -> 2 -> 3 later
+    (meaning not mapped yet). The gyro turned the view (applied yaw sum -469 degrees, pitch reached -44).
+  - Bug: the pause gate flapped, "gyro on" / "gyro off: game paused" about 5000 times each in 2.5 minutes. The core's
+    frame (the `PeekMessageW` pump) runs more often than the camera update, so right after a write the copies are
+    behind for a frame or two. Fix: hold only when the copies have been behind for more than 150 ms.
+  - Second run with the fix (same DualSense, USB, no Steam Input; 5 minutes): no flapping. 8 holds in the whole session,
+    each 1-4 s long (pause menu or cutscene); camera updates 180-276 a second, 98-100% of them turned by the gyro.
+    Blender mode 3 is gameplay; 0 during loading and transitions (3 -> 0 -> 2 -> 3 around one). The same blender angles
+    turn the view in combat and on the boat. The 70-degree pitch limit stays. No zoom compensation for now: aiming
+    narrows the FOV only a little (the `"output"` camera's FOV through `CameraObjectGetFov` `0x4cba20` is the source if
+    it is ever added).
+
+- 2026-12-10 **God of War (2018), Steam 1593500, `GoW.exe` product version `GoW-4757534` (v1.0.475.7534): static
+  triage, game closed. No engine module yet.**
+  - Engine: Santa Monica's "Kinetica" (name used by nukem9's godofwar-gameplay-tweaks). Native x64, D3D11 only.
+    SteamStub only (`.bind` section, entry point RVA `0x519f310`); `.text` not encrypted on disk (entropy 6.26). No
+    Denuvo, Arxan, Themida or anti-cheat. Ships Sony's `libScePad.dll` (imports `scePadOpen`) and loads `XINPUT1_4.dll`.
+  - MSVC RTTI, 1645 type names. Camera classes (namespace `camera`, vtable RVAs): `Server` `0xdf9460` (26 slots),
+    `Client` `0xdf7ca8`, `Context` `0xdf9538`, `Rig` `0xe08e90`, `Blender`, `BehaviourBlender` `0xe04d70`,
+    `BehaviourInput` (blended through `fxBlenderTemplate`), states derived from `State` `0xe04e90`: `PlayerState`
+    `0xe0b128`, `CombatState` `0xe08f00`, `DynamicState` `0xe0af58`, `AnimatedState` `0xe0b1a0`, `TrackToFrameState`
+    `0xe0b078`, `VehicleState` `0xe0b000`. Pads: `HwPad` `0xdf15e8`, `DxPad` `0xe00428`, `RawInputPad` `0xe01800`,
+    `sm::JediPad` `0xe01930`, `MoveMePad` `0xe019f0` (22 slots each). Script nodes `SCR_AimWithCamera`,
+    `SCR_AimWithStickDirect`, `anmCameraDeltaControllerNode`.
+  - Camera data (`Camera` template, 0x1F8 bytes, from nukem9): `Yaw` 0x70, `Pitch` 0x78, `AngleOfView` 0x90,
+    `OrbitControl` 0x188, `TiltControl` 0x198, `OrbitConstraint` 0x1A8, `TiltConstraint` 0x1B8, `Recenter` 0x1C8,
+    `AutoRecenter` 0x1D8; types `kPlayerCamera`=6, `kCombatCamera`=5. These are per-camera settings, not the live view.
+  - nukem9's signatures all match this exe once: `camera::Blender::UpdateMatrix` `0x4c1540` (called from `0x4c0c56`),
+    `gCameraBlender` global `0x22a93d0` (final camera matrix at `Blender+0xAA0`, a 4x4 float matrix, row 3 position),
+    `CameraObjectGetFov` `0x4cba20` (returns the FOV of the camera object whose name at `+0x38` is `"output"`; must
+    preserve R9), `gLocalPlayerGO` `0x22e7d50`, `UpdatePlayerPositionJob` `0x7930b0`, `Renderer::WindowHandle`
+    `0x504c390`, the engine's own reflection tables `RTTI::TypeDeclTable` `0x11daa70` and `TypeAttributeTable`
+    `0x1082030` (may name `camera::PlayerState` fields).
+  - FOV is data-driven (`Camera.AngleOfView`); no single exe constant for the community's 73.72 degrees. Zoom
+    compensation should read the `"output"` camera's FOV (`CameraObjectGetFov`).
+  - Next: read `camera::PlayerState`'s update (vtable slots) for stored orbit yaw/pitch and the stick input it
+    integrates; then `guided.py` in game.
+  - `camera::PlayerState` read statically (vtable `0xe0b128`). Own overrides: slot 1 `0x64dd60` (Update, ends
+    `0x64ec6e`), slot 8 `0x650b70` (look-at targets: atan2 of target offsets, summed into a yaw/pitch offset pair),
+    slot 11 `0x64dbb0`, slot 12 `0x652330`. Base `camera::State` slot 1 is `0x5d7de0`, called by the Update.
+    Members: `+0x60` camera node (its matrix at node `+0x60..+0x9F`, written at `0x64df31`), `+0x80` player/soldier
+    object (`+0xb24` and `+0xdb0` angles), `+0x390` the `Camera` template (`Yaw` 0x70, `Pitch` 0x78, `Roll` 0x80,
+    `OrbitControl` 0x188, `Recenter` 0x1C8), `+0x120` focus position, `+0x300` look-at target list.
+  - The Update **rebuilds its angles from a matrix every frame**: `0x5dcf50` (matrix to Euler, three atan2) writes
+    `+0x13c`, `+0x140`, `+0x144` (degrees) at `0x64e1fa`. Then it pulls them towards targets with `0x649780`
+    (`lerp_angle(a, b, t)`, degrees, wraps at 180) for auto-aim (`0x652030`, `0x64ec80`, `0x64fbb0`, chosen by template
+    `+0x2c0`, `+0x2b0`, `+0x25d`), recentering (`+0x13c` set from the player's `+0xb24`) and a yaw drift
+    (`+0x140 += [+0x3a0] * template[+0x244]`). `0x5d2b10` on `+0x220` builds orbit/tilt limits from the template's
+    constraints. No pad read here: the stick input is applied elsewhere (base `State` update or the `Server` /
+    `BehaviourInput` blend), through virtual calls. So `+0x13c`/`+0x140` are per-frame copies; writing them is not
+    expected to stick. Static reading stops here: next is `guided.py` in game, then a write test on the camera node
+    matrix and on whatever stored angle it finds.
+  - `guided.py` without `--ref` picks a wrong reference here: the biggest group of identical unit vectors is a
+    constant `(1, 0, 0)` at `exe+0x1248354` (37 copies), so poses 3-6 read no change and every list is junk. Give it
+    the blender's matrix instead: `*(exe+0x22a93d0) + 0xAA0` is the final view matrix (rows right, up, view axis,
+    position; Y up), so `--ref <blender+0xAC0> --eye <blender+0xAD0>`. The blender object sits at a fixed-looking
+    high address (`0x7ff4...`), not in the usual heap range.
+  - `guided.py` with that reference (6 moves; pitch tests dropped: the first two moves changed pitch by under 5
+    degrees). Yaw kept through every move, degrees: the blender itself at `+0x8DC`, `+0xB24`, `+0xF2C` (+1 per degree;
+    `+0xB24` is the yaw the PlayerState's recentering reads through its `+0x80` member, so `PlayerState+0x80` is
+    likely the blender); two objects at `0x7ff3757fe...` and `0x7ff37d324...` with the same layout: `+0x80C` / `+0x0CC`
+    (-1 per degree, exact), `+0x7DC` / `+0x09C` (-0.997 per degree, lagging: smoothed), and `0x7ff37d3240fc` (+1 per
+    degree). Also a lagging yaw in radians at eight addresses `0x7ff4b9eb...`-`0x7ff4b9ed...` (0.0171 rad per degree)
+    and `0x7ff4b9edecd8` in degrees (0.979 per degree): probably Kratos's body heading.
+  - **Camera source found (write tests, game in front): the camera blender (`*(exe+0x22a93d0)`, class
+    `camera::Blender`) keeps the view's yaw at `+0xF2C` and pitch at `+0xFC8`, float degrees.** `+0xF2C += 20` turned
+    the final view axis (`Blender+0xAC0`) by 20 degrees and stayed; `+0xFC8 += 10` raised pitch from 14.2 to 24.2
+    degrees (view axis y -0.245 to -0.410) and stayed. Positive pitch looks down; yaw follows the turn at +1 per degree.
+    Copies, rewritten within a frame: `+0x8DC`, `+0xB24`, `+0xDB0` (yaw), `+0xB20` (pitch); the two objects at
+    `0x7ff3757fe...` / `0x7ff37d324...` (`+0x80C`/`+0x0CC` at -1 per degree, the lagging `+0x7DC`/`+0x09C`,
+    `0x7ff37d3240fc`), and the body heading. `+0xF28` keeps a write but nothing reads it (restored to 0).
+  - Code: `0x4c0bcd` (in the function calling `camera::Blender::UpdateMatrix` at `0x4c0c56`) and `0x4c3103` reset
+    `+0xF2C` (with `+0x8DC`, `+0xB24`, `+0xDB0`) from atan2 of the view when the blender's mode `+0x848` becomes 3;
+    `0x4c30f3` sets `+0xFC8` with `+0xB20`. The per-frame stick integration into `+0xF2C`/`+0xFC8` is not located yet
+    (other references to `0xF2C`: `0x4c6dfa`, `0x4c71cf`, `0xadd155`, `0xadd246`, `0xadd37e`, `0xaeb9de`, `0xaebac4`,
+    `0xaf390a`, `0xaf4358`).
+  - Not yet checked: aiming (L2), combat lock-on, cutscenes, boat, menus/map; whether auto-recentering fights an
+    added yaw while walking; the pitch limits.
+
 - 2026-12-10 **Convert movement no longer starts AutoProbe by itself.**
   - Under GyroLib's `input.steam_mouse` = Convert movement, Steam's mouse turn joins the gyro's in one write
     (`host.cpp`, `turn_yaw = yaw + stick_yaw + mouse_yaw`), and both follow checks (Unreal `follow_check`, Unity
