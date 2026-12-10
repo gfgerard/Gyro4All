@@ -1305,7 +1305,7 @@ BOOL WINAPI hk_close_handle(HANDLE h) {
 
 void install(bool suppression, bool dualsense_as_ds4, bool learned) {
     g_suppression = suppression;
-    g_as_ds4 = dualsense_as_ds4 && !hooks::inline_mode();
+    g_as_ds4 = dualsense_as_ds4;
     g_as_ds4_learned = g_as_ds4 && learned;
     g_follow = true;
     // Function hooks cover P/Invoke and GetProcAddress as well as import-table calls. Only handles opened by the game
@@ -1331,12 +1331,25 @@ void install(bool suppression, bool dualsense_as_ds4, bool learned) {
     add("user32.dll", "GetRawInputData", reinterpret_cast<void*>(&hk_get_raw_data), reinterpret_cast<void**>(&g_get_raw_data));
     add("user32.dll", "GetRawInputBuffer", reinterpret_cast<void*>(&hk_get_raw_buffer), reinterpret_cast<void**>(&g_get_raw_buffer));
     if (hooks::inline_mode()) {
-        log("nativepad: protected exe: controller reads followed through function hooks (no DualShock 4 identity)%s",
-            dualsense_as_ds4 ? "; DualSenseAsDualShock4=1 ignored" : "");
-        return;
+        log("nativepad: protected exe: controller reads followed through function hooks");
+    } else {
+        log("nativepad: controller reads followed through function hooks (including P/Invoke and runtime resolution)");
     }
-    log("nativepad: controller reads followed through function hooks (including P/Invoke and runtime resolution)");
-    if (dualsense_as_ds4) {
+    if (dualsense_as_ds4 && hooks::inline_mode()) {
+        // Protected exe (Far Cry 5's packed FC_m64.dll resolves its imports itself): inline hooks on hid.dll's exports
+        // and KernelBase's WriteFile. They act only on the game's followed DualSense handles and its preparsed data, so
+        // SDL's own reads of the same controller pass through.
+        LoadLibraryW(L"hid.dll");
+        hooks::add("hid.dll", "HidD_GetAttributes", reinterpret_cast<void*>(&hk_get_attributes), reinterpret_cast<void**>(&g_get_attributes));
+        hooks::add("hid.dll", "HidD_GetProductString", reinterpret_cast<void*>(&hk_get_product), reinterpret_cast<void**>(&g_get_product));
+        hooks::add("hid.dll", "HidD_GetFeature", reinterpret_cast<void*>(&hk_get_feature), reinterpret_cast<void**>(&g_get_feature));
+        hooks::add("hid.dll", "HidD_SetFeature", reinterpret_cast<void*>(&hk_set_feature), reinterpret_cast<void**>(&g_set_feature));
+        hooks::add("hid.dll", "HidD_GetPreparsedData", reinterpret_cast<void*>(&hk_get_preparsed), reinterpret_cast<void**>(&g_get_preparsed));
+        hooks::add("hid.dll", "HidD_FreePreparsedData", reinterpret_cast<void*>(&hk_free_preparsed), reinterpret_cast<void**>(&g_free_preparsed));
+        hooks::add("hid.dll", "HidP_GetCaps", reinterpret_cast<void*>(&hk_get_caps), reinterpret_cast<void**>(&g_get_caps));
+        hooks::add("hid.dll", "HidP_GetValueCaps", reinterpret_cast<void*>(&hk_get_value_caps), reinterpret_cast<void**>(&g_get_value_caps));
+        hooks::add("kernelbase.dll", "WriteFile", reinterpret_cast<void*>(&hk_write_file), reinterpret_cast<void**>(&g_write_file));
+    } else if (dualsense_as_ds4) {
         auto add_import = [](const char* function, void* hook, void** slot) { hooks::add_with_pad_library(nullptr, function, hook, slot); };
         add_import("HidD_GetAttributes", reinterpret_cast<void*>(&hk_get_attributes), reinterpret_cast<void**>(&g_get_attributes));
         add_import("HidD_GetProductString", reinterpret_cast<void*>(&hk_get_product), reinterpret_cast<void**>(&g_get_product));

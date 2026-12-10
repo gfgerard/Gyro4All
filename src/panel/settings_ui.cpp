@@ -516,6 +516,8 @@ void widgets(float s) {
     tip(keyed("XInputNintendoLabels", Text::NintendoHelp, true));
     checkbox(Text::TouchpadBack, "XInputTouchpadBack", 1);
     tip(keyed("XInputTouchpadBack", Text::TouchpadBackHelp, true));
+    checkbox(Text::DualSenseAsDs4, "DualSenseAsDualShock4");
+    tip(keyed("DualSenseAsDualShock4", Text::DualSenseAsDs4Help, true));
 
     section(tr(Text::SecFlickStick), s);
     checkbox(Text::NativeFlick, "NativeFlickStick");
