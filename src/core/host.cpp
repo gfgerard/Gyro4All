@@ -2133,6 +2133,14 @@ bool steam_overlay_open() {
     using Fn = bool(__cdecl*)();
     static Fn mouse = nullptr, gamepad = nullptr;
     static ULONGLONG next_look = 0;
+    // Under Wine/Proton the overlay is Steam's native one and the name answers with Proton's lsteamclient.dll, whose
+    // SteamOverlayIsUsing* are Wine stubs: calling one aborts the game (issue #149). The check stays off there.
+    static const bool wine = [] {
+        const bool found = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
+        if (found) log("steam overlay: running under Wine/Proton; the overlay check is off");
+        return found;
+    }();
+    if (wine) return false;
     if (!mouse && !gamepad) {
         const ULONGLONG now = GetTickCount64();
         if (now < next_look) return false;

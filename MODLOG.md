@@ -5,6 +5,17 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-10 **Wine/Proton: 1.14.0 aborts the game about 1 s after GyroLib starts (issue #149); the Steam overlay check is
+  now off under Wine.** `host::steam_overlay_open()` (`core/host.cpp`, new in 1.14.0) finds `GameOverlayRenderer64.dll`
+  through `GetModuleHandleExW` and calls its `SteamOverlayIsUsingMouse`/`SteamOverlayIsUsingGamepad`. Under Proton that
+  name resolves to Proton's builtin `lsteamclient.dll`, where both exports are Wine stubs: the first call raises
+  `EXCEPTION_WINE_STUB` (`80000100`, non-continuable) and Wine aborts the process
+  (`Call from ... to unimplemented function lsteamclient.dll.SteamOverlayIsUsingMouse, aborting`). Seen in Proton's log
+  with Proton-CachyOS 11.0 and a Unity game; 1.13.1 has no such call. Under Proton, Steam's overlay is the native Linux
+  one, so the check could never see it there anyway. Fix: when `ntdll.dll` exports `wine_get_version`, the check returns
+  false and logs `steam overlay: running under Wine/Proton; the overlay check is off` once. Builds (x64, x86); unit tests
+  pass; not yet run under Proton.
+
 - 2026-12-10 **Red Dead Redemption (2024 PC port, Epic, `RDR.exe`, DX12): new RAGE engine `rage::rdr_engine()`
   (`engines/rage/rdr_engine.cpp`, `RAGE-RDR`): the on-foot orbit camera found and hooked. Builds; not yet run in game.**
   - Static triage of `RDR.exe` (39.7 MB): sections `.text .rdata .data .pdata _RDATA CPADinfo .rsrc .reloc .rkstr`, no
