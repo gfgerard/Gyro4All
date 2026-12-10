@@ -52,7 +52,7 @@ More:
 **SteamOS / Linux Support** 
 - Not developed with Linux support in mind. Relies completely on Proton and Wine.
 - Some features are expected to not work. 
-- It may work in some games by starting with this Steam launch parameters: `WINEDLLOVERRIDES="winmm.dll =n,b" %command%`
+- It may work in some games by starting with this Steam launch parameters: `WINEDLLOVERRIDES="winmm=n,b" %command%` (if you installed Gyro4All as `version.dll`, use `version=n,b` instead)
 
 ## Installation / uninstall / update
 
