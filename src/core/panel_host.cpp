@@ -613,7 +613,7 @@ void* runtime_export(const char* function, void* real) {
         if (!g_create9ex) g_create9ex = reinterpret_cast<Direct3DCreate9Ex_t>(real);
         return reinterpret_cast<void*>(&hk_direct3d_create9ex);
     }
-    return nullptr;
+    return panel_gl::runtime_export(function, real);
 }
 
 void set_dxgi_target(void* swapchain, HWND window, const char* api) {

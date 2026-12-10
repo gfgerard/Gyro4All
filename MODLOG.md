@@ -6348,3 +6348,41 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
     from more than one place) or over single update intervals (bursts) scaled wrongly (25% and 2x); only the average interval is stable.
   - `tools/frostbite/keyhop.py`: waits for F6, sets `WriteWatch=` in Gyro4All.ini for a hop, ends after the given seconds or F8 and prints
     the new writewatch log lines.
+
+## 2026-12-10 Postal 2 Complete (32-bit, UE2, modular build): recon and `Unreal2` reading Core.dll's exports
+
+- Build: `Postal2.log` says `Version: 1413`, compiled 2014-06-16, script version `Steam-US-1415` (`ConfigVer=1415`). The
+  current Steam build (5xxx, Workshop) is newer: layouts may differ there. No anti-cheat; single-player.
+- Fingerprint: `System\Postal2.exe` x86 (machine 0x14C, 240 KB launcher), engine split in `Core.dll`, `Engine.dll`,
+  `WinDrv.dll` (DirectInput 8: mouse, keyboard, joystick), `Window.dll`, `FPSGame.dll`, `D3DDrv.dll` (Direct3D 8),
+  `OpenGLDrv.dll`; MSVC 2005 runtime. Script packages (`Core.u`, `Engine.u`, `FPSGame.u`, `AW*.u`) beside the exe, so
+  `Unreal2`'s detection matches. `um scan` reports "Unknown native engine" (it misses UE2 here).
+- Proxy: `Core.dll` imports `WINMM.dll` (`winmm.dll` in `System\`); nothing imports `version.dll`. `Postal2.exe` and
+  `WinDrv.dll` import `PeekMessageW`/`PeekMessageA`.
+- Reflection is exported by `Core.dll`: `?GObjObjects@UObject@@0V?$TArray@PAVUObject@@@@A` and
+  `?Names@FName@@0V?$TArray@PAUFNameEntry@@@@A` (plus `?GLog@@3PAVFOutputDevice@@A`). `Unreal2` only searched the
+  game modules' (the exe's) writable sections, which hold neither in a modular build.
+- Pad: `User.ini` binds `JoyX`/`JoyY` (move), `JoyZ` = `aLookUp`, `JoyR` empty (no stick yaw by default).
+- Change: `ue2_engine.cpp` `array_sites()` tries the array Core.dll exports first, then the writable sections, for both
+  GObjects and FName::Names (same shape checks). `ue2tool.py` scans Core.dll's writable sections before the exe's
+  (`Core.dll+0x...` in its output). x86 build and unit tests pass; not yet run in Postal 2 or rechecked on BioShock.
+
+### 2026-12-10 Postal 2: first run, pad axes, settings panel through OpenGL
+
+- First run: `ue2: GObjects at Core.dll+0x1CF644 (51604 objects), UObject Index +0x4 Outer +0x18 Name +0x20 Class +0x24,
+  names at Core.dll+0x1C94C0 (wide text +0xc), property offset field +0x48, SuperField +0x28, bool mask +0x6c`, 10-14 ms.
+  `Player.Actor +0x30, Actor.Rotation +0xcc, Controller.Pawn +0x228, Actor.Level +0x64, LevelInfo.Pauser +0x300,
+  bPlayersOnly +0x320/0x8, PlayerController.ViewTarget +0x3cc`; `Controller.FovAngle +0x230`,
+  `PlayerController.DefaultFOV +0x3e4`. Local player `WindowsViewport`, controller `AWDudePlayer`, pawn `AWPostalDude`.
+  The gyro turns the view on foot (DualSense).
+- Pad axes (DirectInput, DualSense 054C:0CE6, 6 axes): `JoyZ` = right stick X, `JoyV` = right stick Y, `JoyR` = a
+  trigger (rests at -1). The stock `User.ini` (`JoyZ=aLookUp`, `JoyV=aBaseX`) turns the right stick into pitch and a
+  spin. Working: `JoyZ=Axis aBaseX ...`, `JoyV=Axis aLookUp ... Invert=-1`, `JoyR=` empty. **Dead end:** `JoyR=aLookUp`
+  pins the view up (the trigger's rest value).
+- Settings panel: `D3DDrv.dll` is Direct3D 8: no panel. With `RenderDevice=OpenGLDrv.OpenGLRenderDevice` in
+  `Postal2.ini` it works. `OpenGLDrv.dll` imports no GL or swap function (GDI32: only `SetDeviceGammaRamp`): it gets
+  gdi32's `SwapBuffers` through `Core.dll`'s `GetProcAddress` (`Core.dll+0x6E124`). Change: `Unreal2::module_prefix`
+  returns `Core.dll|OpenGLDrv.dll`, and `GetProcAddress` lookups of `gdi32!SwapBuffers` / `opengl32!wglSwapBuffers` get
+  `panel_gl`'s hooks (`panel_gl::runtime_export`, through `panel_host::runtime_export`). Log: `overlay: gdi32.dll!SwapBuffers
+  looked up at run time by Core.dll+0x6E124: hooked`, `panel: OpenGL context ... 4.6.0`. The panel opens in game.
+  **Dead end:** `OpenGLDrv.dll` alone as a game module (no import to patch).

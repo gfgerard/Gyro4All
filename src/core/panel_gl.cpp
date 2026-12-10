@@ -12,6 +12,7 @@
 #include <gyro4all_panel.h>
 
 #include <atomic>
+#include <cstring>
 
 namespace gyro4all::panel_gl {
 namespace {
@@ -58,6 +59,18 @@ BOOL WINAPI hk_wgl_swap_buffers(HDC hdc) {
 }
 
 }  // namespace
+
+void* runtime_export(const char* function, void* real) {
+    if (std::strcmp(function, "SwapBuffers") == 0) {
+        if (!g_swap_buffers) g_swap_buffers = reinterpret_cast<SwapBuffers_t>(real);
+        return reinterpret_cast<void*>(&hk_swap_buffers);
+    }
+    if (std::strcmp(function, "wglSwapBuffers") == 0) {
+        if (!g_wgl_swap_buffers) g_wgl_swap_buffers = reinterpret_cast<SwapBuffers_t>(real);
+        return reinterpret_cast<void*>(&hk_wgl_swap_buffers);
+    }
+    return nullptr;
+}
 
 void install() {
     hooks::add("gdi32.dll", "SwapBuffers", reinterpret_cast<void*>(&hk_swap_buffers),

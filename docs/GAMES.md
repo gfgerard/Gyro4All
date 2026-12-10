@@ -109,6 +109,7 @@
 | Palworld | ✅ Works (tested on the Steam version) | Unreal Engine 5 | x64 | Install in `Pal\Binaries\Win64`, next to `Palworld-Win64-Shipping.exe`. |
 | PAYDAY 3 | ✅ Works | Unreal Engine 5.5.4 | x64 | ✅⚠️ **Always-online co-op game: use at your own risk**, in private or solo lobbies only. Its profile lets the gyro follow the camera during actions that take it over. |
 | The Planet Crafter | ✅ Works (tested on the demo) | Unity (Mono) | x64 | Install next to `Planet Crafter.exe` in the game's main folder. |
+| POSTAL 2 | ✅ Works (tested on the 2014 build) | Unreal Engine 2 | x86 | 32-bit: use the **x86** release. Install in `System`, next to `Postal2.exe`. The F10 panel needs the OpenGL renderer: set `RenderDevice=OpenGLDrv.OpenGLRenderDevice` in `System\Postal2.ini`; the default Direct3D 8 renderer has no panel. |
 | PowerWash Simulator | ✅ Works | Unity (IL2CPP) | x64 | Install next to `PowerWashSimulator.exe` in the game's main folder. |
 | PowerWash Simulator 2 | ✅ Works | Unity (IL2CPP) | x64 | Install next to `PowerWashSimulator 2.exe` in the game's main folder. |
 | Pragmata | ✅ Works, **with [REFramework](https://github.com/praydog/REFramework)** | RE Engine | x64 | Install next to `PRAGMATA.exe` in the game's main folder, **together with a recent REFramework**: the game has Capcom's anti-tamper, which crashes the game about 30 s after start without it (an older REFramework build crashed it too). **Turn off the game's own gyro option** (it works while aiming with L2): Gyro4All's gyro also works while aiming, and the two would add up. |

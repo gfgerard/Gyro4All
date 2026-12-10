@@ -5,7 +5,8 @@
 // The view: the local player's controller's Actor.Rotation, an int32 rotator (65536 units per turn; pitch positive up,
 // stored 0..65535; yaw unwrapped), as in UE3: the camera follows it (BioShock, write-tested: pitch and yaw). Everything is
 // found at run time, nothing per build (the same steps as tools/unrealEngine2/ue2tool.py):
-// - GObjects: a TArray<UObject*> in the exe's writable sections whose first objects hold their own index (BioShock +0x4).
+// - GObjects: a TArray<UObject*> whose first objects hold their own index (BioShock +0x4): the one Core.dll exports in
+//   modular builds (Postal 2), else found in the exe's writable sections (BioShock). FName::Names likewise.
 // - UObject's Class: the field where the class Class points to itself (BioShock +0x30).
 // - Names: FName::Names, a TArray<FNameEntry*> indexed by the FName's index; the Name field and the entry's text offset
 //   and width are found together, where the class Class's name reads "Class" and other objects' names read as
@@ -150,9 +151,26 @@ bool identifier(const std::string& text) {
     return true;
 }
 
+// Where to look for one of Core's global TArrays: first the array Core.dll exports (modular UE2 builds, e.g. Postal 2:
+// Core.dll, Engine.dll, ... beside a small launcher exe), then the game modules' writable sections (monolithic builds,
+// e.g. BioShock Remastered, whose exe exports nothing). The candidate still has to pass the same shape checks.
+std::vector<mem::Range> array_sites(const char* core_export) {
+    std::vector<mem::Range> sites;
+    if (const HMODULE core = GetModuleHandleW(L"Core.dll"))
+        if (const FARPROC p = GetProcAddress(core, core_export)) {
+            const auto a = reinterpret_cast<uintptr_t>(p);
+            sites.push_back({a, a + kPtr + 8});
+        }
+    for (const mem::Range& r : mem::writable_sections()) sites.push_back(r);
+    return sites;
+}
+
+constexpr const char* kExportObjects = "?GObjObjects@UObject@@0V?$TArray@PAVUObject@@@@A";
+constexpr const char* kExportNames = "?Names@FName@@0V?$TArray@PAUFNameEntry@@@@A";
+
 // GObjects by shape: plausible counts, and the first objects hold their own index at one small offset.
 bool find_objects() {
-    for (const mem::Range& r : mem::writable_sections()) {
+    for (const mem::Range& r : array_sites(kExportObjects)) {
         for (uintptr_t a = (r.begin + kPtr - 1) & ~(kPtr - 1); a + kPtr + 8 <= r.end; a += kPtr) {
             TArray t;
             if (!read_array(a, t) || t.num < 5000 || t.num > 5000000 || t.max < t.num || t.max > t.num * 4) continue;
@@ -208,7 +226,7 @@ bool find_names() {
     std::vector<uintptr_t> samples;
     for (int32_t i = 0, step = n / 300 + 1; i < n; i += step)
         if (const uintptr_t o = object_at(i)) samples.push_back(o);
-    for (const mem::Range& r : mem::writable_sections()) {
+    for (const mem::Range& r : array_sites(kExportNames)) {
         for (uintptr_t a = (r.begin + kPtr - 1) & ~(kPtr - 1); a + kPtr + 8 <= r.end; a += kPtr) {
             TArray t;
             if (!read_array(a, t) || t.num < 1000 || t.num > 4000000 || t.max < t.num || t.max > t.num * 4) continue;
@@ -402,6 +420,12 @@ public:
         g_scripts = find_scripts(exe_path);
         return !g_scripts.empty();
     }
+
+    // Classic UE2's OpenGL render device (Postal 2: System\OpenGLDrv.dll) imports no GL or swap function: it gets
+    // gdi32's SwapBuffers through Core.dll's GetProcAddress (appGetDllExport), and Core.dll loads it. Core.dll hooked like
+    // the exe gives the settings panel its swaps and sees the render device load. The D3D8 device (D3DDrv.dll) has no
+    // panel.
+    std::wstring module_prefix(const std::wstring& /*exe_stem*/) const override { return L"Core.dll|OpenGLDrv.dll"; }
 
     void configure() override {
         log("ue2: script packages at %s", narrow(g_scripts).c_str());

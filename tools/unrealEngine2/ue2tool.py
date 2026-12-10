@@ -60,12 +60,19 @@ class Process:
         self.h = self.k32.OpenProcess(access, False, self.pid)
         if not self.h:
             raise SystemExit(f"can't open {exe_name} (error {ctypes.get_last_error()})")
-        mods = (ctypes.c_void_p * 1)()
+        mods = (ctypes.c_void_p * 1024)()
         need = wt.DWORD()
         psapi.EnumProcessModulesEx(self.h, mods, ctypes.sizeof(mods), ctypes.byref(need), LIST_MODULES_32BIT)
         self.base = mods[0] or 0
         if not self.base:
             raise SystemExit(f"can't list {exe_name}'s modules (error {ctypes.get_last_error()})")
+        # Core.dll of modular builds (Postal 2: a small launcher exe, the engine in Core.dll, Engine.dll, ...) holds
+        # GObjects and FName::Names; monolithic builds (BioShock) have none.
+        self.core = 0
+        name = ctypes.create_unicode_buffer(260)
+        for m in mods[1:min(need.value // ctypes.sizeof(ctypes.c_void_p), len(mods))]:
+            if m and psapi.GetModuleBaseNameW(self.h, ctypes.c_void_p(m), name, 260) and name.value.lower() == "core.dll":
+                self.core = m
 
     def read(self, address, size):
         if not address:
@@ -91,29 +98,33 @@ class Process:
         v = self.u32(a)
         return v if plausible(v) else 0
 
-    def sections(self):
-        """(name, address, size, characteristics) of the exe's sections, from its headers in memory."""
-        lfanew = self.i32(self.base + 0x3C)
-        count = struct.unpack("<H", self.read(self.base + lfanew + 6, 2))[0]
-        opt_size = struct.unpack("<H", self.read(self.base + lfanew + 20, 2))[0]
-        first = self.base + lfanew + 24 + opt_size
+    def sections(self, base=None):
+        """(name, address, size, characteristics) of a module's sections (default the exe), from its headers in memory."""
+        base = base or self.base
+        lfanew = self.i32(base + 0x3C)
+        count = struct.unpack("<H", self.read(base + lfanew + 6, 2))[0]
+        opt_size = struct.unpack("<H", self.read(base + lfanew + 20, 2))[0]
+        first = base + lfanew + 24 + opt_size
         out = []
         for i in range(count):
             h = self.read(first + i * 40, 40)
             name = h[:8].rstrip(b"\0").decode("latin-1")
             vsize, rva = struct.unpack_from("<II", h, 8)
-            out.append((name, self.base + rva, vsize, struct.unpack_from("<I", h, 36)[0]))
+            out.append((name, base + rva, vsize, struct.unpack_from("<I", h, 36)[0]))
         return out
 
     def writable(self):
-        """(address, bytes) of the exe's writable, non-executable sections (where engine globals live)."""
-        for name, addr, size, ch in self.sections():
+        """(address, bytes) of the writable, non-executable sections of Core.dll (if loaded) and the exe (where engine
+        globals live)."""
+        for name, addr, size, ch in (self.sections(self.core) if self.core else []) + self.sections():
             if ch & IMAGE_SCN_MEM_WRITE and not ch & IMAGE_SCN_MEM_EXECUTE:
                 data = self.read(addr, size)
                 if data:
                     yield addr, data
 
     def where(self, a):
+        if self.core and self.core <= a < self.core + 0x1000000:
+            return f"Core.dll+0x{a - self.core:X}"
         return f"exe+0x{a - self.base:X}" if self.base <= a < self.base + 0x4000000 else f"0x{a:X}"
 
 

@@ -1709,7 +1709,7 @@ void install_legacy(bool native) {
 // Graphics APIs looked up at run time (LoadLibrary + GetProcAddress) by a game module that also imports the API's DLL
 // for other functions, so loads_graphics_api_itself doesn't apply: Crysis's CryRenderD3D10.dll imports d3d10.dll's
 // shader helpers but gets D3D10CreateDevice and CreateDXGIFactory with GetProcAddress, and CryRenderD3D9.dll
-// Direct3DCreate9. The game modules' GetProcAddress hands out the same hooks the import tables get.
+// Direct3DCreate9; Postal 2's OpenGLDrv.dll gets gdi32's SwapBuffers through Core.dll. The game modules' GetProcAddress hands out the same hooks the import tables get.
 using GetProcAddress_t = FARPROC(WINAPI*)(HMODULE, LPCSTR);
 GetProcAddress_t g_get_proc = nullptr;
 
@@ -1741,6 +1741,8 @@ RuntimeExport g_runtime_exports[] = {
      reinterpret_cast<void**>(&g_d3d10_create_sc1)},
     {"d3d9.dll", "Direct3DCreate9", nullptr, nullptr},
     {"d3d9.dll", "Direct3DCreate9Ex", nullptr, nullptr},
+    {"gdi32.dll", "SwapBuffers", nullptr, nullptr},  // OpenGL: panel_gl's swap hooks
+    {"opengl32.dll", "wglSwapBuffers", nullptr, nullptr},
 };
 
 FARPROC WINAPI hk_get_proc_address(HMODULE module, LPCSTR name) {
