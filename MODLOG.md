@@ -6311,3 +6311,40 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
   (log): unzoomed 75.00 learned; 50.00, 35.00 and 20.00 while aiming (vertical 29.39, 20.11 and 11.33 of 46.69; gyro x0.230
   at 20). The camera object alternates between heap addresses, with the same values.
 - Dead end: the registry at FC64.dll+0x2D19920 (views with a camera at +0x20) only holds five inactive 90-degree views.
+- 2026-12-10 **Dead Space (Steam build): offline search for Isaac's own yaw** (goal: a native angle write without the stick level cap). Action
+  hashes are djb2-xor (`h = h*33 ^ c`, seed 5381): EIAYaw 0x8D79A3E7, EIAPitch 0xD30E818E, EIACameraYaw 0xA6AD4A3E, EIACameraPitch 0x068C6817,
+  EIAThrottle 0xE5A74AE0, EIAStrafe 0x403A2BDF. Level getter by hash exe+0x1CD67D0 (`[state+0x500+index*4]`, 99 call sites); the mapper clamps
+  every level to [-1, 1] (`minss/maxss` with exe+0x3C09530 / +0x3C09548 = 1.0 / -1.0), so no level can exceed full stick. EIAYaw readers:
+  exe+0xF58080 (yaw/pitch, or CameraYaw/Pitch, pushed as Chimera properties through exe+0xF75CA0: feeds the camera behaviour),
+  exe+0xFD2B90 (`[obj+0x74]` heading in radians -= level * [state+0xA54] (dt) * 5, wrapped to 2*pi; also stores Throttle/Strafe at +0xE0..+0xEC of
+  `[obj+0x118]`; 4 vtables), exe+0x17F3100 (linear angle with a deg-to-rad scaled property), exe+0x184AB50 (Throttle/Brake/Roll/Strafe: vehicle or
+  zero-G), exe+0x18965A0 and exe+0xBDCD10 (copy the level into an entity property at +0xA44 / +0xA14). None applies the convex 180 deg/s curve
+  measured on foot, so Isaac's on-foot turn comes from another path (the post-update state copy exe+0x119ACE0 or the Chimera graph). Next: confirm
+  which object holds Isaac's heading in game (WriteWatch on a value that follows his facing). **Dead end:** the gyro as relative mouse motion
+  (SendInput) turns linearly but is mouse emulation, not a native camera write; not kept.
+- 2026-12-10 **Dead Space: native gyro through the camera behaviour's turn-speed pin** (replaces the stick-level route, which stays as the
+  fallback). Findings, all Steam build:
+  - The input state is copied each tick into the snapshot `[P+0x58]` (exe+0x1CDC5D0 / 0x1CD3400, memcpy of 0x570 bytes at +0x500) and to
+    `[P+0x200]` (no reader). WriteWatch `r:` on the snapshot's EIAYaw: readers are exe+0xFED7D0 (from the behaviour's update, FF0154), the
+    condition node exe+0xFFF5F0 (`level != 0`) and exe+0x17D8C20 (copies it for the entity's vf430: exe+0xBDF440 -> BD5B50 -> 17FCD30, which
+    reads a null `[ent+0x500]`; dead end).
+  - HybridRotationInputChimeraBehavior update (exe+0xFF00E0): exe+0xFED7D0 turns EIAYaw/EIAPitch into a speed (deadzone 1e-6, curve
+    0x33FE00, ramp `[beh+0x1B8]`, top speeds `[data+0x40]` yaw -1.5 / `[data+0x50]` pitch -1.0, negative: the interface turns the other way
+    from GyroLib's), sets it into the pin `[beh+0x1C0]` and the update turns with exe+0xFF0B80(beh, yaw*dt, pitch*dt, 0) (call at update+0xB8:
+    `F3 0F 59 D0 F3 0F 59 C8 E8`). FF0B80, reference mode 0: interface `[beh+0xF8]` vf48 get, add, vf70 set (degrees, yaw 0..360).
+    `[beh+0x1C8]+0x30` is a friction multiplier (always 0).
+  - The pin is a double-buffered Chimera Vec2 pin: vf28 exe+0x1016A50 (this, &value, &target) stores +0x30 / +0x38 and sets +0x48 = |v - t|
+    < 1e-6; exe+0x1016AF0 publishes +0x30 to +0x49 (graph, other thread) and exe+0x1016AA0 restores +0x49 to +0x30. Readers found with
+    WriteWatch `r:` (stick turning, value 61.7): FF0B20 -> FE25B0 -> 0x1016AB2 (camera thread) and FED040 -> FE0609 -> 0x1016AFE (other
+    thread), both reached from exe+0xFF81B0. The update's inactive branch (exe+0xFF01AB) sets the pin to the exe's zero vector exe+0x4BDB060.
+  - The game's dt for the turn is `[[[beh+0x18]+0xA0]+0x124]` (getter exe+0xFF7BC0): 33.3 ms, the 30 Hz input tick, while the behaviour
+    updates about 60 times a second in bursts (some 4 ms apart). The stick's tuning absorbs that; a raw speed turned twice the gyro's.
+  - Route kept: the pin class's vtable slot 5 (vtable exe+0x3DE8118) swapped; on the newest behaviour's pin the gyro's current speed (degrees
+    per second, each axis signed like its top speed) times (average update interval / game dt) is added to the stick's speed, or replaces
+    the kept value without stick input; the zero-vector reset is left alone. 1:1 and uncapped in game, Isaac follows.
+  - **Dead ends:** FF0B80 with the gyro's delta after the update, and the interface's get/set directly, turn only the camera (an orbit
+    around a still Isaac). Forcing EIAYaw to 1e-7 (look "presence") changes nothing. Writing the speed into the pin's +0x30 from outside
+    its set only made Isaac shake (the graph restores it). The speed over the time between pin sets (sets come about twice per update,
+    from more than one place) or over single update intervals (bursts) scaled wrongly (25% and 2x); only the average interval is stable.
+  - `tools/frostbite/keyhop.py`: waits for F6, sets `WriteWatch=` in Gyro4All.ini for a hop, ends after the given seconds or F8 and prints
+    the new writewatch log lines.

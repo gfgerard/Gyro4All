@@ -1,8 +1,17 @@
-// Dead Space (2023) (MODLOG 2026-10-18). Isaac and his camera turn from the character's input actions EIAYaw / EIAPitch:
-// the player's input update fills the input state with the action levels every tick, and forcing those levels turns
-// Isaac, his arm and the camera together exactly like the stick, on foot and aiming. (Turning the Chimera camera's
-// rotation interface directly only moved the camera: Isaac followed in jerks and, aiming, only the weapon camera moved
-// inside the torso's limits.) So the gyro is written as action levels, at the one moment they count:
+// Dead Space (2023) (MODLOG 2026-10-18, 2026-12-10). The gyro turns the camera natively, 1:1 and uncapped, and Isaac
+// follows, through the camera behaviour's own turn speed:
+// - HybridRotationInputChimeraBehavior's update (the Chimera camera's stick behaviour, hooked through its vtable slot
+//   16) gets the stick's turn speed from exe+0xFED7D0 (curve, ramp and cap on EIAYaw / EIAPitch) and sets it into its
+//   turn-speed pin [beh+0x1C0], a double-buffered Chimera Vec2 pin: vf28 (this, &value, &target), exe+0x1016A50 in the
+//   Steam build, stores +0x30 / +0x38; the graph publishes +0x30 to the character (+0x49) and restores it from there. The
+//   update then turns the camera with speed * the game's dt (exe+0xFF0B80) and Isaac turns from the published speed.
+//   Turning the camera's rotation directly (the rotate-by-delta, the interface's get/set) moved only the camera, and a
+//   write into the pin from outside its set only made Isaac shake (MODLOG 2026-12-10).
+// - So the pin class's vf28 slot is swapped (data in the exe, no code changed) and, on the newest behaviour's pin, the
+//   gyro's current speed is added to the stick's (or replaces the kept value when there is no stick input). The game's
+//   dt is the 30 Hz input tick while the behaviour updates about twice as often, in bursts: the speed is scaled by the
+//   average time between updates over the game's dt, so each second turns exactly the gyro's turn.
+// Fallback, if the pin's code doesn't match: the stick's action levels, capped like the stick:
 // - The levels are rebuilt from the controller every tick by the mapper and used within the same input update, so a
 //   write from outside the update never lands (tried: after the update, before its copy out, into the copy). Within it,
 //   for each player-input object P, exe+0x1A73BE0 (Steam build) calls the mapper and right after it P's vtable slot 16
@@ -17,9 +26,9 @@
 //   turns at a speed given by the game's stick response curve (measured: convex, capped at level 1), so the gyro's
 //   degrees this tick become a speed, are added to the speed of the level the player's stick already gave, and go back
 //   through the inverse curve.
-// Gyro4All's frame (GyroLib, its own thread) only queues the turn (turn()); the input update runs on the game's job
-// threads. HybridRotationInputChimeraBehavior's update (the Chimera camera's stick behaviour) is hooked too, through its
-// vtable, only to know when a gameplay camera runs (none in menus, pause and cutscenes).
+// Gyro4All's frame (GyroLib, its own thread) only publishes the gyro's speed and queues its turn (turn()); the camera and
+// input updates run on the game's job threads. The behaviour's update also tells when a gameplay camera runs (none in
+// menus, pause and cutscenes).
 #include "fb_camera.hpp"
 
 #include "log.hpp"
@@ -32,6 +41,7 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <utility>
 
 namespace gyro4all::fb {
 
@@ -49,6 +59,14 @@ constexpr size_t kUpdateCheckAt = 6;
 // Behaviour layout (read by the update): +0x08 its data (+0x30 RotationReferenceType: 0 axes, 1 transform), +0xF8 the
 // rotation interface it turns, +0x118 the cached "active" flag and +0x119 whether that cache is valid.
 constexpr uintptr_t kData = 0x08, kDataReference = 0x30, kInterface = 0xF8, kActive = 0x118, kActiveValid = 0x119;
+// The behaviour's data: the stick's top turn speeds, yaw at +0x40 and pitch at +0x50 (exe+0xFED7D0 scales the curve by them).
+constexpr uintptr_t kDataYawSpeed = 0x40, kDataPitchSpeed = 0x50;
+// The behaviour's turn-speed pin and its owner's context, which holds the game's dt (read as exe+0xFF7BC0 does).
+constexpr uintptr_t kPin = 0x1C0, kPinValue = 0x30, kOwner = 0x18, kOwnerContext = 0xA0, kContextDt = 0x124;
+constexpr int kPinSetSlot = 0x28 / 8;
+// The pin's vf28: `mov rax,[rdx]; mov [rcx+30h],rax; mov rax,[r8]; mov [rcx+38h],rax`.
+constexpr uint8_t kPinSetCheck[] = {0x48, 0x8B, 0x02, 0x48, 0x89, 0x41, 0x30, 0x49, 0x8B, 0x00, 0x48, 0x89, 0x41, 0x38};
+using PinSet = void (*)(void* self, const float* value, const float* target);
 
 // ---- the player's input update, the player-input object and the input state
 
@@ -199,13 +217,110 @@ Seen* note(uintptr_t self) {
     return slot;
 }
 
+std::atomic<PinSet> g_pin_set{nullptr};
+std::atomic<int> g_pin_hook{0};  // 0 not tried, 1 hooked, 2 failed
+std::atomic<uint64_t> g_pin_writes{0}, g_pin_idle{0};
+// The average time between the newest behaviour's updates (measured after each, in on_update()).
+int64_t g_last_update_qpc = 0;  // the newest behaviour's thread only
+std::atomic<double> g_update_dt{1.0 / 60};
+// The gyro's current speed (degrees per second, GyroLib's sense), from its last frame: every update gets this speed
+// rather than the turn queued since the last one, since updates come unevenly (two back to back would publish a zero
+// speed and the character would stop for a frame).
+std::atomic<double> g_speed_yaw{0}, g_speed_pitch{0};
+std::atomic<ULONGLONG> g_speed_at{0};
+int64_t g_last_turn_qpc = 0;  // frame thread only
+bool code_at(uintptr_t at, const uint8_t* bytes, size_t n);
+bool swap_pointer(uintptr_t slot, void* hook, std::string& why);
+
+// The pin's vf28 hook. On the newest behaviour's pin: the gyro's speed in the camera's sense (the rotation interface's
+// degrees turn the other way from GyroLib's, as the data's negative top speeds show: each axis takes the sign of its top
+// speed), scaled to the game's dt.
+void hk_pin_set(void* self, const float* value, const float* target) {
+    const PinSet original = g_pin_set.load(std::memory_order_relaxed);
+    const uintptr_t newest = g_newest.load(std::memory_order_relaxed);
+    if (!newest || reinterpret_cast<uintptr_t>(self) != mem::rdp(newest + kPin)) return original(self, value, target);
+    const double dt = g_update_dt.load(std::memory_order_relaxed);
+    // The update's inactive branch (exe+0xFF01AB) resets the pin with the exe's zero vector, which turns nothing.
+    if (in_image(reinterpret_cast<uintptr_t>(value))) {
+        g_pin_idle.fetch_add(1, std::memory_order_relaxed);
+        return original(self, value, target);
+    }
+    if (GetTickCount64() - g_speed_at.load(std::memory_order_relaxed) > kRecentMs) return original(self, value, target);
+    const double yaw = g_speed_yaw.load(std::memory_order_relaxed) * dt, pitch = g_speed_pitch.load(std::memory_order_relaxed) * dt;
+    const uintptr_t data = mem::rdp(newest + kData);
+    float top_yaw = 0, top_pitch = 0;
+    if ((yaw == 0 && pitch == 0) || !data || !mem::rd(data + kDataYawSpeed, top_yaw) ||
+        !mem::rd(data + kDataPitchSpeed, top_pitch) || top_yaw == 0 || top_pitch == 0)
+        return original(self, value, target);
+    // The update turns by speed * the game's dt, the input tick (33.3 ms) even when the behaviour updates twice as often.
+    float game_dt = 0;
+    const uintptr_t owner = mem::rdp(newest + kOwner), context = owner ? mem::rdp(owner + kOwnerContext) : 0;
+    if (!context || !mem::rd(context + kContextDt, game_dt) || !(game_dt > 0.001f && game_dt < 0.2f)) game_dt = float(dt);
+    const float speed[2] = {float(std::copysign(1.0, top_yaw) * yaw / game_dt),
+                            float(std::copysign(1.0, top_pitch) * pitch / game_dt)};
+    // The stick's branch passes its speed vector twice (value == target): the gyro's speed is added to it. Without stick
+    // input the update passes the pin's own value (last frame's, which may hold the gyro's) and zero: the gyro's speed
+    // replaces both, so nothing accumulates.
+    const bool stick = value == target && reinterpret_cast<uintptr_t>(value) != reinterpret_cast<uintptr_t>(self) + kPinValue;
+    float v[2] = {speed[0], speed[1]};
+    if (stick) {
+        v[0] += value[0];
+        v[1] += value[1];
+    }
+    const float* t = v;
+    if (g_pin_writes.fetch_add(1, std::memory_order_relaxed) == 0)
+        log("fb: Dead Space: first gyro pin speed: turn (%.3f, %.3f) deg over %.1f ms (game dt %.1f ms) -> speed (%.2f, "
+            "%.2f); value was (%.2f, %.2f)",
+            yaw, pitch, dt * 1000, game_dt * 1000.0, speed[0], speed[1], value[0], value[1]);
+    original(self, v, t);
+}
+
+// Once, on the newest behaviour's thread: its pin's class vtable slot 5 checked and swapped (else the levels route).
+void hook_pin(uintptr_t behaviour) {
+    if (g_pin_hook.load(std::memory_order_relaxed)) return;
+    const uintptr_t pin = mem::rdp(behaviour + kPin), vtable = pin ? mem::rdp(pin) : 0;
+    uintptr_t set = 0;
+    const bool match = vtable && in_image(vtable) && mem::rd(vtable + 8 * kPinSetSlot, set) && in_image(set) &&
+                       code_at(set, kPinSetCheck, sizeof kPinSetCheck);
+    std::string why;
+    if (match) {
+        g_pin_set = reinterpret_cast<PinSet>(set);
+        if (swap_pointer(vtable + 8 * kPinSetSlot, reinterpret_cast<void*>(&hk_pin_set), why)) {
+            g_pin_hook = 1;
+            log("fb: Dead Space: turn-speed pin vtable %s, set %s hooked", mem::module_offset(vtable).c_str(),
+                mem::module_offset(set).c_str());
+            return;
+        }
+    }
+    g_pin_hook = 2;
+    log("fb: Dead Space: turn-speed pin not hooked, the gyro goes through the stick's levels (pin 0x%llX, vtable %s, set "
+        "%s%s%s)", (unsigned long long)pin,
+        vtable ? mem::module_offset(vtable).c_str() : "none", set ? mem::module_offset(set).c_str() : "none",
+        match ? ": " : ", NOT the expected code", why.c_str());
+}
+
+// After the game's update of the newest behaviour: the pin hook on the first one, and the time between updates.
+void on_update(uintptr_t self) {
+    if (self != g_newest.load(std::memory_order_relaxed)) return;
+    hook_pin(self);
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    const int64_t before = std::exchange(g_last_update_qpc, now.QuadPart);
+    // The updates come in bursts (4 ms apart, then a long gap) and the pin may be set by an update other than the one
+    // measured: the average interval (about 1/60 s, while the game's dt is the 1/30 s input tick) gives the scale.
+    if (before) {
+        const double interval = std::clamp(double(now.QuadPart - before) / double(g_qpc_hz), 0.001, 0.1);
+        g_update_dt = g_update_dt.load(std::memory_order_relaxed) * 0.95 + interval * 0.05;
+    }
+}
+
 void hk_update(void* self, uintptr_t a, uintptr_t b, uintptr_t c) {
     g_original.load(std::memory_order_relaxed)(self, a, b, c);
     g_calls.fetch_add(1, std::memory_order_relaxed);
-    note(reinterpret_cast<uintptr_t>(self));
+    if (note(reinterpret_cast<uintptr_t>(self))) on_update(reinterpret_cast<uintptr_t>(self));
 }
 
-// Right after the mapper wrote this tick's levels, before the game uses them: the gyro's pending turn added to the
+// The fallback. Right after the mapper wrote this tick's levels, before the game uses them: the gyro's pending turn added to the
 // player's EIAYaw / EIAPitch levels. game_dt is the tick's dt as the game passes it (seconds, checked against the time
 // between ticks in the first log line).
 void inject(uintptr_t state, float game_dt) {
@@ -241,7 +356,7 @@ int hk_player(void* self, float dt, void* state, uintptr_t r9) {
     const auto s = reinterpret_cast<uintptr_t>(state);
     if (s && s == g_state.load(std::memory_order_relaxed)) {  // the player's own state, not another input object's
         g_state_calls.fetch_add(1, std::memory_order_relaxed);
-        inject(s, dt);
+        if (g_pin_hook.load(std::memory_order_relaxed) != 1) inject(s, dt);
     }
     return g_player_original.load(std::memory_order_relaxed)(self, dt, state, r9);
 }
@@ -369,11 +484,24 @@ public:
         return true;
     }
 
-    // Queued for the next input tick, while a gameplay camera runs and the player-input slot is hooked.
+    // While a gameplay camera runs: the gyro's speed for the pin, or its turn queued for the next input tick (the levels
+    // route, which needs the player-input slot).
     bool turn(double pitch, double yaw) override {
-        if (!hooked_ || g_player_hook.load(std::memory_order_relaxed) != 2 || !g_newest.load(std::memory_order_relaxed))
+        const bool levels = g_pin_hook.load(std::memory_order_relaxed) != 1;
+        if (!hooked_ || !g_newest.load(std::memory_order_relaxed) ||
+            (levels && g_player_hook.load(std::memory_order_relaxed) != 2))
             return false;
         const ULONGLONG now = GetTickCount64();
+        LARGE_INTEGER tick;
+        QueryPerformanceCounter(&tick);
+        const int64_t previous = std::exchange(g_last_turn_qpc, tick.QuadPart);
+        const double frame = previous ? double(tick.QuadPart - previous) / double(g_qpc_hz) : 0;
+        if (frame > 0.0005 && frame < 0.1) {
+            g_speed_yaw = yaw / frame;
+            g_speed_pitch = pitch / frame;
+            g_speed_at = now;
+        }
+        if (!levels) return true;
         if (now - g_pending_at.load(std::memory_order_relaxed) > kRecentMs) {  // stale: dropped, not added to
             g_pending_yaw = 0.0;
             g_pending_pitch = 0.0;
@@ -433,9 +561,12 @@ public:
 
     std::string status() const override {
         static constexpr const char* kHook[] = {"not yet", "installing", "hooked", "failed"};
-        return std::format("camera: Dead Space, {}; camera updates {}, input updates {}, player slot {} ({} calls, {} "
-                           "with the player's state), gyro level writes {} ({} capped), input state 0x{:X}",
-                           hooked_ ? "hooked" : "not hooked", g_calls.load(), g_input_calls.load(),
+        static constexpr const char* kPinHook[] = {"not yet", "hooked", "failed"};
+        return std::format("camera: Dead Space, {}; camera updates {} (every {:.1f} ms), turn-speed pin {} ({} gyro speeds, "
+                           "{} idle resets), input updates {}, player slot {} ({} calls, {} with the player's state), gyro "
+                           "level writes {} ({} capped), input state 0x{:X}",
+                           hooked_ ? "hooked" : "not hooked", g_calls.load(), g_update_dt.load() * 1000,
+                           kPinHook[g_pin_hook.load()], g_pin_writes.load(), g_pin_idle.load(), g_input_calls.load(),
                            kHook[g_player_hook.load()], g_player_calls.load(), g_state_calls.load(),
                            g_level_writes.load(), g_capped.load(), g_state.load());
     }
