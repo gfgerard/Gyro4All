@@ -23,6 +23,12 @@
 3. Place the mod files in the target game's binary/executable folder as indicated in [Supported Games & Profiles](https://gfgerard.github.io/Gyro4All/GAMES.html) (or rename/load as an `.asi` plugin if using an ASI loader).
 4. Launch the game, open the in-game settings panel (e.g., `F10`), and tune sensitivity, activation mode, and calibration.
 
+**SteamOS / Linux Support** 
+- Not developed with Linux support in mind. Relies completely on Proton and Wine.
+- Some features are expected to not work or fail depending on the game. 
+- It may work in some games by starting with this Steam launch parameters: `WINEDLLOVERRIDES="winmm=n,b" %command%` (if you installed Gyro4All as `version.dll`, use `version=n,b` instead)
+
+
 ## Contributing & Feedback
 
 - **Report issues or bugs:** Open an issue on [GitHub Issues](https://github.com/gfgerard/Gyro4All/issues).
