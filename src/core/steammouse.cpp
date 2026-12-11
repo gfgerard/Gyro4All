@@ -2,6 +2,7 @@
 
 #include "dinputpad.hpp"
 #include "hooks.hpp"
+#include "host.hpp"
 #include "log.hpp"
 #include "overlay.hpp"
 #include "settings.hpp"
@@ -29,6 +30,12 @@ constexpr ULONGLONG kLeaseMs = 150;
 std::atomic<ULONGLONG> g_block_until{0};
 std::atomic<unsigned> g_blocked{0};
 const DWORD g_pid = GetCurrentProcessId();
+
+// Under Wine/Proton Steam Input's mouse is a Linux device: Wine gets it from X11 like any other pointer and hands it to
+// the game as hardware motion (no LLMHF_INJECTED) from its single mouse device (Raw Input VID_845E&PID_0001), where a
+// physical mouse arrives too (MODLOG 2026-12-11). Nothing tells them apart there, so while Block or Convert acts every
+// relative mouse motion counts as Steam's. Only inside Wine: Linux programs outside it never see these hooks.
+const bool g_wine = host::under_wine();
 
 // MouseLog=1 in Gyro4All.ini (diagnostics, read when the game starts): where the mouse motion and buttons the game gets
 // come from, every 10 s while any came. The low-level hook sees each event before Windows applies it (injected or
@@ -136,7 +143,7 @@ LRESULT CALLBACK hook(int code, WPARAM wp, LPARAM lp) {
     if (code == HC_ACTION && g_diag.load(std::memory_order_relaxed))
         diag_low_level(wp, reinterpret_cast<const MSLLHOOKSTRUCT*>(lp));
     if (code == HC_ACTION && wp == WM_MOUSEMOVE &&
-        (reinterpret_cast<const MSLLHOOKSTRUCT*>(lp)->flags & LLMHF_INJECTED) &&
+        (g_wine || (reinterpret_cast<const MSLLHOOKSTRUCT*>(lp)->flags & LLMHF_INJECTED)) &&
         GetTickCount64() <= g_block_until.load(std::memory_order_relaxed)) {
         DWORD pid = 0;
         GetWindowThreadProcessId(GetForegroundWindow(), &pid);
@@ -168,7 +175,8 @@ std::atomic<bool> g_convert{false};
 std::atomic<long long> g_count_x{0}, g_count_y{0};
 
 void zero_injected(RAWINPUT* raw, bool count = true) {
-    if (raw->header.dwType != RIM_TYPEMOUSE || raw->header.hDevice || (raw->data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) ||
+    if (raw->header.dwType != RIM_TYPEMOUSE || (raw->header.hDevice && !g_wine) ||
+        (raw->data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) ||
         (!raw->data.mouse.lLastX && !raw->data.mouse.lLastY))
         return;
     if (count && g_convert.load(std::memory_order_relaxed)) {
@@ -227,7 +235,7 @@ std::atomic<unsigned> g_dropped{0};
 
 bool steam_motion_only(const RAWINPUT& raw) {
     const RAWMOUSE& m = raw.data.mouse;
-    return raw.header.dwType == RIM_TYPEMOUSE && !raw.header.hDevice && !(m.usFlags & MOUSE_MOVE_ABSOLUTE) &&
+    return raw.header.dwType == RIM_TYPEMOUSE && (!raw.header.hDevice || g_wine) && !(m.usFlags & MOUSE_MOVE_ABSOLUTE) &&
            !m.usButtonFlags && (m.lLastX || m.lLastY);
 }
 
@@ -368,7 +376,10 @@ void frame(const Frame& f, double& pitch, double& yaw) {
     if (f.ctx && gl_setting_get(f.ctx, id, &value) != GL_OK) value = GL_STEAM_MOUSE_BLOCK;
     const int mode = int(value);
     const bool steam = f.legacy_steam || (f.pad && SDL_GetGamepadSteamHandle(f.pad) != 0);
-    const bool block = mode != GL_STEAM_MOUSE_PASSTHROUGH && f.focused && steam;
+    // Under Wine an open panel lets every mouse through (its own filter keeps it from the game): the physical one is
+    // Steam's there too, and the panel needs it.
+    const bool wine_panel = g_wine && f.panel_mouse;
+    const bool block = mode != GL_STEAM_MOUSE_PASSTHROUGH && f.focused && steam && !wine_panel;
     static bool blocking = false;
     static uint32_t acquires = 0;
     if (block && start_hook()) {
@@ -394,9 +405,11 @@ void frame(const Frame& f, double& pitch, double& yaw) {
                   !steam          ? "passes through (the controller isn't under Steam Input)"
                   : g_hook_failed ? "passes through (no low-level mouse hook)"
                   : mode == GL_STEAM_MOUSE_PASSTHROUGH ? "passes through (Pass through)"
+                  : wine_panel ? "passes through (Wine: a panel has the mouse)"
                   : !block ? "passes through (no focus, or the Steam overlay is open)"
-                  : mode == GL_STEAM_MOUSE_CONVERT ? "converted (Convert movement)"
-                                                   : "blocked (Block)");
+                  : mode == GL_STEAM_MOUSE_CONVERT
+                      ? (g_wine ? "converted (Convert movement; Wine: every relative mouse motion)" : "converted (Convert movement)")
+                      : (g_wine ? "blocked (Block; Wine: every relative mouse motion)" : "blocked (Block)"));
     set_state(state, view);
     // How much was dropped, every 10 s while anything was.
     static ULONGLONG next = 0;

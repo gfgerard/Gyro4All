@@ -21,6 +21,8 @@ namespace host {
 bool game_has_focus();
 // Steam's in-game overlay is open over the game (its GameOverlayRenderer says so). Game thread.
 bool steam_overlay_open();
+// The game runs under Wine or Proton (ntdll.dll exports wine_get_version). Any thread.
+bool under_wine();
 // The right stick is deflected (GyroLib's view of the selected controller, SDL or a bound companion). available (if
 // given) is set to true when GyroLib reports the stick at all.
 bool right_stick_moving(bool* available = nullptr);

@@ -618,6 +618,61 @@ void unhide_steam_controller() {
     }
 }
 
+// Under Wine/Proton a physical controller under Steam Input (the Steam Deck's own, 28DE:1205) reaches the game only when
+// PROTON_ENABLE_HIDRAW lists it and SDL_GAMECONTROLLER_IGNORE_DEVICES is emptied at launch: winebus, started with the
+// game's environment, drops the devices Steam lists there. GyroLib's SDL then opens it as a second controller, apart from
+// Steam's virtual pad, so the selected one is either not under Steam Input (no Steam Input mouse row) or has no gyro.
+// Hidden again from this process alone (winebus has already started), it is read only by GyroLib's isolated sensor reader,
+// which clears that list for its own SDL and pairs the sensor with Steam's virtual pad, as on Windows. The controllers come
+// from SteamVirtualGamepadInfo, Steam's list of the physical controllers behind its virtual pads (SDL reads it too).
+void hide_steam_input_pads_under_wine() {
+    if (!host::under_wine()) return;
+    wchar_t current[8];
+    // Steam's own list (or the player's) is still there: nothing to rebuild.
+    if (GetEnvironmentVariableW(L"SDL_GAMECONTROLLER_IGNORE_DEVICES", current, DWORD(std::size(current))) != 0) return;
+    wchar_t path[MAX_PATH * 2];
+    const DWORD length = GetEnvironmentVariableW(L"SteamVirtualGamepadInfo", path, DWORD(std::size(path)));
+    if (length == 0 || length >= std::size(path)) return;  // no Steam Input pads
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        log("gyro: Wine: SteamVirtualGamepadInfo %s unreadable (error %lu): controllers under Steam Input not hidden from "
+            "GyroLib's SDL", narrow(path).c_str(), GetLastError());
+        return;
+    }
+    std::string text(64 * 1024, '\0');
+    DWORD got = 0;
+    const bool read = ReadFile(file, text.data(), DWORD(text.size()), &got, nullptr) != 0;
+    CloseHandle(file);
+    if (!read) return;
+    text.resize(got);
+    // "[slot N]" sections with "VID=0x28de" and "PID=0x1205" lines (other keys: name, type, handle).
+    std::string list;
+    unsigned long vid = 0, pid = 0;
+    auto flush = [&] {
+        if (vid && pid && vid <= 0xFFFF && pid <= 0xFFFF) {
+            char id[16];
+            std::snprintf(id, sizeof(id), "0x%04lx/0x%04lx", vid, pid);
+            if (list.find(id) == std::string::npos) list += (list.empty() ? "" : ",") + std::string(id);
+        }
+        vid = pid = 0;
+    };
+    std::size_t start = 0;
+    while (start < text.size()) {
+        std::size_t end = text.find_first_of("\r\n", start);
+        if (end == std::string::npos) end = text.size();
+        const std::string line = text.substr(start, end - start);
+        start = end + 1;
+        if (line.starts_with("[slot")) flush();
+        else if (line.starts_with("VID=")) vid = std::strtoul(line.c_str() + 4, nullptr, 0);
+        else if (line.starts_with("PID=")) pid = std::strtoul(line.c_str() + 4, nullptr, 0);
+    }
+    flush();
+    if (list.empty()) return;
+    SetEnvironmentVariableA(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES, list.c_str());
+    log("gyro: Wine: SDL_GAMECONTROLLER_IGNORE_DEVICES was emptied at launch; controllers under Steam Input hidden from "
+        "GyroLib's SDL again (its isolated sensor reader still reads them): %s", list.c_str());
+}
+
 // The panel language matching Windows' display language, for a first start (no gyrolib.ini yet): GyroLib's languages
 // only, English for any other. A saved gyrolib.ini keeps the player's own choice (its ui.language overrides this).
 const char* windows_language() {
@@ -632,6 +687,7 @@ const char* windows_language() {
 }
 
 bool start_gyro() {
+    hide_steam_input_pads_under_wine();
     unhide_steam_controller();
     const std::wstring dll = settings::install_dir() + L"\\gyrolib.dll";
     if (!deps::check_gyrolib(dll)) return false;  // the game's own runtime DLLs would crash GyroLib
@@ -2136,7 +2192,7 @@ bool steam_overlay_open() {
     // Under Wine/Proton the overlay is Steam's native one and the name answers with Proton's lsteamclient.dll, whose
     // SteamOverlayIsUsing* are Wine stubs: calling one aborts the game (issue #149). The check stays off there.
     static const bool wine = [] {
-        const bool found = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
+        const bool found = under_wine();
         if (found) log("steam overlay: running under Wine/Proton; the overlay check is off");
         return found;
     }();
@@ -2155,6 +2211,11 @@ bool steam_overlay_open() {
             mouse ? "SteamOverlayIsUsingMouse" : "", gamepad ? (mouse ? ", SteamOverlayIsUsingGamepad" : "SteamOverlayIsUsingGamepad") : "");
     }
     return (mouse && mouse()) || (gamepad && gamepad());
+}
+
+bool under_wine() {
+    static const bool wine = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
+    return wine;
 }
 
 bool game_has_focus() {
