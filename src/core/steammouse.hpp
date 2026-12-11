@@ -29,6 +29,9 @@ struct Frame {
     // A controller read through Gyro4All's reader for old Steamworks DLLs (host.cpp, legacy_steam): under Steam Input, with
     // no SDL pad to show it (Horizon Zero Dawn).
     bool legacy_steam = false;
+    // Another pad of the selected controller's group is Steam's virtual pad, while `pad` is the physical controller read
+    // directly (the Steam Deck's own through hidraw under Wine, joined with Steam's virtual pad: host.cpp).
+    bool group_steam = false;
     bool panel_mouse = false;    // a panel has the mouse (its Raw Input filter then hooks every caller's reads)
 };
 

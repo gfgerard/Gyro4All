@@ -375,7 +375,7 @@ void frame(const Frame& f, double& pitch, double& yaw) {
     double value = GL_STEAM_MOUSE_BLOCK;
     if (f.ctx && gl_setting_get(f.ctx, id, &value) != GL_OK) value = GL_STEAM_MOUSE_BLOCK;
     const int mode = int(value);
-    const bool steam = f.legacy_steam || (f.pad && SDL_GetGamepadSteamHandle(f.pad) != 0);
+    const bool steam = f.legacy_steam || f.group_steam || (f.pad && SDL_GetGamepadSteamHandle(f.pad) != 0);
     // Under Wine an open panel lets every mouse through (its own filter keeps it from the game): the physical one is
     // Steam's there too, and the panel needs it.
     const bool wine_panel = g_wine && f.panel_mouse;
