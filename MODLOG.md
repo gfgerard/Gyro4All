@@ -56,7 +56,7 @@ or gyro to stick.
   A to A, so it has to be set in the game's own layout; then the remaps reach the game and no XInput slot filter is
   needed.
 
-- 2026-12-11 **GyroLib pinned to `0cd3ef5` (fork branch `sdl-hidapi-wine-interface-number`, for a pull request to
+- 2026-12-11 **GyroLib pinned to `14824a7` (fork branch `sdl-hidapi-wine-interface-number`, for a pull request to
   GyroLib): SDL's HID interface-number fix for Wine, backported to SDL 3.4.22.** SDL issue libsdl-org/SDL#16933, fixed
   upstream by `2784dd35` ("Provide the HID device interface number under Wine", SDL 3.6.0, not in `release-3.4.x`).
   `src/hidapi/windows/hid.c` reads the interface number (`&MI_xx`) only on a detected USB bus, found from the parent's
