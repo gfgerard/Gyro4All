@@ -18,6 +18,11 @@
 // [C+0x70]+0x600, angles at A+0x8C (pitch, roll, yaw radians). FC64.dll is packed: it resolves its imports itself, so
 // the system DLLs' exports are hooked inline (the import tables show one function per DLL), and its code can't be
 // patched, so the integrator's caller is hooked in its vtable instead.
+//
+// Far Cry 5 (FarCry5.exe, the game in FC_m64.dll, MODLOG 2026-12-10): the DllMain thread stops pumping; FC_m64.dll
+// pumps the window on a thread of its own. Its camera object holds the angles itself, at +0x10 (pitch, roll, yaw
+// radians, Z up; yaw + left, pitch + up), and its virtual update (slot 5, rcx = the camera, xmm1 = the frame time) adds
+// the look input to them each frame. FC_m64.dll is protected like FC64.dll, so that update is hooked in its vtable too.
 #include "dunia.hpp"
 
 #include "dinputpad.hpp"
@@ -51,6 +56,12 @@ constexpr ULONGLONG kLiveMs = 250;  // the integrator ran this recently: the on-
 // known, the gyro follows the integrator alone).
 struct Layout {
     uintptr_t link, link_camera, angles, look_enabled;
+};
+
+// A game DLL and the prefix of its game modules.
+struct GameDll {
+    const wchar_t* name;
+    const wchar_t* prefix;
 };
 
 #if defined(_M_IX86)
@@ -166,6 +177,21 @@ constexpr const char* kIntegratorPattern =
 // at A+0x8C. No cutscene flag known yet.
 constexpr Layout kLayout{0x190, 0x70, 0x600 + 0x8C, 0};
 
+// Far Cry 5's camera update (FC_m64.dll+0x1A82050, vtable slot 5): mov [rsp+8], rbx; push rdi; sub rsp, 40h;
+// mov rbx, rcx; movaps [rsp+30h], xmm6; mov rcx, [rcx+8]; movaps xmm6, xmm1; call; mov rdi, rax; test rax, rax; je;
+// movaps xmm1, xmm6; mov rcx, rax; call; mov rax, [rdi+5A4h] (the look input, added to the angles at +0x10).
+constexpr const char* kCameraUpdatePattern =
+    "48 89 5C 24 08 57 48 83 EC 40 48 8B D9 0F 29 74 24 30 48 8B 49 08 0F 28 F1 E8 ?? ?? ?? ?? 48 8B F8 48 85 C0 74 ?? "
+    "0F 28 CE 48 8B C8 E8 ?? ?? ?? ?? 48 8B 87 A4 05 00 00";
+// The angles are in the camera object itself (link 0).
+constexpr Layout kCameraLayout{0, 0, 0x10, 0};
+// Far Cry 5's main view (MODLOG 2026-12-10): [[FC_m64.dll+0x4F715E8]+0x398] is the view's camera data (no vtable):
+// +0x3C near plane (0.1), +0x40 far plane (100000), +0x44 the horizontal FOV in radians at 16:9 (75 degrees unzoomed, 30
+// aimed, 20 through a rifle's scope; +0x48 is 75/30/30 there, not the view's). No code reads the static pointer in a way
+// a pattern could find, so its address is this build's; the shape is checked on every read, so another build gets no
+// zoom compensation, never a wrong value.
+constexpr uintptr_t kFc5ViewStatic = 0x4F715E8, kFc5ViewCamera = 0x398, kFc5Fov = 0x44;
+
 // Zoom (MODLOG 2026-12-07): each frame the game fills a render camera per view (FC64.dll+0x853900) from data reached
 // through three static pointers, which this part of it loads: [[views]+8] is the array of views; a view's virtual
 // method +0x20 gives its viewport's handle; [[viewports]][handle] is the viewport (byte +0x68: in use; +0x10: its
@@ -185,6 +211,8 @@ constexpr uintptr_t kViewFov = 0x14;
 
 #endif
 
+const Layout* g_layout = &kLayout;  // Far Cry 5: kCameraLayout
+
 std::atomic<ULONGLONG> g_last_run{0};
 std::atomic<uintptr_t> g_input{0};
 std::atomic<bool> g_look_enabled{false};
@@ -193,9 +221,10 @@ std::mutex g_pending_mutex;
 double g_pending_yaw = 0, g_pending_pitch = 0;  // radians, the game's signs
 
 uintptr_t angles_of(uintptr_t input) {
-    const uintptr_t link = mem::rdp(input + kLayout.link);
-    const uintptr_t c = link ? mem::rdp(link + kLayout.link_camera) : 0;
-    return c ? c + kLayout.angles : 0;
+    if (!g_layout->link) return input + g_layout->angles;
+    const uintptr_t link = mem::rdp(input + g_layout->link);
+    const uintptr_t c = link ? mem::rdp(link + g_layout->link_camera) : 0;
+    return c ? c + g_layout->angles : 0;
 }
 
 // Game thread: the queued turn goes into A's angles, then the game integrates them as usual.
@@ -203,7 +232,7 @@ void __cdecl before_integrate(uintptr_t input) {
     g_input.store(input, std::memory_order_release);
     g_last_run.store(GetTickCount64(), std::memory_order_release);
     uint8_t look = 1;
-    const bool enabled = !kLayout.look_enabled || (mem::guarded_copy(&look, input + kLayout.look_enabled, 1) && look != 0);
+    const bool enabled = !g_layout->look_enabled || (mem::guarded_copy(&look, input + g_layout->look_enabled, 1) && look != 0);
     g_look_enabled.store(enabled, std::memory_order_release);
     double yaw = 0, pitch = 0;
     {
@@ -244,8 +273,7 @@ __declspec(naked) void hooked_integrator_edi() {
     }
 }
 
-constexpr const wchar_t* kGameDlls[] = {L"FC3_d3d11.dll", L"FC3.dll"};
-constexpr const wchar_t* kModulePrefix = L"fc3";
+constexpr GameDll kGameDlls[] = {{L"FC3_d3d11.dll", L"fc3"}, {L"FC3.dll", L"fc3"}};
 #else
 // FC64.dll's code can't be patched (MinHook: MH_ERROR_MEMORY_PROTECT; hardware breakpoints on it never fired, MODLOG
 // 2026-12-05), but its vtables can. The integrator's one caller (FC64.dll+0xC8B750) is a virtual method, followed in
@@ -262,8 +290,15 @@ void hooked_update(void* self, uintptr_t a2, uintptr_t a3, uintptr_t a4) {
     g_update_orig(self, a2, a3, a4);
 }
 
-constexpr const wchar_t* kGameDlls[] = {L"FC64.dll"};
-constexpr const wchar_t* kModulePrefix = L"fc64";
+// Far Cry 5: the turn goes into the camera's angles before its update adds the look input.
+using CameraUpdate = void (*)(void* self, float dt);
+CameraUpdate g_camera_update_orig = nullptr;
+void hooked_camera_update(void* self, float dt) {
+    before_integrate(reinterpret_cast<uintptr_t>(self));
+    g_camera_update_orig(self, dt);
+}
+
+constexpr GameDll kGameDlls[] = {{L"FC64.dll", L"fc64"}, {L"FC_m64.dll", L"fc_m64"}};
 #endif
 
 std::wstring dir_of(const std::wstring& path) { return path.substr(0, path.find_last_of(L"\\/")); }
@@ -273,14 +308,21 @@ class DuniaEngine final : public Engine {
 public:
     const char* name() const override { return "Dunia"; }
 
-    bool detect(const std::wstring& exe_path) const override {
+    static const GameDll* game_dll(const std::wstring& exe_path) {
         const std::wstring dir = dir_of(exe_path);
-        for (const wchar_t* dll : kGameDlls)
-            if (exists(dir + L"\\" + dll)) return true;
-        return false;
+        for (const GameDll& dll : kGameDlls)
+            if (exists(dir + L"\\" + dll.name)) return &dll;
+        return nullptr;
     }
 
-    std::wstring module_prefix(const std::wstring& /*exe_stem*/) const override { return kModulePrefix; }
+    bool detect(const std::wstring& exe_path) const override { return game_dll(exe_path) != nullptr; }
+
+    std::wstring module_prefix(const std::wstring& /*exe_stem*/) const override {
+        wchar_t exe[MAX_PATH] = L"";
+        GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        const GameDll* dll = game_dll(exe);
+        return dll ? dll->prefix : kGameDlls[0].prefix;
+    }
 
 #if !defined(_M_IX86)
     // FC64.dll resolves its imports itself (packed): hook the system DLLs' exports inline (MODLOG 2026-12-05).
@@ -290,11 +332,12 @@ public:
     // The DllMain thread never pumps: FC3_d3d11.dll pumps the game window on a thread of its own (MODLOG 2026-11-29).
     bool adopt_pump_thread() const override { return true; }
 
-    // The map editors (FC3Editor.exe; Far Cry 4's IGE_WPF64.exe) load the game DLL too: no gyro there.
+    // The map editors (FC3Editor.exe; Far Cry 4's IGE_WPF64.exe; Far Cry 5's ArcadeEditor64.exe) load the game DLL
+    // too: no gyro there.
     bool is_launcher(const std::wstring& exe_path) const override {
         const std::wstring file = exe_path.substr(exe_path.find_last_of(L"\\/") + 1);
         return _wcsnicmp(file.c_str(), L"FC3Editor", 9) == 0 || _wcsnicmp(file.c_str(), L"FC3Updater", 10) == 0 ||
-               _wcsnicmp(file.c_str(), L"IGE_WPF", 7) == 0;
+               _wcsnicmp(file.c_str(), L"IGE_WPF", 7) == 0 || _wcsnicmp(file.c_str(), L"ArcadeEditor", 12) == 0;
     }
 
     void configure() override {
@@ -377,9 +420,19 @@ private:
     static double fov_aspect() { return fov::game_window_aspect(); }
 #else
     uintptr_t views_ = 0, viewports_ = 0, cameras_ = 0;  // addresses of the three static pointers (kViewLoopPattern)
+    uintptr_t fc5_view_ = 0;                             // Far Cry 5: the address of kFc5ViewStatic
+
+    // Far Cry 5: the view camera's horizontal FOV, if its data has the expected shape.
+    float fc5_view_fov(uintptr_t& object) const {
+        object = mem::rdp(mem::rdp(fc5_view_) + kFc5ViewCamera);
+        float v[3] = {};  // near, far, FOV
+        if (!object || !mem::guarded_copy(v, object + kFc5Fov - 8, sizeof v)) return 0;
+        return std::abs(v[0] - 0.1f) < 1e-4f && v[1] > 1000 ? v[2] : 0;
+    }
 
     // The first view's camera's horizontal FOV in radians (0: unknown) and the camera (for the log).
     float view_fov(uintptr_t& object) {
+        if (fc5_view_) return fc5_view_fov(object);
         const uintptr_t views = mem::rdp(mem::rdp(views_) + 8);
         const uintptr_t view = views ? mem::rdp(views) : 0;
         const uintptr_t vtable = view ? mem::rdp(view) : 0;
@@ -525,8 +578,8 @@ private:
     void install() {
         if (state_ != State::Waiting) return;
         HMODULE game = nullptr;
-        for (const wchar_t* dll : kGameDlls)
-            if (!game) game = GetModuleHandleW(dll);
+        for (const GameDll& dll : kGameDlls)
+            if (!game) game = GetModuleHandleW(dll.name);
         if (!game) return;
         const auto code = mem::code_sections(reinterpret_cast<uintptr_t>(game));
         const auto find = [&](const char* pattern) {
@@ -544,6 +597,12 @@ private:
             hits = find(kIntegratorEdiPattern);
             detour = reinterpret_cast<void*>(&hooked_integrator_edi);
             original = &g_integrator_edi_orig;
+        }
+#endif
+#if !defined(_M_IX86)
+        if (hits.empty()) {
+            install_camera_update(game, find(kCameraUpdatePattern), find(kViewLoopPattern));
+            return;
         }
 #endif
         if (hits.size() != 1) {
@@ -593,6 +652,12 @@ private:
                 size_t(kIntegratorCall));
             return 0;
         }
+        return slot_of(game, update);
+    }
+
+    // The one pointer-aligned slot of the game DLL's read-only data that holds function; else 0.
+    static uintptr_t slot_of(HMODULE game, uintptr_t function) {
+        const uintptr_t update = function;
         const uint8_t mask[sizeof update] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
         uintptr_t slot = 0;
         int slots = 0;
@@ -604,6 +669,32 @@ private:
             return 0;
         }
         return slot;
+    }
+
+    // Far Cry 5: its camera update hooked in its vtable slot, the angles in the camera object itself.
+    void install_camera_update(HMODULE game, const std::vector<uintptr_t>& updates,
+                               const std::vector<uintptr_t>& view_loops) {
+        const uintptr_t slot = updates.size() == 1 ? slot_of(game, updates[0]) : 0;
+        void* orig = slot ? rtti::patch_slot(slot, 0, reinterpret_cast<void*>(&hooked_camera_update)) : nullptr;
+        if (!orig) {
+            log("dunia: camera not found (Far Cry 4 integrator: 0 pattern matches; Far Cry 5 camera update: %zu, vtable "
+                "slot %s): gyro as right stick",
+                updates.size(), slot ? "can't be patched" : "not found");
+            state_ = State::Failed;
+            return;
+        }
+        g_camera_update_orig = reinterpret_cast<CameraUpdate>(orig);
+        g_layout = &kCameraLayout;
+        log("dunia: camera update %s hooked in its vtable slot %s", mem::module_offset(updates[0]).c_str(),
+            mem::module_offset(slot).c_str());
+        state_ = State::Hooked;
+        if (view_loops.empty()) {
+            fc5_view_ = reinterpret_cast<uintptr_t>(game) + kFc5ViewStatic;
+            zoom_found();
+            log("dunia: view FOV through %s (checked on every read)", mem::module_offset(fc5_view_).c_str());
+        } else {
+            install_zoom(view_loops);
+        }
     }
 #endif
 };
