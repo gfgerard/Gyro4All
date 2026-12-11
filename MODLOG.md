@@ -6571,3 +6571,23 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
 - Camera hook (Dunia, x64): when Far Cry 4's integrator pattern has no match, the camera update is found by its pattern, its one vtable slot (read-only data) is patched, and the queued turn is added to the camera's pitch (+0x10) and yaw (+0x18, wrapped) before the update runs, on the game thread.
 - **FOV** (cued search of floats changing on aim, then reads while aiming): the main view's camera data is `[[FC_m64.dll+0x4F715E8]+0x398]` (also through `+0x4F71768`): +0x3C near 0.1, +0x40 far 100000, +0x44 and +0x48 the horizontal FOV in radians at 16:9: 1.3090 (75 degrees) unzoomed, 0.5236 (30) aimed, 0.3491 (20) through a 2x rifle scope at its strongest zoom (keyed search); +0x48 stays at 30 degrees through the scope, so only +0x44 is the view's (requiring +0x44 == +0x48 lost the scope's zoom). The same block layout (0x440 apart, FOV at +0x244 from the block's base) repeats for other views; `[[camera+0x68]+0x3B0]+0x244` is one that stays at 75 when aiming (not the main view). The holder object has no vtable, and no code reads the static pointer with a plain rip-relative load (searched every rip-relative reference into +0x4F71400..+0x4F71800), so the address is this build's; Dunia checks the shape (near, far, FOV twice) on every read.
 - **Weapon wheel** (`states.py --module FC_m64.dll`, self-paced keys added as `--keys`): no flag in FC_m64.dll's writable data (one byte found was the low byte of a changing heap pointer). Heap search (self-paced, samples taken 3 s after the key so the wheel can be opened on the controller; pressing a keyboard key closes the wheel): a float going 1 -> 0.1 (time scale; the wheel slows the game) and many UI booleans, none reachable from FC_m64.dll's data (`ptrs`, range 0x10000). **Dead end:** gating on the hooked camera update's frame time (xmm1) against the real time between updates (slow motion = under half for 3 frames): in game it fired once, on a loading hitch, and never with the wheel open; its frame time is not slowed by the wheel, and in normal play it is already about 0.6 of the real time. Removed. Still no wheel gate (a `GyroOffButtons` profile was not wanted: users have that setting).
+
+## 2026-12-11 Cyberpunk 2077: the on-foot weapon state (entSlotComponent +0x07C)
+
+- The seated pair (`kFppSeatedCombatA`/`B`, +0x454/+0x460: 10/50 driving, 0 with a weapon out) is a **vehicle seat only**.
+  On foot both stay 0 through five cued draw/holster cycles, and a scan of the whole `gameFPPCameraComponent`
+  (+0x000..+0x500, 320 dwords) found no low-cardinality value that followed them; the only moving values were the
+  orientation quaternion (+0xF0), a periodic ~9.8 s token (+0x148) and counters. **Dead end.**
+- The on-foot weapon state is the player's weapon slot: `entSlotComponent +0x07C`, 3 with nothing in hand, 4 with one
+  weapon, 5 with two (dual wield); `+0x0AC` is always exactly one less. Measured on 2.51 with cued draw (single press of
+  Y) and holster (double press) on a virtual Xbox pad, four transitions per run, each within 0.5 s of the scheduled
+  press. Single pistol 3/4, dual pistols 3/5 (4 for one frame while drawing), sniper rifle 3/4: the value counts the
+  weapons in hand, not the weapon class.
+- The player entity carries 10 `entSlotComponent`s and only that one follows the weapon, so the module finds it by
+  checking both offsets against each other (`+0x07C - +0x0AC == 1`, both in 3..5) before using it, and re-checks the
+  class every frame like the other cached components (`weapon_slot_state`).
+- New view 4, `On foot (weapon drawn)`, inheriting the on-foot view: `read_frame()` reports it while on foot with a
+  weapon in hand. Nothing changes until it is configured (an inherited view has the on-foot settings), so a player can
+  give the gyro its own activation there, e.g. off for the empty-handed view.
+- **Not verified in game with gyro yet:** the test rig had no pad with motion sensors (a virtual Xbox pad has none), so
+  only the view selection and its log lines were checked.
