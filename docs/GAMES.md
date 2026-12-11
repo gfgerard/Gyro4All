@@ -62,11 +62,13 @@
 | EVERSPACE 2 | ✅ Works | Unreal Engine 5 | x64 | Install in `ES2\Binaries\Win64`, next to `ES2-Win64-Shipping.exe`. |
 | Far Cry 3 | ✅ Works (tested on the Steam version) | Dunia 2 | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install in `bin`, next to `farcry3.exe` and `farcry3_d3d11.exe`. Apply the [4GB patch](https://ntcore.com/4gb-patch/) to the exe you play with: without it the game runs out of memory and crashes when loading a save. |
 | Far Cry 4 | ✅ Works (tested on the Steam version) | Dunia 2 | x64 | Install in `bin`, next to `FarCry4.exe`. If the game closes on start, load Gyro4All through the x64 [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) instead (`winmm.dll` renamed to `gyro4all.asi`).|
+| Far Cry 5 | ✅ Works (tested on the Steam version) | Dunia 2 | x64 | Install in `bin`, next to `FarCry5.exe`, through the x64 [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) named `dinput8.dll`, with `winmm.dll` renamed to `gyro4all.asi`. |
 | The Forest | ✅ Works | Unity (Mono) | x64 | Install next to `TheForest.exe` in the game's main folder. Single-player only: never play multiplayer with it. |
 | Gears of War: E-Day (Game Pass) | ⚠️ Campaign only, **with EasyAntiCheat disabled**. Only usable with "snap" aim assist | Unreal Engine 5.6.1 | x64 | Install in `Binaries\WinGDK`. The gyro starts a few seconds after the main menu appears. Never play online with it. |
 | Ghostrunner | ✅ Works | Unreal Engine 4.26.2 | x64 | |
 | Ghostrunner II | ✅ Works | Unreal Engine 4.27.2 | x64 | |
 | Ghostwire: Tokyo | ✅ Works | Unreal Engine 4.27.2 | x64 | |
+| God of War (2018) | ✅ Works (tested on the Steam version) | Kinetica | x64 | Install next to `GoW.exe` in the game's main folder as `version.dll` (rename `winmm.dll`). |
 | GTA IV: The Complete Edition | ✅ Works (tested on the Steam version) | RAGE | x86 | 32-bit: use the **x86** release. Needs win32 [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) (included in FusionFix): next to `GTAIV.exe`, the ASI Loader's DLL named `dinput8.dll` and Gyro4All's `winmm.dll` renamed to `gyro4all.asi`. Gyro off while driving; drive-by shooting has its own *Drive-by* view (hold L1). |
 | GTA V Enhanced | ✅⚠️ Story Mode only, **with BattlEye disabled** (tested on the Steam and Epic versions) | RAGE | x64 | Install next to `GTA5_Enhanced.exe` in the game's main folder. Turn BattlEye off in the Rockstar Games Launcher and never play GTA Online with it. Gyro off while driving; drive-by shooting has its own *Drive-by* view (hold L1). |
 | Gunfire Reborn | ✅ Works | Unity | x64 | Install next to `Gunfire Reborn.exe` in the game's main folder. Needs the profile provided. |
@@ -145,6 +147,7 @@
 | Titanfall 2 | ✅ Works (tested on the EA app and Steam versions) | Source (Respawn) | x64 | EA app version: install in `bin\x64_retail`, **not** next to `Titanfall2.exe` (it never loads a `winmm.dll` from the main folder). Steam version: install next to `Titanfall2.exe` in the game's main folder (Steam's overlay, loaded even when it's turned off, takes Windows' own `winmm.dll` before the game would load the one in `bin\x64_retail`). If Gyro4All fails to load, close the game, go to **EA app → Settings → Application → In-game overlay → Turn it off** | 
 | Tomb Raider (2013) | ✅ Works (tested on the GOG version) | Foundation | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Needs win32 [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader): Next to `TombRaider.exe`: the ASI Loader's DLL named `xinput9_1_0.dll`, Gyro4All's `winmm.dll` renamed to `gyro4all.asi`. |
 | Valor Mortis | ✅ Works | Unreal Engine 5.7.3 | x64 | |
+| Valheim | ✅ Works (tested on the Steam version) | Unity (Mono) | x64 | Install next to `valheim.exe` in the game's main folder. Needs the profile provided. |
 | Vanquish | ✅ Works | PlatinumGames engine | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install next to `Vanquish.exe` in the game's main folder. Gyro on foot, aiming, in cover and on mounted turrets, with zoom compensation. Other game builds than the tested one get the gyro as right-stick input only. |
 | Viewfinder | ✅ Works (tested on the Epic version) | Unity (IL2CPP) | x64 | Install next to `Viewfinder.exe` in the game's main folder. |
 | Visage | ✅ Works | Unreal Engine 4.24.3 | x64 | DX11: the `F10` panel isn't verified in this game yet (or change settings in `gyrolib.ini`). |
@@ -166,6 +169,5 @@ Apart from the list below, games with [open requests](https://github.com/gfgerar
 | Borderlands 3 | Unreal Engine 4 | x64 | 2019 |
 | Kingdom come deliverance II | CryEngine V | x64 | 2025 |
 | SOMA | HPL Engine | x64 | 2015 | |
-| Far Cry 5 | Dunia 2 | x64 | 2018 | |
 | Far Cry 6 | Dunia 2 | x64 | 2021 | |
 | Resident Evil Revelations / Revelations 2 | MT Framework | x86 | 2012 / 2015 | |
