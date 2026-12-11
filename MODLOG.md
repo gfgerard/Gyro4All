@@ -5,6 +5,104 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-11 **Metal Gear Solid 4 (Master Collection, Steam app 2492670, build 26451734): new engine module
+  `src/engines/mgs4/` ("MGS4"); works in game (Steam Controller under Steam Input): free camera, L2 aim, first person, zoom.**
+  `MGS4\mgs4.exe` (KONAMI 1.0.0.1, `version.id`: "Pela [MPA] x64 BGFX"), x64. **SteamStub DRM**: `.text` entropy 8.00
+  and a `.bind` section, so the code is readable only from the running process (decrypted at start); not Denuvo or
+  Themida. `.data` is ~550 MB virtual. Imports XInput 1.4 (ordinals 2/3), Raw Input, `winmm.dll` (2 functions), no
+  `version.dll`; windowing and mouse go through GLFW, pads also through **Steam Input** (`SteamInput006`).
+  - **MSVC RTTI with the original class names**: `PL_PLG_CAMERA`, `PL_PLG_CAM_TPS`, `PL_PLG_CAM_SUBJECT` (first
+    person), `PL_OPR_{BASE,MODE3,CLASSIC}_CAM_SUBJECT`, `PL_SUBCAM_{NORMAL,BEHIND,LEAN,HIDE,SUPINE,...}`,
+    `PL_PLG_PAD`. Input actions `CameraX`, `CameraY`, `CameraReset`, `UseCamera3P`.
+  - **Installed mod: MGSPatriotFix** (open source, ShizCalev) through Ultimate ASI Loader as `MGS4\winmm.dll`, so
+    Gyro4All can't take that name. Its `mgs4_mouse.cpp` mid-hooks the two sites where the game applies the mouse to the
+    camera (pattern `89 85 B0 00 00 00 89 8D B8 00 00 00`: integer deltas at `[rbp+0xB0]`/`[rbp+0xB8]`, camera object
+    in `rbx`): the first lead to the camera. `pad_motion.cpp`: the pad type is re-decided on every input
+    (`8B 0D ?? ?? ?? ?? 8B 15 ?? ?? ?? ?? 3B C1`, 0 = mouse and keyboard, 2 = PlayStation).
+  - Also in the folder: a Russian translation (SporcY) and `MGS4DB` (UE5 database app, separate exe).
+  - **Running game, read-only** (Steam Controller under Steam Input, stick and buttons work): `VERSION.dll` is loaded
+    from System32 (by something other than the exe), so a `version.dll` beside the exe may load; not tried yet. The
+    decrypted `.text` reads normally from the process. MGSPatriotFix 0.2.2.0's splash-skip scan fails on this build.
+  - **Mouse readers**: `exe+0x5367c0` gives the mouse deltas (ints), `exe+0x5379b0` says whether mouse mode is on;
+    otherwise cameras read the pad's right stick as signed bytes at `pad+0x282`/`+0x283` (left `+0x27a`/`+0x27b`).
+    20 functions call the delta reader. Matched to RTTI vtables: `PL_PLG_CAM_TPS` slot 11 (`exe+0x6aa2d0`),
+    `PL_OPR_{MODE3,CLASSIC}_CAM_SUBJECT` slot 2 (`exe+0x78c8f0`, first person: packs sticks or mouse into a command at
+    `+0x15c`), `CM_PLG_CAM_SUBJECT` slot 6, `RX_PLG_CAM_LOCKON` slot 12, the Ocelot MGS1/2/3 cameras; MGSPatriotFix's two
+    sites are in `exe+0x4a69e0` (a zoom camera with integer angles at `+0xb8`/`+0xbc`, limits `+0xc0..+0xcc`).
+  - **`PL_PLG_CAM_TPS`** (vtable `exe+0x12e3418`, one object on the heap): rates `+0x68`/`+0x6c`, angles `+0x70` and
+    `+0x74` (radians, wrapped; each frame angle += dt * rate, then clamped), limits `+0xf4`/`+0xf8` for `+0x70`
+    (seen -1.222/1.222, so likely pitch) and `+0xfc`/`+0x100` for `+0x74` (±pi, so likely yaw); results `+0x60`/`+0x64`.
+    Unproven: no write test yet.
+  - **Read-only field log while the user turned the camera** (no aim, L2 over the shoulder, L2+Y first person; camera
+    objects lie next to each other on the heap, so 0x400-byte windows overlap): `PL_PLG_CAM_TPS` `+0x70` moved
+    -70..+60 degrees (pitch, stops at -1.222) and `+0x74` through full turns (yaw), rate `+0x68` non-zero while the
+    stick moved. Then a second pair at `PL_SUBCAM_NORMAL`'s address `+0x30`/`+0x34` (pitch -18..+30, yaw), rates
+    `+0x38`/`+0x3c`, during the first-person part. The no-aim part changed none of the logged objects: that camera
+    may be another object. `PL_SUBCAM_ATTACK_PUT` `+0x108` changed when aiming started.
+  - **Write test (WriteProcessMemory, no debugger), aiming with L2, Steam Controller:** +10 degrees to
+    `PL_PLG_CAM_TPS+0x74` five times; each write stayed (the next read started from it) and the view jumped **left**
+    each time (the user's report). So `+0x74` is the over-the-shoulder yaw source, growing = turning left.
+    Same test in first person (L2+Y) on the second pair's yaw (`PL_SUBCAM_NORMAL`'s address `+0x34`): writes stayed,
+    the view jumped left each time. Which class owns that pair isn't settled: `PL_PLG_CAM_SUBJECT` sits 0xe0 bytes
+    before `PL_SUBCAM_NORMAL` on the heap; `PL_PLG_CAM_SUBJECT` slot 11 (`exe+0x74c520`) turns the player's facing
+    (`+0xf6a` int16) with the right stick, not these floats.
+  - **The free third-person camera (no aim) isn't found yet.** Turning it changed none of the ten camera objects
+    above. A cue-free diff of the camera arena (allocation holding the plugin objects, ~360 MB; still, turn 20 s, still)
+    found only copies: an 8-float rotation repeated at five addresses and a scaled 3x4 matrix, no stored angle. The
+    player object (`TPS+0x38` -> `+0x30`; mode `+0xf60`, int16 angles `+0xf68..+0xf6e`, all four -6518) is a
+    ruled out: watched again while the user turned the free camera for 20 s, those int16 stayed -6518 (floats at
+    `player+0x680`/`+0x684` moved by thousands, not angles). Not yet looked at: the mouse readers that no vtable holds (`exe+0x3a2e50`,
+    `0x3a3950`, `0x3b2680`, `0x3c9570`, `0x3da160`, `0x97b5c0`), the exe's static data, other heaps.
+    Read afterwards (game closed): those six use another input layer (`exe+0x383bc0`, pads at `[exe+0x34ca818]`, stride
+    0xd4) and look like menus or special views; every other right-stick reader (`pad+0x282`) turns the player's facing
+    (`player+0xf6a/+0xf6e`), the Mk. II/microwave view (`exe+0xdc7390`) or the aiming cameras. Next try in game:
+    `WriteWatch` on one of the rotation copies the free camera moves, back to its writer.
+  - **First-person owner settled**: `PL_SUBCAM_NORMAL` slot 4 (`exe+0x791b10`, shared with LADDER and WATER) reads
+    `+0x30`/`+0x34`, clamps both with `exe+0x61a440` (the TPS camera's clamp too) and builds the view from them plus
+    offsets `+0x18`/`+0x1c`. Pitch signs read from `PL_PLG_CAM_TPS`'s code: `+0x70` += stick Y (PS3 sign, up negative)
+    and `+0x74` += -stick X, so pitch grows looking down if the game's default isn't inverted (not tested).
+  - **Module `src/engines/mgs4/` ("MGS4")**, builds; not run in game yet: patches `PL_PLG_CAM_TPS` slot 11 and
+    `PL_SUBCAM_NORMAL` slot 4 on the first gyro frame (each checked by a unique signature of its angle reads), adds the
+    gyro's turn to the angles before the original runs, honours the TPS flags (`+0x104` bit 2 pitch, bit 4 yaw). A camera
+    not run for 150 ms is idle; no free-camera gyro, no zoom compensation yet (FOV not found).
+  - **Install**: `version.dll` beside `mgs4.exe` never loads (System32's `VERSION.dll` is loaded by full path;
+    `winmm.dll` is MGSPatriotFix's Ultimate ASI Loader). Works as `MGS4\gyro4all.asi` (the proxy renamed, `Gyro4All\`
+    beside it), loaded late by the ASI loader; then DllMain runs on the loader's thread, so the module sets
+    `adopt_pump_thread` (thread 16748 owning the GLFW window became the game thread).
+  - **In game (user, Steam Controller under Steam Input, GyroLib activation "always on")**: both hooks installed, the
+    gyro read through the game's own Steam Input; it turns the over-the-shoulder (L2) and first-person (L2+Y) views
+    the right way on both axes (pitch sign as read from the code); no gyro without aiming (as designed); log shows "gyro on/off" switching with aiming. The user finds the
+    right stick slow next to the gyro while aiming (not yet known whether the game's own aim stick or our hook).
+  - **Free camera found: `KSphericalCamera`** (vtable `exe+0x130fbe8`, one object on another heap). How: `WriteWatch`
+    `r:` on the pad's right stick (`pad+0x27c..+0x283`) while the user turned the free camera showed no reader but the pad
+    filler and a change detector (`exe+0x6a1f97`), so the camera doesn't read that pad; a diff of the camera heap gave the
+    view's rotation copies; write watches walked back: copy `exe+0x5ef1fd` <- global view matrix `exe+0x172d460`
+    (built by `exe+0xa0620` in the render pass) <- look-at in the camera manager's global `exe+0x16d05f0`
+    (`+0x50`; update `exe+0x52c00`, source request pointer `[exe+0x16d0600]`: eye `+0x20`, centre `+0x30`, rotation
+    quaternion `+0x60`) <- written by the update of the request's owner, a `KSphericalCamera` (its `+0xd8` points to it).
+    Its update (slot 1, `exe+0xb3d650`): returns at once when the pause flags (`[exe+0x23644090]`, read by
+    `exe+0x52b740`) have bit 2 or 4; reads its stick from a pad array of its own (`exe+0x236771a0`, stride 0x2c, index
+    `+0xca`, unsigned bytes `+4`/`+5`; `exe+0xb3afe0`, the game's invert bits `options+8` 0x20000/0x10000, deadzone 0x30)
+    into `+0xe8`/`+0xec`, smoothed rates `+0x194`/`+0x198`; the camera speed option (`options+0x1cc`) into `+0xc0`.
+    **Angles int16, 65536 a turn: yaw `+0x184`, pitch `+0x18c`** (-7389 = 40.6 degrees, matching the view). Eye `+0x210`,
+    centre `+0x220` (collision rays in `exe+0xb42450`).
+  - **Write tests (Steam Controller, free camera, no input)**: +2000 to `+0x184` five times: each stayed, the view jumped
+    **left**. +1000 to `+0x18c` three times: stayed, the view jumped **up** (the opposite of the aiming cameras' pitch).
+  - Module: `KSphericalCamera` slot 1 hooked (signature: the update's first 38 bytes, one match), int16 angles with the
+    fraction carried; skipped while the pause flags stop the update or an aiming camera ran in the last 150 ms.
+    In game (user, Steam Controller): the free camera turns with the gyro; its pitch went the wrong way with "+0x18c grows
+    up", so it grows looking **down** after all (the write test's "camera went up" was the eye rising). Aiming and free
+    camera switch cleanly; pause and cutscenes stop the gyro (log: no camera of ours runs).
+  - **Zoom**: the user found the gyro far too fast at high zoom. The camera manager array (getter `exe+0x53390`, stride
+    0x260, first at `exe+0x16d05f0`) blends its source request's `+0x7c` into `+0x9c`: the horizontal projection scale,
+    cot(hFOV/2) (1.8 unzoomed at 16:9 = 58 degrees horizontal; 12.28 seen zoomed). The view matrix block
+    (`exe+0x172d460`) has the same at `+0xc0` and the vertical one at `+0xd4` (3.2). Module: zoom compensation from
+    `+0x9c`, reference = the free camera's FOV settled for 0.6 s, or `ZoomReferenceFOV=`. In game: first person zoomed
+    to 6.6 degrees horizontal against 58.1 unzoomed; the user finds the zoomed speed right now.
+  - **8BitDo Ultimate 2 Wireless** (user): works in D-input and Switch modes with Steam Input on for the game. In D-input
+    mode the user thinks Steam Input is needed (not tested without it). The log shows the pad reopened a few times when
+    the mode changed (motion source 0/1/2), each time with its saved calibration loaded again.
+
 - 2026-12-10 **Wine/Proton: 1.14.0 aborts the game about 1 s after GyroLib starts (issue #149); the Steam overlay check is
   now off under Wine.** `host::steam_overlay_open()` (`core/host.cpp`, new in 1.14.0) finds `GameOverlayRenderer64.dll`
   through `GetModuleHandleExW` and calls its `SteamOverlayIsUsingMouse`/`SteamOverlayIsUsingGamepad`. Under Proton that
