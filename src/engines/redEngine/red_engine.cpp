@@ -146,8 +146,8 @@ constexpr uintptr_t kFppSeatedCombatA = 0x454, kFppSeatedCombatB = 0x460;  // 10
 // checks both offsets against each other on every frame and rejects another entSlotComponent before it is used. The
 // state depends on how many weapons are in hand, not on the weapon class (single pistol, dual pistols and a sniper
 // rifle all gave 3/4 and 3/5).
-constexpr uintptr_t kSlotState = 0x7C, kSlotStateMirror = 0xAC;
-constexpr int kSlotEmpty = 3, kSlotHighest = 5;
+constexpr uintptr_t kWeaponSlotState = 0x7C, kWeaponSlotStateMirror = 0xAC;
+constexpr int kWeaponSlotEmpty = 3, kWeaponSlotHighest = 5;
 // The view the on-foot camera uses while a weapon is in hand (views(), id 4, inheriting the on-foot one).
 constexpr uint32_t kWeaponDrawnView = 4;
 constexpr int kSeatedNudgeFrames = 6;   // stick frames shown when a weapon is drawn in the seat
@@ -729,42 +729,46 @@ private:
         return rd(fpp_ + kFppSeatedCombatA, a) && rd(fpp_ + kFppSeatedCombatB, b) && a == 0 && b == 0;
     }
 
-    // Finds the player's weapon slot component (constants above): the entSlotComponent whose +0x07C and +0x0AC agree,
-    // cached per player entity and re-checked by class every frame. False when it can't be found or read now.
+    // Finds the player's weapon slot (constants above): the entSlotComponent whose +0x07C and +0x0AC agree, cached per
+    // player entity and re-checked by class every frame. False when it can't be found or read now.
     bool weapon_slot_state(int& state) {
+        if (!fpp_owner_) {
+            slot_ = slot_owner_ = 0;
+            return false;
+        }
         if (fpp_owner_ != slot_owner_ || class_hash(slot_) != h("entSlotComponent")) {
             slot_ = 0;
             slot_owner_ = fpp_owner_;
             each_handle(fpp_owner_ + kEntityComponents, 2048, [&](uintptr_t c) {
                 if (slot_ || class_hash(c) != h("entSlotComponent")) return;
                 int a = 0, b = 0;
-                if (rd(c + kSlotState, a) && rd(c + kSlotStateMirror, b) && a - b == 1 && a >= kSlotEmpty &&
-                    a <= kSlotHighest)
+                if (rd(c + kWeaponSlotState, a) && rd(c + kWeaponSlotStateMirror, b) && a - b == 1 &&
+                    a >= kWeaponSlotEmpty && a <= kWeaponSlotHighest)
                     slot_ = c;
             });
         }
         if (!slot_) return false;
         int a = 0, b = 0;
-        if (!rd(slot_ + kSlotState, a) || !rd(slot_ + kSlotStateMirror, b)) return false;
-        if (a - b != 1 || a < kSlotEmpty || a > kSlotHighest) return false;
+        if (!rd(slot_ + kWeaponSlotState, a) || !rd(slot_ + kWeaponSlotStateMirror, b)) return false;
+        if (a - b != 1 || a < kWeaponSlotEmpty || a > kWeaponSlotHighest) return false;
         state = a;
         return true;
     }
 
-    // On foot with a weapon in hand (3 = nothing in hand, 4 = one weapon, 5 = two). Logged when it changes; false when
-    // the slot can't be read, so the on-foot view is kept.
+    // On foot with a weapon in hand (3 = nothing in hand, 4 = one weapon, 5 = two). Logged when it changes, including
+    // losing the slot; false while it can't be read, so the on-foot view is kept.
     bool on_foot_weapon_drawn() {
         int state = 0;
-        if (!weapon_slot_state(state)) {
-            if (logged_weapon_) log("red: on foot, the weapon slot can't be read now: on foot view");
-            logged_weapon_ = false;
-            return false;
-        }
-        const bool drawn = state != kSlotEmpty;
-        if (drawn != logged_weapon_) {
-            log("red: on foot, weapon %s (%d): %s", drawn ? "drawn" : "holstered", state,
-                drawn ? "weapon drawn view" : "on foot view");
-            logged_weapon_ = drawn;
+        const bool readable = weapon_slot_state(state);
+        const bool drawn = readable && state != kWeaponSlotEmpty;
+        if (drawn != weapon_drawn_ || readable != weapon_readable_) {
+            if (readable)
+                log("red: on foot, weapon %s (%d): %s", drawn ? "drawn" : "holstered", state,
+                    drawn ? "weapon drawn view" : "on foot view");
+            else
+                log("red: on foot, the weapon slot can't be read: on foot view");
+            weapon_drawn_ = drawn;
+            weapon_readable_ = readable;
         }
         return drawn;
     }
@@ -1110,8 +1114,8 @@ private:
     // The on-foot sources: the active FPP camera and its owner, the player's mover, the body and the look node state.
     uintptr_t fpp_ = 0, fpp_owner_ = 0, mover_ = 0, mover_owner_ = 0, body_ = 0, look_ = 0;
     uintptr_t trusted_body_ = 0, trusted_look_ = 0, trusted_seated_look_ = 0;
-    uintptr_t slot_ = 0, slot_owner_ = 0;  // the player's weapon slot component (weapon_slot_state)
-    bool logged_weapon_ = false;           // on foot: the weapon state last logged, and the view it picked
+    uintptr_t slot_ = 0, slot_owner_ = 0;                  // the player's weapon slot (weapon_slot_state)
+    bool weapon_drawn_ = false, weapon_readable_ = false;  // on foot: the weapon state last logged
     bool logged_drawn_ = false;
     int nudge_frames_ = 0, nudge_cooldown_ = 0, recentre_logs_ = 0;
     float last_yaw_ = 0;
