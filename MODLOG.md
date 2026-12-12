@@ -5,6 +5,19 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-12 **High On Life (Steam app 1583230): static triage, game closed; not run with Gyro4All yet.**
+  `Oregon\Binaries\Win64\Oregon-Win64-Shipping.exe`, x64, Unreal Engine 4 (WindowsNoEditor pak, PhysX3; the PDB has
+  the string `4.29.3`, likely a studio build number). No packer: `.text` entropy 6.68, no Denuvo, no EasyAntiCheat
+  (`EOSSDK-Win64-Shipping.dll` only). Imports XInput; no `ISteamInput` use. **The game ships its full PDB**
+  (`Oregon-Win64-Shipping.pdb`), so dbghelp names every function. Game classes start with `OR`.
+  - `AORPlayerController::UpdateRotation` (`exe+0x17ee950`) sets `ControlRotation` from its own view quaternion
+    (`+0x5b0`) only when the pawn is an `AORChainsawPawn`; otherwise it tail-calls `APlayerController::UpdateRotation`
+    (`exe+0x36456a0`). So the generic `ControlRotation` path should turn the on-foot view with no profile.
+    `UpdateViewQuat` builds the view from `GetBaseViewQuatRotation` and `AORPlayerCharacter::ModifyCameraQuat`.
+  - `AORPlayerCameraManager::GetFOVAngle` (`exe+0x17d1150`) returns the camera's POV FOV (vtable `+0x678`, FOV at
+    `+0x18`) outside possession blends, so the generic `CameraCachePrivate.POV.FOV` zoom source should apply.
+  - Gamepad aim assist exists (`UORRadialAimAssistHandler`: adhesion, friction) and per-item aim sensitivity
+    (`UORRadialAimSensitivityHandler`, `FItemAimModifiers`); ADS is `UORFireLoop_ADS` (hold or toggle).
 - 2026-12-11 **Steam Deck under Proton (Resident Evil 2, `version.dll`, Steam Input on, no `PROTON_ENABLE_HIDRAW`): no
   gyro, and Steam Input's mouse can't be told from a real one.** SDL inside the game sees only Steam's virtual pad (GUID
   `...ff11...`, 28DE:11FF, 11 buttons, no sensors), reported as `28DE:1205` and named
