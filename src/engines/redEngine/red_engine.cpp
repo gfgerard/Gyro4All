@@ -92,6 +92,7 @@ constexpr Known kClasses[] = {
     RED_CLASS("entVirtualCameraComponent"),
     RED_CLASS("entAnimatedComponent"),
     RED_CLASS("moveComponent"),
+    RED_CLASS("entSlotComponent"),
 };
 #undef RED_CLASS
 constexpr uint64_t h(std::string_view s) { return fnv1a64(s); }
@@ -140,6 +141,15 @@ constexpr uintptr_t kMoverBodyFollowsInput = 0x158, kFppSeated = 0x400;
 constexpr uintptr_t kFppLookDriven = 0x418, kFppYawMaxLeft = 0x3E8, kFppYawMaxRight = 0x3EC;
 constexpr ULONGLONG kChairSettleMs = 300;  // the limits unchanged this long before the chair's view is written
 constexpr uintptr_t kFppSeatedCombatA = 0x454, kFppSeatedCombatB = 0x460;  // 10 / 50 driving, 0 with a weapon out
+// The weapon slot, on foot (patch 2.51, measured with cued draw/holster cycles): the entSlotComponent whose +0x07C is
+// 3 with nothing in hand, 4 with one weapon and 5 with two (dual wield); +0x0AC is always exactly one less, which
+// checks both offsets against each other on every frame and rejects another entSlotComponent before it is used. The
+// state depends on how many weapons are in hand, not on the weapon class (single pistol, dual pistols and a sniper
+// rifle all gave 3/4 and 3/5).
+constexpr uintptr_t kWeaponSlotState = 0x7C, kWeaponSlotStateMirror = 0xAC;
+constexpr int kWeaponSlotEmpty = 3, kWeaponSlotHighest = 5;
+// The view the on-foot camera uses while a weapon is in hand (views(), id 4, inheriting the on-foot one).
+constexpr uint32_t kWeaponDrawnView = 4;
 constexpr int kSeatedNudgeFrames = 6;   // stick frames shown when a weapon is drawn in the seat
 constexpr float kSeatedNudge = 0.2f;    // their deflection, alternating sides
 constexpr float kRecentreMinYaw = 3, kRecentreStep = 0.15f;  // the look yaw going back to 0 on its own (degrees/frame)
@@ -511,7 +521,8 @@ public:
     }
 
     std::vector<ViewInfo> views() const override {
-        return {{1, "On foot", 0, true}, {2, "Car", 1, true}, {3, "Motorcycle", 1, true}};
+        return {{1, "On foot", 0, true}, {2, "Car", 1, true}, {3, "Motorcycle", 1, true},
+                {4, "On foot (weapon drawn)", 1, true}};
     }
 
     EngineFrame read_frame() override {
@@ -542,6 +553,10 @@ public:
             case Kind::Motorcycle: f.view_id = 3; break;
             default: f.view_id = 1; break;  // on foot, or not identified (yet)
         }
+        // On foot with a weapon in hand: a view of its own, which inherits the on-foot one. A player can then give the
+        // gyro its own activation there (e.g. off on the empty-handed view, held or always on here). Nothing changes
+        // until that view is configured: an inherited view has the on-foot settings.
+        if (kind == Kind::OnFoot && on_foot_weapon_drawn()) f.view_id = kWeaponDrawnView;
         // In first person (on foot, or seated in a vehicle) the gyro writes the view's sources; in the vehicles' third
         // person cameras (not found yet) it is the right stick.
         const std::string why = fpp_ ? resolve_sources() : std::string("not in first person");
@@ -712,6 +727,50 @@ private:
     bool seated_weapon_drawn() const {
         float a = 1, b = 1;
         return rd(fpp_ + kFppSeatedCombatA, a) && rd(fpp_ + kFppSeatedCombatB, b) && a == 0 && b == 0;
+    }
+
+    // Finds the player's weapon slot (constants above): the entSlotComponent whose +0x07C and +0x0AC agree, cached per
+    // player entity and re-checked by class every frame. False when it can't be found or read now.
+    bool weapon_slot_state(int& state) {
+        if (!fpp_owner_) {
+            slot_ = slot_owner_ = 0;
+            return false;
+        }
+        if (fpp_owner_ != slot_owner_ || class_hash(slot_) != h("entSlotComponent")) {
+            slot_ = 0;
+            slot_owner_ = fpp_owner_;
+            each_handle(fpp_owner_ + kEntityComponents, 2048, [&](uintptr_t c) {
+                if (slot_ || class_hash(c) != h("entSlotComponent")) return;
+                int a = 0, b = 0;
+                if (rd(c + kWeaponSlotState, a) && rd(c + kWeaponSlotStateMirror, b) && a - b == 1 &&
+                    a >= kWeaponSlotEmpty && a <= kWeaponSlotHighest)
+                    slot_ = c;
+            });
+        }
+        if (!slot_) return false;
+        int a = 0, b = 0;
+        if (!rd(slot_ + kWeaponSlotState, a) || !rd(slot_ + kWeaponSlotStateMirror, b)) return false;
+        if (a - b != 1 || a < kWeaponSlotEmpty || a > kWeaponSlotHighest) return false;
+        state = a;
+        return true;
+    }
+
+    // On foot with a weapon in hand (3 = nothing in hand, 4 = one weapon, 5 = two). Logged when it changes, including
+    // losing the slot; false while it can't be read, so the on-foot view is kept.
+    bool on_foot_weapon_drawn() {
+        int state = 0;
+        const bool readable = weapon_slot_state(state);
+        const bool drawn = readable && state != kWeaponSlotEmpty;
+        if (drawn != weapon_drawn_ || readable != weapon_readable_) {
+            if (readable)
+                log("red: on foot, weapon %s (%d): %s", drawn ? "drawn" : "holstered", state,
+                    drawn ? "weapon drawn view" : "on foot view");
+            else
+                log("red: on foot, the weapon slot can't be read: on foot view");
+            weapon_drawn_ = drawn;
+            weapon_readable_ = readable;
+        }
+        return drawn;
     }
 
     float look_pitch() const {
@@ -1055,6 +1114,8 @@ private:
     // The on-foot sources: the active FPP camera and its owner, the player's mover, the body and the look node state.
     uintptr_t fpp_ = 0, fpp_owner_ = 0, mover_ = 0, mover_owner_ = 0, body_ = 0, look_ = 0;
     uintptr_t trusted_body_ = 0, trusted_look_ = 0, trusted_seated_look_ = 0;
+    uintptr_t slot_ = 0, slot_owner_ = 0;                  // the player's weapon slot (weapon_slot_state)
+    bool weapon_drawn_ = false, weapon_readable_ = false;  // on foot: the weapon state last logged
     bool logged_drawn_ = false;
     int nudge_frames_ = 0, nudge_cooldown_ = 0, recentre_logs_ = 0;
     float last_yaw_ = 0;
