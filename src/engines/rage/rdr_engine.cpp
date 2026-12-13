@@ -16,10 +16,12 @@
 // Zoom compensation: the game viewport's vertical FOV (a static viewport at exe+0x2b66d50: 1920x1080, near 0.1, far 7500;
 // FOV at +0x68 in degrees, the tangents of the half angles at +0x78/+0x7c): 55.52 on foot, eased to 40.65 while aiming,
 // 7.38 through a rifle's scope, 60 for moments (MODLOG 2026-12-10). It is used only while the vertical tangent matches
-// it. The reference is the widest FOV held for 2 s while the orbit camera updates.
+// it. The reference is the FOV the orbit camera spent most time at (the menus hold 60 for seconds).
 //
 // Weapon wheel: the byte at exe+0x7b273df is 0xff while it is open, 0 otherwise (cued search and two cued checks,
-// MODLOG 2026-12-10); the gyro is off meanwhile.
+// MODLOG 2026-12-10); the gyro is off meanwhile. It lies in the exe's static arena and held another value for a whole
+// session in another install (MODLOG 2026-12-11): only 0xff counts, and a wheel "open" for over kStuckMs is taken for a
+// stuck flag and ignored; and it counts only after having been seen at 0.
 //
 // The slot is patched only when it holds its known function (another build: nothing is).
 #include "rage.hpp"
@@ -31,6 +33,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -53,7 +56,8 @@ constexpr double kMaxPitch = 70 * kRadians;
 constexpr ULONGLONG kIdleMs = 150;  // no update for this long: the camera isn't shown
 constexpr uintptr_t kViewportFov = 0x2b66db8, kViewportTan = 0x2b66dc8;
 constexpr uintptr_t kWeaponWheel = 0x7b273df;
-constexpr ULONGLONG kSteadyMs = 2000;  // a FOV held this long can be the unzoomed reference
+constexpr ULONGLONG kStuckMs = 30000;  // a weapon wheel "open" this long is a stuck flag
+constexpr float kFovBin = 0.25f;       // FOVs within this are the same one when counting time
 
 using UpdateFn = uintptr_t (*)(void* camera, void* a2, void* a3, void* a4);
 UpdateFn g_original = nullptr;
@@ -176,7 +180,27 @@ public:
                 log("rdr: orbit camera not updating (horse, cutscene, menu or loading: gyro as right stick)");
         }
         uint8_t wheel_byte = 0;
-        const bool wheel = state_ > 0 && mem::rd(g_base + kWeaponWheel, wheel_byte) && wheel_byte != 0;
+        const bool read = state_ > 0 && mem::rd(g_base + kWeaponWheel, wheel_byte);
+        const ULONGLONG tick = GetTickCount64();
+        // Only a change from 0 to 0xff seen in play is the wheel: a flag that has been 0xff since the load never was.
+        if (read && wheel_byte == 0) wheel_armed_ = true;
+        if (read && wheel_byte == 0xff && !wheel_armed_ && !wheel_warned_) {
+            wheel_warned_ = true;
+            log("rdr: the weapon wheel flag was %#x since the load and hasn't been 0 yet: ignored until it is", 0xffu);
+        }
+        bool wheel = read && wheel_byte == 0xff && wheel_armed_;
+        if (wheel && !wheel_) wheel_since_ = tick;
+        if (wheel && tick - wheel_since_ > kStuckMs) {
+            if (!wheel_stuck_) log("rdr: the weapon wheel flag has been set for over %llu s: taken for a stuck flag, ignored",
+                                   static_cast<unsigned long long>(kStuckMs / 1000));
+            wheel_stuck_ = true;
+        }
+        if (!wheel) wheel_stuck_ = false;
+        wheel = wheel && !wheel_stuck_;
+        if (read && wheel_byte != last_wheel_byte_) {
+            last_wheel_byte_ = wheel_byte;
+            log("rdr: weapon wheel byte is %#x", unsigned(wheel_byte));
+        }
         if (wheel != wheel_) {
             wheel_ = wheel;
             log("rdr: weapon wheel %s", wheel ? "open: the gyro is off" : "closed");
@@ -189,17 +213,29 @@ public:
         f.target = shown ? "rdr orbit camera" : "no hooked camera (gyro as right stick)";
         fov_ = shown ? viewport_fov() : 0.0f;
         if (fov_ > 0) {
-            // The reference: the widest FOV held for kSteadyMs (60 for a moment, e.g. while running, isn't the view's).
+            // The reference: the FOV the camera spent most time at (time per FOV, in bins of kFovBin).
             const ULONGLONG now = GetTickCount64();
-            if (std::fabs(fov_ - held_fov_) > 0.01f) {
-                held_fov_ = fov_;
-                held_since_ = now;
-            } else if (now - held_since_ >= kSteadyMs && fov_ > widest_ + 0.01f) {
-                widest_ = fov_;
-                log("rdr: unzoomed FOV %.2f (vertical degrees, the widest held for %llu ms)", widest_,
-                    static_cast<unsigned long long>(kSteadyMs));
+            if (last_fov_tick_) {
+                const int bin = int(fov_ / kFovBin);
+                if (bin >= 0 && bin < kBins) {
+                    fov_ms_[bin] += float(std::min<ULONGLONG>(now - last_fov_tick_, 200));
+                    bin_fov_[bin] = fov_;
+                }
+            }
+            last_fov_tick_ = now;
+            int best = -1;
+            for (int i = 0; i < kBins; ++i)
+                if (fov_ms_[i] > 0 && (best < 0 || fov_ms_[i] > fov_ms_[best])) best = i;
+            if (best >= 0 && fov_ms_[best] >= 2000) {
+                const float reference = bin_fov_[best];
+                if (std::fabs(reference - widest_) > kFovBin) {
+                    widest_ = reference;
+                    log("rdr: unzoomed FOV %.2f (vertical degrees, the one held longest)", widest_);
+                }
             }
             f.zoom_fov = ZoomFov{fov_, widest_ > 0 ? widest_ : fov_};
+        } else {
+            last_fov_tick_ = 0;
         }
         return f;
     }
@@ -262,8 +298,15 @@ private:
     bool shown_ = false;
     bool wheel_ = false;  // the weapon wheel is open
     uint64_t frames_ = 0;
-    float fov_ = 0, widest_ = 0, held_fov_ = 0;
-    ULONGLONG held_since_ = 0;
+    float fov_ = 0, widest_ = 0;
+    static constexpr int kBins = 600;  // FOVs up to 150 degrees
+    float fov_ms_[kBins] = {}, bin_fov_[kBins] = {};
+    ULONGLONG last_fov_tick_ = 0;
+    ULONGLONG wheel_since_ = 0;
+    bool wheel_stuck_ = false;
+    bool wheel_armed_ = false;  // the wheel flag has been seen at 0
+    bool wheel_warned_ = false;
+    int last_wheel_byte_ = -1;
 };
 
 }  // namespace

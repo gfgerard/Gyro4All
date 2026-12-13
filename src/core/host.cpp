@@ -47,6 +47,7 @@
 #include <exception>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -60,8 +61,10 @@ namespace {
 
 Engine* g_engine = nullptr;
 
-std::optional<gyrolib::Context> g_gyro;
-std::optional<gyrolib::SdlInput> g_input;
+// Never destroyed: at exit their destructors ran in winmm.dll's unload, after gyrolib.dll and SDL3.dll had unloaded and
+// the other threads were gone, and never returned, so the game's process stayed (Proton: Steam showed it running).
+std::optional<gyrolib::Context>& g_gyro = *new std::optional<gyrolib::Context>;
+std::optional<gyrolib::SdlInput>& g_input = *new std::optional<gyrolib::SdlInput>;
 // GyroLib's bridge to the game's own Steam Input (steam_api64.dll, already initialized and updated by the game): the
 // gyro of a controller Steam Input hides from SDL, when the game reads Steam Input itself and Steam makes no virtual
 // pad for GyroLib's isolated reader (Monster Hunter Wilds). Created once the game has loaded steam_api64.dll.
@@ -284,16 +287,21 @@ bool profile_button_down(SDL_Gamepad* pad, int button, int trigger_threshold = k
     return SDL_GetGamepadButton(pad, SDL_GamepadButton(button));
 }
 
+// Valve's controllers with a gyro (SDL's controller_list.h): the Steam Deck's own, the 2026 Steam Controller (wired,
+// Bluetooth and its two dongles) and the 2015 one (wired, two Bluetooth IDs and its dongle).
+constexpr std::uint16_t kValveVendorId = 0x28DE;
+constexpr std::array<std::uint16_t, 1> kSteamDeckProducts = {0x1205};
+constexpr std::array<std::uint16_t, 4> kSteamControllerProducts = {0x1302, 0x1303, 0x1304, 0x1305};
+constexpr std::array<std::uint16_t, 4> kClassicSteamControllerProducts = {0x1102, 0x1105, 0x1106, 0x1142};
+
 // We mark the Steam Controller's capacitive buttons on its SDL joystick: the stick touches (raw 19 left, 18 right)
 // and the grips (raw 21 left, 20 right), so GyroLib offers its STICK TOUCH and GRIP SENSOR activations for them.
 // This is needed because SDL reports them as plain buttons and GyroLib only treats a button as a stick touch or
 // a grip when this property is set. GyroLib's patched SDL already sets them for the Steam Controller, also in the sensor
 // worker that reads it under Steam Input (out of our reach here); the Steam Deck has only this.
 void mark_pad_touch_sensors(SDL_Gamepad* pad) {
-    constexpr std::uint16_t kValveVendorId = 0x28DE;
-    // Only the Steam Controller (2026: wired, Bluetooth and its two dongles) and the Steam Deck, which maps its stick
-    // touches the same way and has no grips (SDL's controller_list.h and SDL_gamepad.c).
-    constexpr std::array<std::uint16_t, 5> kSteamControllerProducts = {0x1302, 0x1303, 0x1304, 0x1305, 0x1205};
+    // Only the Steam Controller and the Steam Deck, which maps its stick touches the same way and has no grips (SDL's
+    // controller_list.h and SDL_gamepad.c).
     // We name the sensors by their raw joystick buttons and only mark a pair when the pad's mapping has it,
     // because Steam's virtual pad reports the same IDs with a different button layout.
     struct SensorPair {
@@ -311,7 +319,8 @@ void mark_pad_touch_sensors(SDL_Gamepad* pad) {
     }};
 
     if (!pad || SDL_GetGamepadVendor(pad) != kValveVendorId ||
-        std::ranges::find(kSteamControllerProducts, SDL_GetGamepadProduct(pad)) == kSteamControllerProducts.end()) {
+        (std::ranges::find(kSteamControllerProducts, SDL_GetGamepadProduct(pad)) == kSteamControllerProducts.end() &&
+         std::ranges::find(kSteamDeckProducts, SDL_GetGamepadProduct(pad)) == kSteamDeckProducts.end())) {
         return;
     }
 
@@ -361,6 +370,86 @@ void mark_touch_sensors() {
         mark_pad_touch_sensors(pad);
     }
     SDL_free(ids);
+}
+
+// Under Wine/Proton a Valve controller read through hidraw (PROTON_ENABLE_HIDRAW: the Steam Deck's own, or a Steam
+// Controller) reaches GyroLib's SDL as a controller of its own, with its gyro, next to Steam's virtual pad for it
+// ("Steam Controller": a Steam handle, no sensors). The panel then lists two controllers, the real one not being under
+// Steam Input (no Steam Input mouse row) and the virtual pad having no gyro. GyroLib pairs a virtual pad with the
+// controller behind it only for its isolated sensor reader's controllers, so we join the two into one, as that pairing
+// would: the virtual pad's endpoint takes the real controller's physical identity. GyroLib's SDL keeps an association
+// made by the host when it refreshes its pads.
+// Within one family of controllers (products), the real one has no Steam handle and the virtual one has one. Their IDs
+// can differ: Steam's virtual pad for a Steam Controller on Bluetooth (28DE:1303) reports the wired one's (28DE:1302).
+void join_with_virtual_pad(gl_context* ctx, gl_sdl* reader, std::span<const std::uint16_t> products, const char* name) {
+    uint64_t real = 0, virtual_pad = 0;
+    int reals = 0, virtual_pads = 0, count = 0;
+    SDL_JoystickID* ids = SDL_GetGamepads(&count);
+    if (!ids) return;
+    for (int i = 0; i < count; ++i) {
+        SDL_Gamepad* pad = SDL_GetGamepadFromID(ids[i]);
+        if (!pad || SDL_GetGamepadVendor(pad) != kValveVendorId ||
+            std::ranges::find(products, SDL_GetGamepadProduct(pad)) == products.end()) continue;
+        const uint64_t endpoint = gl_sdl_endpoint_for_instance(reader, ids[i]);
+        if (!endpoint) continue;
+        if (SDL_GetGamepadSteamHandle(pad)) {
+            virtual_pad = endpoint;
+            ++virtual_pads;
+        } else {
+            real = endpoint;
+            ++reals;
+        }
+    }
+    SDL_free(ids);
+    if (reals != 1 || virtual_pads != 1) return;  // none of them, or no telling which belongs to which
+    uint64_t real_group = 0, virtual_group = 0;
+    for (uint32_t i = 0, n = gl_endpoint_count(ctx); i < n; ++i) {
+        gl_endpoint e{};
+        if (gl_get_endpoint(ctx, i, &e) != GL_OK || !e.connected) continue;
+        if (e.id == real) real_group = e.physical_id;
+        if (e.id == virtual_pad) virtual_group = e.physical_id;
+    }
+    if (!real_group || !virtual_group || real_group == virtual_group) return;
+    if (gl_associate_endpoint(ctx, virtual_pad, real_group) == GL_OK)
+        log("gyro: Wine: Steam's virtual pad joined with %s (one controller in the panel)", name);
+}
+
+void join_valve_pads_with_virtual_pads(gl_context* ctx, gl_sdl* reader) {
+    static const bool wine = host::under_wine();
+    static uint64_t next_scan_ns = 0;
+    if (!wine) return;
+    const uint64_t now_ns = SDL_GetTicksNS();
+    if (now_ns < next_scan_ns) return;
+    next_scan_ns = now_ns + 500'000'000;  // GyroLib's own enumeration period
+    join_with_virtual_pad(ctx, reader, kSteamDeckProducts, "the Steam Deck's own controller");
+    join_with_virtual_pad(ctx, reader, kSteamControllerProducts, "the Steam Controller itself");
+    join_with_virtual_pad(ctx, reader, kClassicSteamControllerProducts, "the classic Steam Controller itself");
+}
+
+// A pad of GyroLib's selected controller that is Steam's virtual pad (it has a Steam handle): the controller is under
+// Steam Input even when the pad Gyro4All reads is its physical one (join_with_virtual_pad).
+bool selected_group_under_steam_input(gl_context* ctx, gl_sdl* reader) {
+    static uint64_t next_scan_ns = 0;
+    static bool result = false;
+    const uint64_t now_ns = SDL_GetTicksNS();
+    if (now_ns < next_scan_ns) return result;
+    next_scan_ns = now_ns + 250'000'000;
+    result = false;
+    const uint64_t group = gl_get_selected_device(ctx);
+    int count = 0;
+    SDL_JoystickID* ids = group ? SDL_GetGamepads(&count) : nullptr;
+    if (!ids) return result;
+    for (int i = 0; i < count && !result; ++i) {
+        SDL_Gamepad* pad = SDL_GetGamepadFromID(ids[i]);
+        if (!pad || !SDL_GetGamepadSteamHandle(pad)) continue;
+        const uint64_t endpoint = gl_sdl_endpoint_for_instance(reader, ids[i]);
+        for (uint32_t e = 0, n = endpoint ? gl_endpoint_count(ctx) : 0; e < n && !result; ++e) {
+            gl_endpoint info{};
+            result = gl_get_endpoint(ctx, e, &info) == GL_OK && info.id == endpoint && info.physical_id == group;
+        }
+    }
+    SDL_free(ids);
+    return result;
 }
 
 // Updates the profiles from the selected controller after gl_update: the result is reported on the next frame.
@@ -618,6 +707,27 @@ void unhide_steam_controller() {
     }
 }
 
+// The controller-related launch environment the game got under Wine/Proton (Steam's options and Proton's), for reports.
+// A Steam Deck's own controller (28DE:1205) reaches the game only when PROTON_ENABLE_HIDRAW lists it and
+// SDL_GAMECONTROLLER_IGNORE_DEVICES is emptied at launch (winebus, started with the game's environment, drops the devices
+// Steam lists there). GyroLib's SDL then opens it as a controller of its own next to Steam's virtual pad: SDL skips its
+// ignore list under Wine when Steam allows its virtual pad (SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD), so it can't be
+// hidden from this process (MODLOG 2026-12-11).
+void log_wine_environment() {
+    if (!host::under_wine()) return;
+    auto env = [](const char* name) -> std::string {
+        char value[1024];
+        SetLastError(0);
+        const DWORD n = GetEnvironmentVariableA(name, value, DWORD(std::size(value)));
+        if (n == 0) return GetLastError() == ERROR_ENVVAR_NOT_FOUND ? "unset" : "empty";
+        return n < std::size(value) ? std::string(value) : "(too long)";
+    };
+    log("gyro: Wine: PROTON_ENABLE_HIDRAW=%s | SDL_GAMECONTROLLER_IGNORE_DEVICES=%s | SteamVirtualGamepadInfo=%s | "
+        "SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD=%s",
+        env("PROTON_ENABLE_HIDRAW").c_str(), env("SDL_GAMECONTROLLER_IGNORE_DEVICES").c_str(),
+        env("SteamVirtualGamepadInfo").c_str(), env("SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD").c_str());
+}
+
 // The panel language matching Windows' display language, for a first start (no gyrolib.ini yet): GyroLib's languages
 // only, English for any other. A saved gyrolib.ini keeps the player's own choice (its ui.language overrides this).
 const char* windows_language() {
@@ -632,6 +742,7 @@ const char* windows_language() {
 }
 
 bool start_gyro() {
+    log_wine_environment();
     unhide_steam_controller();
     const std::wstring dll = settings::install_dir() + L"\\gyrolib.dll";
     if (!deps::check_gyrolib(dll)) return false;  // the game's own runtime DLLs would crash GyroLib
@@ -1827,6 +1938,17 @@ void frame() {
         log("profile: %s", label.c_str());
     }
     g_input->poll(now_ns);
+    join_valve_pads_with_virtual_pads(g_gyro->get(), g_input->get());
+    // GyroLib's SDL reader errors, its isolated sensor reader's first (under Steam Input it reads the hidden controller's
+    // gyro): logged when they change.
+    {
+        static std::string last_error;
+        const char* error = g_input->error();
+        if (const std::string now_error = error ? error : ""; now_error != last_error) {
+            last_error = now_error;
+            log("gyro: SDL reader: %s", now_error.empty() ? "ok" : now_error.c_str());
+        }
+    }
     poll_steam(now_ns);
     const uint32_t active_view = profile ? profile : f.view_id;
     report_zoom(f, active_view, default_view, now_ns);
@@ -1903,6 +2025,7 @@ void frame() {
         m.camera = view && host.camera_allowed && host.focused && !f.paused && !g_engine->hold_gyro();
         m.panel_mouse = (panel_capture & GL_OVERLAY_CAPTURE_MOUSE) != 0;
         m.legacy_steam = legacy_steam::g_reader && legacy_steam::g_pads_connected > 0;
+        m.group_steam = selected_group_under_steam_input(g_gyro->get(), g_input->get());
         steammouse::frame(m, mouse_pitch, mouse_yaw);
     }
     // Long-press blocking: the activation button's press is held back from the game, or given to it as a short tap,
@@ -2136,7 +2259,7 @@ bool steam_overlay_open() {
     // Under Wine/Proton the overlay is Steam's native one and the name answers with Proton's lsteamclient.dll, whose
     // SteamOverlayIsUsing* are Wine stubs: calling one aborts the game (issue #149). The check stays off there.
     static const bool wine = [] {
-        const bool found = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
+        const bool found = under_wine();
         if (found) log("steam overlay: running under Wine/Proton; the overlay check is off");
         return found;
     }();
@@ -2155,6 +2278,11 @@ bool steam_overlay_open() {
             mouse ? "SteamOverlayIsUsingMouse" : "", gamepad ? (mouse ? ", SteamOverlayIsUsingGamepad" : "SteamOverlayIsUsingGamepad") : "");
     }
     return (mouse && mouse()) || (gamepad && gamepad());
+}
+
+bool under_wine() {
+    static const bool wine = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
+    return wine;
 }
 
 bool game_has_focus() {

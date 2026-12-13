@@ -42,6 +42,8 @@ case "$ARCH" in
   x86) SDK="$GYROLIB_SDK_X86"; BUILD="$ROOT/build/Gyro4All-x86" ;;
   *) echo "ARCH=$ARCH: x64 or x86"; exit 1 ;;
 esac
+# Far Cry 3's diagnostic build (tools/build-gyro4all.sh).
+if [ "${FC3_DIAG:-0}" = 1 ]; then BUILD="$BUILD-fc3diag"; fi
 # Our proxy: Gyro4All, or GyroUE (its former name), by the version line in the DLL.
 ours() { grep -aqsE '(Gyro4All|GyroUE) [0-9]+\.[0-9]+\.[0-9]+ in ' "$1"; }
 

@@ -5,6 +5,109 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-13 **Proton hidraw launch options: both are needed.** `PROTON_ENABLE_HIDRAW` alone isn't enough:
+  `SDL_GAMECONTROLLER_IGNORE_DEVICES=` must be emptied too. Valve's Wine (`winebus.sys/main.c`, bleeding-edge, not the
+  installed build): the variable takes `0xVVVV/0xPPPP` entries (substring match, no vendor-only) or `1` (every
+  device). The prefix registry can enable hidraw too (`HKLM\System\CurrentControlSet\Services\WineBus\Devices\<VID[/PID]>`,
+  `Hidraw` REG_DWORD), but not empty the ignore list, so it wouldn't remove the launch options. Dead end.
+  In game (Dishonored, Steam Controller over Bluetooth), `PROTON_ENABLE_HIDRAW=1` keeps Steam's virtual pad: same
+  join and hidden XInput slot as with one PID listed. It covers every connection without listing PIDs.
+  On a Steam Deck the same line (with the ignore list emptied) works and the game's process ends on closing.
+
+- 2026-12-13 **The game's process stayed after closing it (Dishonored under Proton; Steam showed it running).** Only
+  with the mod loaded, with or without hidraw. `PROTON_LOG=1 WINEDEBUG=+module`: at `LdrShutdownProcess`, gyro4all.dll,
+  SDL3.dll and gyrolib.dll detach and return, then winmm.dll's `PROCESS_DETACH` never returns: the CRT ran the
+  destructors of host.cpp's `g_input`/`g_gyro` there (`gl_sdl_destroy`, `gl_destroy` into unloaded DLLs). They are now
+  never destroyed. A small program that only started GyroLib and returned didn't reproduce it. In game the process now ends on closing (Proton); on Windows (Cronos: The New Dawn) no process stays after closing.
+
+- 2026-12-13 **Double input with `PROTON_ENABLE_HIDRAW` (Dishonored, UE3).** Wine gives two XInput slots: 0 = Steam's
+  virtual pad (`28DE:11FF`, caps flags 0x2) and 1 = the real controller (`28DE:1303`, flags 0xC), IDs from
+  `XInputGetCapabilitiesEx` (`xinput1_4` ordinal 108). UE3 lists every slot that answers, so each press came twice.
+  `hidden_slot` (xinput.cpp, Wine only, checked once a second) answers "not connected" for a Valve slot that isn't
+  `11FF` while an `11FF` one exists: GetState(Ex), SetState, GetCapabilities, GetKeystroke. Checked with a test
+  program under Proton's Wine (slot 1 hidden, slot 0 kept); not yet tested in game. The same duplicate applies to the
+  Steam Deck with hidraw, and its raw slot bypassed Steam's layout.
+
+- 2026-12-13 **Test builds with `clang-cl` on Linux need `/EHa`.** With `/EHsc`, clang inlines the `memcpy` in
+  `mem::guarded_copy`'s `__try` and the access violation isn't caught (a game closed during the UE3 memory scan);
+  MSVC catches it. Checked with a small program under Proton's Wine: `/EHsc` faults, `/EHa` catches.
+
+- 2026-12-13 **Steam Controller (2026) under Proton with `PROTON_ENABLE_HIDRAW=0x28DE/0x1303` (Dishonored, the Deck
+  emulating it over Bluetooth): two "Steam Controller" entries, as with the Deck.** The real one (28DE:1303, grips and
+  stick touches) gives the gyro without it being assigned in Steam's layout; Steam's virtual pad (11 raw buttons,
+  reports **28DE:1302**, the wired ID, not the real one's) has the Steam Input mouse row and no sensors. The Deck-only
+  join missed it: `join_with_virtual_pad` (host.cpp) now pairs by family of controllers (Deck {1205}; Steam Controller
+  {1302..1305}; classic 2015 one {1102, 1105, 1106, 1142}), one pad without and one with a Steam handle in each.
+  Built, not tested in game; the classic controller's virtual pad ID is unknown (no hardware).
+
+- 2026-12-11 **Steam Deck under Proton (Resident Evil 2, `version.dll`, Steam Input on, no `PROTON_ENABLE_HIDRAW`): no
+  gyro, and Steam Input's mouse can't be told from a real one.** SDL inside the game sees only Steam's virtual pad (GUID
+  `...ff11...`, 28DE:11FF, 11 buttons, no sensors), reported as `28DE:1205` and named
+  `#SettingsController_SteamController` from `SteamVirtualGamepadInfo`. GyroLib then shows "Steam Controller" and
+  disables the activation row (no endpoint with a gyro); the game's `SteamAPI_SteamInput_v002` reports no controllers,
+  so the Steam Input reader has nothing either. The Deck's own controller (28DE:1205) stays hidden by winebus (Steam
+  lists it in `SDL_GAMECONTROLLER_IGNORE_DEVICES`); GyroLib's isolated sensor reader clears that hint only for its own
+  SDL, not for winebus, so it needs `PROTON_ENABLE_HIDRAW=0x28DE/0x1205 SDL_GAMECONTROLLER_IGNORE_DEVICES=` at launch
+  (not yet tested). `MouseLog=1`: Steam's gyro/trackpad mouse arrives as hardware motion (0 `LLMHF_INJECTED` moves,
+  thousands of hardware ones) and Raw Input packets from device `VID_845E&PID_0001`, Wine's single mouse device, where
+  every X11 pointer merges. `steammouse.cpp`'s Block/Convert (injected motion, device-less Raw Input packets) drop
+  nothing there, and the game switches to keyboard and mouse glyphs. Wine mode added (`host::under_wine()`, shared
+  with the #149 overlay check): under Wine, Block/Convert take every relative motion (low-level hook: any
+  `WM_MOUSEMOVE`, not only injected; Raw Input and WM_INPUT: packets with a device too; absolute packets, buttons and
+  wheel still pass), so a physical mouse is blocked or converted too. Still only while the game window is in front
+  (foreground check in the hook, the Raw Input reads and the 150 ms lease), and never while a panel has the mouse
+  (`panel_mouse`): there the physical mouse and the trackpad drive the panel's cursor, the panel's own filter keeping
+  them from the game. The Steam overlay check stays off under Wine; in the same session the game's window lost the
+  focus to `explorer.exe` (`#32769`) and the Steam mouse passed through, so a Steam overlay that takes the focus
+  releases it. Not yet tested in game.
+  With `PROTON_ENABLE_HIDRAW=0x28DE/0x1205 SDL_GAMECONTROLLER_IGNORE_DEVICES=` the Deck's controller reaches the game,
+  and GyroLib's own SDL opens it too ("Steam Deck", SDL's `SDL_hidapi_steamdeck.c`, with gyro) as a controller apart from
+  Steam's virtual pad ("Steam Controller", no sensors): with the Deck selected GyroLib hides the Steam Input mouse row
+  (not under Steam Input) and `steammouse.cpp` passes through. Its gyro data stops when the Steam layout's gyro is
+  "None": SDL's Deck driver never sets `SETTING_IMU_MODE` (`SetSensorsEnabled`: "sensors are enabled by default",
+  unchanged upstream), so the IMU is likely off while Steam's layout doesn't use it; a gyro binding behind an
+  activator keeps it on. Hiding the Deck from GyroLib's SDL (a rebuilt `SDL_GAMECONTROLLER_IGNORE_DEVICES` from
+  `SteamVirtualGamepadInfo`) changes nothing, tried and removed: SDL's `SDL_ShouldIgnoreGamepad` (SDL_gamepad.c)
+  returns before the ignore list when `SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD` is set (Steam sets it, logged
+  by `log_wine_environment()`) and SDL runs under Wine. GyroLib's own SDL opens the Deck (log: `Valve controller
+  28DE:1205, 20 raw buttons`, plus the virtual pad's 11), so the isolated reader never pairs it and the Deck's gyro
+  reaches GyroLib (250 samples/s) as a plain SDL controller without a Steam handle, listed next to "Steam Controller"
+  (the virtual pad, no sensors). Two side effects of `PROTON_ENABLE_HIDRAW`: the Deck then shows as a second real
+  XInput controller (`real XInput controllers in slots 0x3`, was 0x1), and the game reads it with Wine's default
+  layout, not the layout of Steam Input (a Nintendo layout is not applied).
+  Steam Input mouse row and one entry for the Deck: `join_steam_deck_with_virtual_pad()` (host.cpp, Wine only, every
+  500 ms, only when there is exactly one 28DE:1205 pad without a Steam handle and one with it) calls
+  `gl_associate_endpoint` on the virtual pad's endpoint with the Deck's physical identity, so both are one controller:
+  the Deck's gyro and buttons, the virtual pad's Steam Input flag (the row). GyroLib's SDL keeps a host association when
+  it refreshes its pads (sdl.cpp copies the endpoint's `physical_id` back). A first try only set
+  `gl_set_endpoint_steam_input` on the Deck's endpoint: GyroLib's SDL clears it at every 500 ms metadata refresh
+  (`gl_sdl_poll`), so the row flickered. With the join the panel showed one entry and the row, but `steammouse.cpp`
+  still passed through ("the controller isn't under Steam Input"): it asked the selected SDL pad (`find_pad`, now the
+  Deck's physical one, first of the group) for a Steam handle. `Frame::group_steam` (host.cpp
+  `selected_group_under_steam_input`) says a pad of the selected group has one. Tested on the Deck: one entry, a stable
+  Steam Input mouse row, Block and Convert work. With the hidraw route the game polls two real XInput slots:
+  0 = Steam's virtual pad (carries the game layout's remaps, rear buttons included) and 1 = the raw Deck. A temporary
+  slot diagnostic (removed) showed both. A button swap set globally in Steam (A/B) is undone by a game layout that maps
+  A to A, so it has to be set in the game's own layout; then the remaps reach the game and no XInput slot filter is
+  needed.
+
+- 2026-12-11 **GyroLib pinned to `14824a7` (fork branch `sdl-hidapi-wine-interface-number`, for a pull request to
+  GyroLib): SDL's HID interface-number fix for Wine, backported to SDL 3.4.22.** SDL issue libsdl-org/SDL#16933, fixed
+  upstream by `2784dd35` ("Provide the HID device interface number under Wine", SDL 3.6.0, not in `release-3.4.x`).
+  `src/hidapi/windows/hid.c` reads the interface number (`&MI_xx`) only on a detected USB bus, found from the parent's
+  compatible IDs; under Wine older than 11.16 (Proton 11) the parent is `WINEBUS\...`, the bus `HID_API_BUS_UNKNOWN`,
+  the interface number stays -1, and `HIDAPI_DriverSteamTriton_IsSupportedDevice()` (puck: interfaces 2-5 only) rejects
+  the Steam Controller (2026) wireless puck: no gyro under Proton. The fix reads `&MI_` from the device path for
+  `HID_API_BUS_UNKNOWN`. In the fork: `third_party/patches/SDL3-hidapi-wine-interface-number-upstream.patch` (the
+  upstream commit verbatim), fifth in `tools/build_sdl.ps1`'s `$gyroPatches` (so also in our x86 SDL build), installed
+  with the other SDL changes, `SDL3-3.4.22-gyrolib` rebuilt (MSVC 14.52). It adds no ASCII literal, so
+  `bundled_sdl_patches` can't check it. Open point: upstream matches `&MI_` case-sensitively; the patch a user tested
+  under Proton (with `PROTON_ENABLE_HIDRAW` and an empty `SDL_GAMECONTROLLER_IGNORE_DEVICES`) upper-cased the path
+  first. Builds (x64, x86; GyroLib 51/49 tests, Gyro4All unit tests pass); not yet run under Proton.
+  - `tools/build-gyrolib-x86.sh`: `fresh_build_dir` also drops a build folder whose compiler is gone (a Visual Studio
+    update replaced MSVC 14.51 by 14.52 and the cached SDL build failed with "is not a full path to an existing compiler
+    tool"); the Visual Studio generator keeps that path in `CMakeFiles/<version>/CMakeCCompiler.cmake`.
+
 - 2026-12-11 **Metal Gear Solid 4 (Master Collection, Steam app 2492670, build 26451734): new engine module
   `src/engines/mgs4/` ("MGS4"); works in game (Steam Controller under Steam Input): free camera, L2 aim, first person, zoom.**
   `MGS4\mgs4.exe` (KONAMI 1.0.0.1, `version.id`: "Pela [MPA] x64 BGFX"), x64. **SteamStub DRM**: `.text` entropy 8.00
@@ -177,6 +280,15 @@ or gyro to stick.
     read 55.52 at rest and 30.2 at one status line, but the reference became 60.0 (the widest seen: the FOV reaches 60
     for moments, e.g. running), so at rest the gyro was x0.912. Now the reference is the widest FOV held for 2 s (logged
     `rdr: unzoomed FOV`).
+  - **A log from another install** (`E:\Games\Red Dead Redemption`, import-table hooks since the loader is `winmm.dll`,
+    a Steam Controller under Steam Input; same exe: FOV 55.517 and 30.248, the vtable slot check passed): the whole
+    session `0 turned`, `gyro enabled=0`: `rdr: weapon wheel open` right at load and never closed, so `exe+0x7b273df`
+    is not 0 without the wheel there (it lies in the static arena, whose layout isn't the same in every install).
+    Also `rdr: unzoomed FOV 60.00`: the menus hold 60 for over 2 s, so the widest-held reference was 60 (x0.91 on foot).
+    Fixed: the gate counts only 0xff and a flag "open" for over 30 s is ignored (logged); the byte's value is logged on
+    every change; the reference is the FOV the camera spent most time at. A sturdier wheel signal is still to find (one
+    that doesn't live in the arena). It also counts only after the byte has been seen at 0 (a flag at 0xff since the load is
+    ignored at once, logged), so the gyro isn't off for the first 30 s in such an install.
 
 - 2026-12-10 **New engine module `src/engines/kinetica/` (God of War 2018). Builds; not yet run in game.**
   - Detected by the exe name `GoW.exe` (listed right after Insomniac). Finds `gCameraBlender` by the code that loads it
@@ -6282,6 +6394,23 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
   - Pitfalls met: all aim methods are found before any is hooked (MinHook's jump replaces the start pattern, so the
     second store of a hooked method found no start); offsets read from code are believed only below 0x10000 (a wrong
     byte index gave +0xc95a0f00 and then +0x6d848e for the turret pitch; the check sent it to the stick instead).
+- 2026-12-13 **Vanquish: zoom compensation in the sniper rifle's second zoom step.** The camera's own FOV (cam+0x2af4) stays
+  at 10 degrees there while the render camera's (cam+0x114, `exe+0xbd9504`) eases from 10 to 2; everywhere else in the
+  capture both were equal (45, 10 and the eases between). `zoom_fov()` reads the render camera's, at -0x2abc from the angles, and
+  the camera's own only when that isn't a valid FOV.
+- 2026-12-13 **Vanquish: no gyro in the last scene's first-person shooting (after the QTE): a scripted camera with a free
+  look.** The mode (cam+0x2c20) stays 0 and the gyro reads as working, but the view comes from the scene's eye and look-at
+  (cam+0x2900/+0x2910, up +0x2920, FOV +0x2934) and the angles at +0x2bd0 are recomputed from it, so writes there are lost.
+  - The method is `exe+0x1b8400` (from `exe+0x1b9783`, when cam+0x2958 and the byte +0x296c are set). While +0x2968 is set it
+    adds the right stick to a look offset, +0x2940 pitch / +0x2944 yaw (radians), clamped to +0x2950/+0x2954 (15 and 20
+    degrees here; other code sets 45/45 and 45/80 for other scenes); otherwise the offset decays by 0.8 a frame.
+  - Senses, from the recorded offset against the camera's angles: both grow opposite to the angles (slopes -1.03 and -0.96),
+    so pitch grows looking down and yaw turning right.
+  - Found with a read-only recording of the camera object at 30 Hz, comparing its fields in the scene with the scripted flight
+    before it. +0x2958 can't be polled: the method clears it every frame.
+  - Fix: `hk_look` hooks the method (by signature, fields read from its code) and adds the gyro's pending turn to the offset
+    before the method clamps it. Builds; not tested in game yet.
+  - Paused, the gyro still turns the angles (the module doesn't see the pause); the view is frozen then.
 
 ## 2026-11-29 Far Cry 3 (Steam 1.03, 32-bit, Dunia 2): new `dunia` module, game modules only
 - First run on the generic module: the log showed `hooks: game modules prefix '', 1 loaded`, `PeekMessageW not imported
@@ -6669,3 +6798,36 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
 - Camera hook (Dunia, x64): when Far Cry 4's integrator pattern has no match, the camera update is found by its pattern, its one vtable slot (read-only data) is patched, and the queued turn is added to the camera's pitch (+0x10) and yaw (+0x18, wrapped) before the update runs, on the game thread.
 - **FOV** (cued search of floats changing on aim, then reads while aiming): the main view's camera data is `[[FC_m64.dll+0x4F715E8]+0x398]` (also through `+0x4F71768`): +0x3C near 0.1, +0x40 far 100000, +0x44 and +0x48 the horizontal FOV in radians at 16:9: 1.3090 (75 degrees) unzoomed, 0.5236 (30) aimed, 0.3491 (20) through a 2x rifle scope at its strongest zoom (keyed search); +0x48 stays at 30 degrees through the scope, so only +0x44 is the view's (requiring +0x44 == +0x48 lost the scope's zoom). The same block layout (0x440 apart, FOV at +0x244 from the block's base) repeats for other views; `[[camera+0x68]+0x3B0]+0x244` is one that stays at 75 when aiming (not the main view). The holder object has no vtable, and no code reads the static pointer with a plain rip-relative load (searched every rip-relative reference into +0x4F71400..+0x4F71800), so the address is this build's; Dunia checks the shape (near, far, FOV twice) on every read.
 - **Weapon wheel** (`states.py --module FC_m64.dll`, self-paced keys added as `--keys`): no flag in FC_m64.dll's writable data (one byte found was the low byte of a changing heap pointer). Heap search (self-paced, samples taken 3 s after the key so the wheel can be opened on the controller; pressing a keyboard key closes the wheel): a float going 1 -> 0.1 (time scale; the wheel slows the game) and many UI booleans, none reachable from FC_m64.dll's data (`ptrs`, range 0x10000). **Dead end:** gating on the hooked camera update's frame time (xmm1) against the real time between updates (slow motion = under half for 3 frames): in game it fired once, on a loading hitch, and never with the wheel open; its frame time is not slowed by the wheel, and in normal play it is already about 0.6 of the real time. Removed. Still no wheel gate (a `GyroOffButtons` profile was not wanted: users have that setting).
+
+## 2026-12-13 Far Cry 3 1.03: zoom compensation dropped between rendered frames
+
+- Rifle scope, FC3_d3d11.dll 1.03: 69.26 degrees horizontal unzoomed, 27.12 at the first step (gyro x0.349), 3.60 at the second (x0.045). The builder hook read both, but `status: zoom` was missing from a status line logged at the second step.
+- Cause: the game pumps messages more often than it renders (about 300 camera updates/s against 165 presents/s). `view_fov` took the builder's FOV with `exchange(0)`, so every update without a new view reported no FOV and GyroLib left the gyro unscaled (x1) for it. The stronger the zoom, the larger the error. The current Steam build is not affected (its FOV is read from the camera object every update).
+- Fix: the last FOV holds until the main view has not been built for 250 ms.
+- In game (FOV setting 102.94 horizontal): all 8 status lines logged with the on-foot camera carry `status: zoom` (x0.299 at the first step, 41.17 degrees horizontal). The second step is read as 5.49 horizontal / 3.00 vertical (x0.038 by calculation), but no status line fell on it, so its applied factor is not in the log.
+
+## 2026-12-13 Far Cry 3 1.03: where vehicles, mounted weapons and ladders take the look input (static reading only)
+
+- Situations without gyro: ladders, vehicles, mounted machine guns, the high sequence of Mushrooms in the Deep. Everything below is read from FC3_d3d11.dll 1.03 (RVAs); nothing was run or written yet. The current Steam build was not checked.
+- The game has no RTTI for these classes, but each `C...InputListener` vtable (4 slots) is followed in read-only data by its class-name string, so the vtables can be found by name. Slot 1 is the input event handler, slot 3 the per-frame update (+0x1E6FD2 = none). 1.03: `CPawnInputListener` +0x1579564, `CMountedWeaponInputListener` +0x1579FA0, `CMortarInputListener` +0x1586344, `CVehicleInputListener` +0x156BB10, `CCameraThirdVehicleInputListener` +0x154CDD8, `CLadderInputListener` +0x155BB98, `CZiplineComponentInputListener` +0x15A9E14, `CTakedownInputListener` +0x15AF15C.
+- Why the gyro stops there: the on-foot update (+0x6C978B) calls the hooked integrator (+0x6C758B) only if +0x6C5647 returns 0. That one checks +0x5A3B79 first (the pawn's mounted weapon, not confirmed) and then the pawn's vehicle state (+0x535449 / +0x531082).
+- Mounted weapon: its update (+0x6D1853) reads B's angles (C+0x2D0+0xA4), adds the look rates self+0x0C (yaw) and self+0x10 (pitch) times the frame time in the weapon's frame, and writes B back through the setter +0x53AE64. So the turn should go into B before this update (A is not read).
+- Vehicle: the event handler (+0x673682) stores the look rates at +0x11C (yaw, negated) and +0x120 (pitch) of an object reached from the driver (+0x571FC9, its +0x34, type check +0x673C85). The code that uses them is not found yet. The third-person vehicle camera keeps its look input at +0xD8/+0xDC of the component at listener+8.
+- Ladder: its listener only handles the climbing axis (one float), no look input. What turns the view there is unknown.
+- The setter +0x53AE64 has 109 call sites: logging its return addresses while the integrator is idle shows which code turns the view in each of these states.
+- Current Steam build, FC3_d3d11.dll (from a log): integrator +0x12DFF20, camera projection +0x1503F60, its player camera call +0x15C1F60; both patterns hook there. The 1.03 RVAs above don't apply to it: its listeners have to be located again in that DLL, by their class-name strings.
+
+### 2026-12-13 Far Cry 3: diagnostic build for what turns the view off foot
+
+- `ARCH=x86 FC3_DIAG=1 bash tools/build-gyro4all.sh`, then the same variables with `tools/package-only-gyro4all.sh`: `build/release/Gyro4All-FC3-diagnostic-x86.zip` (`src/engines/dunia/dunia_diag.cpp`; not in the normal builds). Log lines: `fc3diag:` and `writewatch:`.
+- It finds 17 input listeners by class name and counts their events and updates, finds the view's direction in the camera object on foot, then in each state searches the objects reachable from the player for values that follow the view, write-tests them by 5 degrees and watches who writes the source. Mounted weapon: the gyro's turn goes into B's angles before the weapon's update.
+- Checked without the game: all 17 listeners found by name in four DLLs (Far Cry 3 1.03 and Blood Dragon, DX9 and DX11), every hooked function pops 8 bytes; in a simulated game it told the source from its copies on foot and in a second state. Not checked: the game itself, and the current Steam build's DLL (not available here).
+
+### 2026-12-13 Far Cry 3 1.03: first in-game run of the diagnostic build, seats and free look
+
+- In game (1.03): the view's direction is in the camera object at +0xC0, stride 1. On foot the search names C+0x58C (A's yaw) as the source; its writers are our `add_turn` and the setter (+0x53AE7A), called from +0x55EF7D (callers +0x55F99C, +0x57474C, +0x85ACBC). C+0x37C, +0x388 and +0xF08 are copies.
+- Driving: `CPawnInputListener`, `CVehicleInputListener` and `CCameraPawnInputListener` run together and the integrator doesn't; the only value that follows the view is a copy ([[link+0x40]+4]+0xA8, written at +0x15B260). Ladder: the same without the vehicle listener, with `CLadderInputListener`; no value follows through all checks. Driving and ladders need no gyro: out of scope.
+- Look stick event: hash 0x2B3AD402 (two values), also in those states.
+- Free look (static reading): the pawn's update always runs +0x6C5FFD, which while bit 0 of C+0x184 is set adds the stick's rates (input+0x28 pitch, +0x2C yaw) to the angles at A+0x98 and stores them at B+0x98 (setter +0x67B016). The search didn't name it on the ladder.
+- Seat types: 0 none, 1 driver, 2 gunner, 3 passenger (+0x10 of the seat, from +0x535449 and +0x531082). +0x6C5647 lets the on-foot integrator run for a passenger, so the existing hook should turn the view there; a gunner's view goes through `CMountedWeaponInputListener`. Not tested in game.
+- The diagnostic build now reads the seat, logs free look and stick rates, doesn't search while driving, on ladders or in the map, searches as a passenger and while the look input is off (input+0x1F8 = 0) apart from on foot, and adds the gyro's turn to A+0x98 in free look (untested in game). The seat code is found once in 1.03 (both DLLs) and in Blood Dragon's DX11 DLL.

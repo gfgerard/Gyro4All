@@ -4,6 +4,7 @@
 
 #include "dinputpad.hpp"
 #include "hooks.hpp"
+#include "host.hpp"
 #include "log.hpp"
 #include "mem.hpp"
 #include "nativepad.hpp"
@@ -163,6 +164,43 @@ bool pending_slot(DWORD user) {
     return !g_exposed && g_listed_pending.load() && user == first_free;
 }
 
+// Under Wine/Proton with PROTON_ENABLE_HIDRAW the real Valve controller is a second XInput controller next to Steam's
+// virtual pad (28DE:11FF) that already stands for it: a game that takes every connected slot (UE3: Dishonored) got each
+// press twice, once without Steam's layout. Its slot reads as not connected to the game. Looked at once a second.
+struct CapabilitiesEx {  // XInputGetCapabilitiesEx (xinput1_4 ordinal 108)
+    XINPUT_CAPABILITIES caps;
+    WORD vendor, product, version, reserved;
+    DWORD reserved2;
+};
+bool hidden_slot(DWORD user) {
+    static const bool wine = host::under_wine();
+    if (!wine || user >= XUSER_MAX_COUNT) return false;
+    static std::atomic<ULONGLONG> next{0};
+    static std::atomic<uint32_t> hidden{0};
+    const ULONGLONG now = GetTickCount64();
+    ULONGLONG due = next.load();
+    if (now >= due && next.compare_exchange_strong(due, now + 1000)) {
+        using CapsEx_t = DWORD(WINAPI*)(DWORD, DWORD, DWORD, CapabilitiesEx*);
+        static const CapsEx_t caps_ex = [] {
+            HMODULE x14 = LoadLibraryW(L"xinput1_4.dll");
+            return x14 ? reinterpret_cast<CapsEx_t>(GetProcAddress(x14, MAKEINTRESOURCEA(108))) : nullptr;
+        }();
+        uint32_t real_valve = 0;
+        bool virtual_pad = false;
+        for (DWORD i = 0; caps_ex && i < XUSER_MAX_COUNT; ++i) {
+            CapabilitiesEx c{};
+            if (caps_ex(1, i, 0, &c) != ERROR_SUCCESS || c.vendor != 0x28DE) continue;
+            if (c.product == 0x11FF) virtual_pad = true;
+            else real_valve |= 1u << i;
+        }
+        const uint32_t mask = virtual_pad ? real_valve : 0;
+        if (hidden.exchange(mask) != mask)
+            log("xinput: Wine: slots 0x%X (bit per slot) hidden from the game: a Valve controller read through hidraw, "
+                "already there as Steam's virtual pad", mask);
+    }
+    return (hidden.load() >> user) & 1;
+}
+
 // Our slot's state, or false for the real XInput.
 bool our_state(DWORD user, XINPUT_STATE* state, bool guide) {
     if (t_watcher) return false;
@@ -223,6 +261,7 @@ DWORD get_state(GetState_t real, DWORD user, XINPUT_STATE* state) {
     if (!g_game_polls.exchange(true)) log("xinput: the game polls XInputGetState");
     note_buffer(g_state_buffer, g_state_on_stack, state);
     if (our_state(user, state, false)) return ERROR_SUCCESS;
+    if (hidden_slot(user)) return ERROR_DEVICE_NOT_CONNECTED;
     return real_state(real ? real(user, state) : ERROR_DEVICE_NOT_CONNECTED, state);
 }
 
@@ -245,6 +284,7 @@ DWORD WINAPI hk_get_state_ex(DWORD user, XINPUT_STATE* state) {
     if (!g_game_polls.exchange(true)) log("xinput: the game polls XInputGetStateEx");
     note_buffer(g_state_buffer, g_state_on_stack, state);
     if (our_state(user, state, true)) return ERROR_SUCCESS;
+    if (hidden_slot(user)) return ERROR_DEVICE_NOT_CONNECTED;
     GetState_t real = original(g_get_state_ex, "XInputGetStateEx", "xinput1_4.dll", 100);
     return real_state(real ? real(user, state) : ERROR_DEVICE_NOT_CONNECTED, state);
 }
@@ -259,6 +299,7 @@ DWORD set_state(SetState_t real, DWORD user, XINPUT_VIBRATION* vibration) {
             return ERROR_SUCCESS;
         }
     }
+    if (hidden_slot(user)) return ERROR_DEVICE_NOT_CONNECTED;
     return real ? real(user, vibration) : ERROR_DEVICE_NOT_CONNECTED;
 }
 
@@ -282,6 +323,7 @@ DWORD get_caps(GetCaps_t real, DWORD user, DWORD flags, XINPUT_CAPABILITIES* cap
             return ERROR_SUCCESS;
         }
     }
+    if (hidden_slot(user)) return ERROR_DEVICE_NOT_CONNECTED;
     return real ? real(user, flags, caps) : ERROR_DEVICE_NOT_CONNECTED;
 }
 
@@ -413,11 +455,13 @@ DWORD get_keystroke(GetKeystroke_t real, DWORD user, DWORD reserved, XINPUT_KEYS
         }
         if (user != XUSER_INDEX_ANY) return ERROR_EMPTY;
     }
+    if (hidden_slot(user)) return ERROR_DEVICE_NOT_CONNECTED;
     DWORD result = real ? real(user, reserved, key) : ERROR_DEVICE_NOT_CONNECTED;
     // A real controller's keys while GyroLib's panel has the controller: dropped (its buttons are the panel's).
     if (g_neutral.load(std::memory_order_relaxed))
         for (int i = 0; result == ERROR_SUCCESS && i < 64; ++i) result = real(user, reserved, key);
-    if (result == ERROR_SUCCESS && g_neutral.load(std::memory_order_relaxed)) result = ERROR_EMPTY;
+    if (result == ERROR_SUCCESS && (g_neutral.load(std::memory_order_relaxed) || hidden_slot(key->UserIndex)))
+        result = ERROR_EMPTY;  // XUSER_INDEX_ANY answers with a hidden slot's key too
     return ours && result == ERROR_DEVICE_NOT_CONNECTED ? ERROR_EMPTY : result;
 }
 

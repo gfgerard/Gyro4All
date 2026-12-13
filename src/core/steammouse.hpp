@@ -8,6 +8,9 @@
 // mouse that way), so GetRawInputData/GetRawInputBuffer (inline, every caller) also empty device-less relative mouse
 // packets while blocking. Physical mice, buttons and the wheel pass. Unlike GyroLib, any injected motion counts as
 // Steam's while the controller is under Steam Input, without waiting for Raw Input to confirm it.
+// Under Wine/Proton Steam's mouse arrives as hardware motion from Wine's one mouse device, with a physical mouse's: there
+// every relative motion counts as Steam's (a physical mouse's too) while Block or Convert acts, except while a panel has
+// the mouse.
 
 #include <cstdint>
 
@@ -26,6 +29,9 @@ struct Frame {
     // A controller read through Gyro4All's reader for old Steamworks DLLs (host.cpp, legacy_steam): under Steam Input, with
     // no SDL pad to show it (Horizon Zero Dawn).
     bool legacy_steam = false;
+    // Another pad of the selected controller's group is Steam's virtual pad, while `pad` is the physical controller read
+    // directly (the Steam Deck's own through hidraw under Wine, joined with Steam's virtual pad: host.cpp).
+    bool group_steam = false;
     bool panel_mouse = false;    // a panel has the mouse (its Raw Input filter then hooks every caller's reads)
 };
 
