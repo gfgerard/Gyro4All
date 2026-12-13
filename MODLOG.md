@@ -5,6 +5,41 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-13 **Proton hidraw launch options: both are needed.** `PROTON_ENABLE_HIDRAW` alone isn't enough:
+  `SDL_GAMECONTROLLER_IGNORE_DEVICES=` must be emptied too. Valve's Wine (`winebus.sys/main.c`, bleeding-edge, not the
+  installed build): the variable takes `0xVVVV/0xPPPP` entries (substring match, no vendor-only) or `1` (every
+  device). The prefix registry can enable hidraw too (`HKLM\System\CurrentControlSet\Services\WineBus\Devices\<VID[/PID]>`,
+  `Hidraw` REG_DWORD), but not empty the ignore list, so it wouldn't remove the launch options. Dead end.
+  In game (Dishonored, Steam Controller over Bluetooth), `PROTON_ENABLE_HIDRAW=1` keeps Steam's virtual pad: same
+  join and hidden XInput slot as with one PID listed. It covers every connection without listing PIDs.
+  On a Steam Deck the same line (with the ignore list emptied) works and the game's process ends on closing.
+
+- 2026-12-13 **The game's process stayed after closing it (Dishonored under Proton; Steam showed it running).** Only
+  with the mod loaded, with or without hidraw. `PROTON_LOG=1 WINEDEBUG=+module`: at `LdrShutdownProcess`, gyro4all.dll,
+  SDL3.dll and gyrolib.dll detach and return, then winmm.dll's `PROCESS_DETACH` never returns: the CRT ran the
+  destructors of host.cpp's `g_input`/`g_gyro` there (`gl_sdl_destroy`, `gl_destroy` into unloaded DLLs). They are now
+  never destroyed. A small program that only started GyroLib and returned didn't reproduce it. In game the process now ends on closing (Proton); on Windows (Cronos: The New Dawn) no process stays after closing.
+
+- 2026-12-13 **Double input with `PROTON_ENABLE_HIDRAW` (Dishonored, UE3).** Wine gives two XInput slots: 0 = Steam's
+  virtual pad (`28DE:11FF`, caps flags 0x2) and 1 = the real controller (`28DE:1303`, flags 0xC), IDs from
+  `XInputGetCapabilitiesEx` (`xinput1_4` ordinal 108). UE3 lists every slot that answers, so each press came twice.
+  `hidden_slot` (xinput.cpp, Wine only, checked once a second) answers "not connected" for a Valve slot that isn't
+  `11FF` while an `11FF` one exists: GetState(Ex), SetState, GetCapabilities, GetKeystroke. Checked with a test
+  program under Proton's Wine (slot 1 hidden, slot 0 kept); not yet tested in game. The same duplicate applies to the
+  Steam Deck with hidraw, and its raw slot bypassed Steam's layout.
+
+- 2026-12-13 **Test builds with `clang-cl` on Linux need `/EHa`.** With `/EHsc`, clang inlines the `memcpy` in
+  `mem::guarded_copy`'s `__try` and the access violation isn't caught (a game closed during the UE3 memory scan);
+  MSVC catches it. Checked with a small program under Proton's Wine: `/EHsc` faults, `/EHa` catches.
+
+- 2026-12-13 **Steam Controller (2026) under Proton with `PROTON_ENABLE_HIDRAW=0x28DE/0x1303` (Dishonored, the Deck
+  emulating it over Bluetooth): two "Steam Controller" entries, as with the Deck.** The real one (28DE:1303, grips and
+  stick touches) gives the gyro without it being assigned in Steam's layout; Steam's virtual pad (11 raw buttons,
+  reports **28DE:1302**, the wired ID, not the real one's) has the Steam Input mouse row and no sensors. The Deck-only
+  join missed it: `join_with_virtual_pad` (host.cpp) now pairs by family of controllers (Deck {1205}; Steam Controller
+  {1302..1305}; classic 2015 one {1102, 1105, 1106, 1142}), one pad without and one with a Steam handle in each.
+  Built, not tested in game; the classic controller's virtual pad ID is unknown (no hardware).
+
 - 2026-12-11 **Steam Deck under Proton (Resident Evil 2, `version.dll`, Steam Input on, no `PROTON_ENABLE_HIDRAW`): no
   gyro, and Steam Input's mouse can't be told from a real one.** SDL inside the game sees only Steam's virtual pad (GUID
   `...ff11...`, 28DE:11FF, 11 buttons, no sensors), reported as `28DE:1205` and named
