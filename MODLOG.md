@@ -6296,6 +6296,23 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
   - Pitfalls met: all aim methods are found before any is hooked (MinHook's jump replaces the start pattern, so the
     second store of a hooked method found no start); offsets read from code are believed only below 0x10000 (a wrong
     byte index gave +0xc95a0f00 and then +0x6d848e for the turret pitch; the check sent it to the stick instead).
+- 2026-12-13 **Vanquish: zoom compensation in the sniper rifle's second zoom step.** The camera's own FOV (cam+0x2af4) stays
+  at 10 degrees there while the render camera's (cam+0x114, `exe+0xbd9504`) eases from 10 to 2; everywhere else in the
+  capture both were equal (45, 10 and the eases between). `zoom_fov()` reads the render camera's, at -0x2abc from the angles, and
+  the camera's own only when that isn't a valid FOV.
+- 2026-12-13 **Vanquish: no gyro in the last scene's first-person shooting (after the QTE): a scripted camera with a free
+  look.** The mode (cam+0x2c20) stays 0 and the gyro reads as working, but the view comes from the scene's eye and look-at
+  (cam+0x2900/+0x2910, up +0x2920, FOV +0x2934) and the angles at +0x2bd0 are recomputed from it, so writes there are lost.
+  - The method is `exe+0x1b8400` (from `exe+0x1b9783`, when cam+0x2958 and the byte +0x296c are set). While +0x2968 is set it
+    adds the right stick to a look offset, +0x2940 pitch / +0x2944 yaw (radians), clamped to +0x2950/+0x2954 (15 and 20
+    degrees here; other code sets 45/45 and 45/80 for other scenes); otherwise the offset decays by 0.8 a frame.
+  - Senses, from the recorded offset against the camera's angles: both grow opposite to the angles (slopes -1.03 and -0.96),
+    so pitch grows looking down and yaw turning right.
+  - Found with a read-only recording of the camera object at 30 Hz, comparing its fields in the scene with the scripted flight
+    before it. +0x2958 can't be polled: the method clears it every frame.
+  - Fix: `hk_look` hooks the method (by signature, fields read from its code) and adds the gyro's pending turn to the offset
+    before the method clamps it. Builds; not tested in game yet.
+  - Paused, the gyro still turns the angles (the module doesn't see the pause); the view is frozen then.
 
 ## 2026-11-29 Far Cry 3 (Steam 1.03, 32-bit, Dunia 2): new `dunia` module, game modules only
 - First run on the generic module: the log showed `hooks: game modules prefix '', 1 loaded`, `PeekMessageW not imported
