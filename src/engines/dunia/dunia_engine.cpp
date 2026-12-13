@@ -32,6 +32,9 @@
 #include "log.hpp"
 #include "mem.hpp"
 #include "rtti.hpp"
+#if defined(GYRO4ALL_FC3_DIAG)
+#include "dunia_diag.hpp"
+#endif
 
 #include <windows.h>
 
@@ -101,6 +104,7 @@ void* g_builder_orig = nullptr;
 uintptr_t g_main_return = 0;                     // the return address of the main view's builder call
 std::atomic<float> g_frame_fov{0};               // smallest main-view FOV (radians) since read_frame took it
 std::atomic<uintptr_t> g_frame_view{0};          // its FOV object (for the log)
+std::atomic<uintptr_t> g_last_view{0};           // the last main view built (the diagnostic build's camera object)
 
 void __cdecl record_view(uintptr_t ret, uintptr_t view) {
     if (ret != g_main_return) return;
@@ -109,6 +113,7 @@ void __cdecl record_view(uintptr_t ret, uintptr_t view) {
     if (view >= reinterpret_cast<uintptr_t>(tib->StackLimit) && view < reinterpret_cast<uintptr_t>(tib->StackBase)) return;
     float h = 0;
     if (!mem::rd(view + kViewFov, h) || !std::isfinite(h) || h < 0.01f || h > 3.0f) return;
+    g_last_view.store(view, std::memory_order_relaxed);
     float cur = g_frame_fov.load(std::memory_order_relaxed);
     while (cur == 0 || h < cur) {
         if (g_frame_fov.compare_exchange_weak(cur, h, std::memory_order_relaxed)) {
@@ -227,13 +232,8 @@ uintptr_t angles_of(uintptr_t input) {
     return c ? c + g_layout->angles : 0;
 }
 
-// Game thread: the queued turn goes into A's angles, then the game integrates them as usual.
-void __cdecl before_integrate(uintptr_t input) {
-    g_input.store(input, std::memory_order_release);
-    g_last_run.store(GetTickCount64(), std::memory_order_release);
-    uint8_t look = 1;
-    const bool enabled = !g_layout->look_enabled || (mem::guarded_copy(&look, input + g_layout->look_enabled, 1) && look != 0);
-    g_look_enabled.store(enabled, std::memory_order_release);
+// Game thread: the queued turn is taken and added to the angles at `at` (pitch, roll, yaw; 0: the turn is dropped).
+void add_turn(uintptr_t at) {
     double yaw = 0, pitch = 0;
     {
         std::lock_guard lock(g_pending_mutex);
@@ -241,15 +241,23 @@ void __cdecl before_integrate(uintptr_t input) {
         pitch = g_pending_pitch;
         g_pending_yaw = g_pending_pitch = 0;
     }
-    if (enabled && (yaw != 0 || pitch != 0))
-        if (const uintptr_t at = angles_of(input)) {
-            float a[3] = {};
-            if (mem::guarded_copy(a, at, sizeof a) && std::isfinite(a[0]) && std::isfinite(a[2])) {
-                a[0] = float(a[0] + pitch);
-                a[2] = float(std::remainder(a[2] + yaw, 2 * kPi));
-                mem::guarded_store(at, a, sizeof a);
-            }
-        }
+    float a[3] = {};
+    if (!at || (yaw == 0 && pitch == 0) || !mem::guarded_copy(a, at, sizeof a) || !std::isfinite(a[0]) ||
+        !std::isfinite(a[2]))
+        return;
+    a[0] = float(a[0] + pitch);
+    a[2] = float(std::remainder(a[2] + yaw, 2 * kPi));
+    mem::guarded_store(at, a, sizeof a);
+}
+
+// Game thread: the queued turn goes into A's angles, then the game integrates them as usual.
+void __cdecl before_integrate(uintptr_t input) {
+    g_input.store(input, std::memory_order_release);
+    g_last_run.store(GetTickCount64(), std::memory_order_release);
+    uint8_t look = 1;
+    const bool enabled = !g_layout->look_enabled || (mem::guarded_copy(&look, input + g_layout->look_enabled, 1) && look != 0);
+    g_look_enabled.store(enabled, std::memory_order_release);
+    add_turn(enabled ? angles_of(input) : 0);
 }
 
 #if defined(_M_IX86)
@@ -364,6 +372,9 @@ public:
             f.in_game = true;
             f.view_id = 1;
             f.target = "on-foot camera";
+#if defined(GYRO4ALL_FC3_DIAG)
+            f.target = diag::turning();
+#endif
             if (auto z = zoom_fov()) f.zoom_fov = *z;
         } else if (cutscene()) {
             f.target = "cutscene (game look input off)";
@@ -583,7 +594,12 @@ private:
 #endif
 
     static bool ran() { return GetTickCount64() - g_last_run.load(std::memory_order_acquire) < kLiveMs; }
-    static bool live() { return ran() && g_look_enabled.load(std::memory_order_acquire); }
+    static bool live() {
+#if defined(GYRO4ALL_FC3_DIAG)
+        if (!ran()) return diag::off_foot();
+#endif
+        return ran() && g_look_enabled.load(std::memory_order_acquire);
+    }
     static bool cutscene() { return ran() && !g_look_enabled.load(std::memory_order_acquire); }
 
     // Game thread, once the game DLL is loaded: find the integrator by its code and hook it.
@@ -631,6 +647,12 @@ private:
         log("dunia: camera integrator %s hooked", mem::module_offset(hits[0]).c_str());
         state_ = State::Hooked;
         install_zoom(game);
+#if defined(GYRO4ALL_FC3_DIAG)
+        diag::start(reinterpret_cast<uintptr_t>(game),
+                    {[] { return g_input.load(std::memory_order_acquire); },
+                     [] { return (g_projection_orig ? g_camera : g_last_view).load(std::memory_order_relaxed); },
+                     [] { return ran(); }, &add_turn});
+#endif
 #else
         const uintptr_t slot = update_slot(game, find(kUpdatePattern), hits[0]);
         void* orig = slot ? rtti::patch_slot(slot, 0, reinterpret_cast<void*>(&hooked_update)) : nullptr;
