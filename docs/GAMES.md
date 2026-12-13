@@ -102,6 +102,7 @@
 | Neon White | ✅ Works | Unity (Mono) | x64 | Install next to `Neon White.exe` in the game's main folder.|
 | NieR:Automata | ✅ Works | PlatinumGames engine | x64 | Install next to `NieRAutomata.exe` in the game's main folder. Set the game's camera **Pursuit Speed** to the maximum, otherwise the camera's smoothing makes the gyro feel laggy. Gyro off in some camera modes (mostly 2D sections). |
 | NieR Replicant ver.1.22474487139 | ✅ Works (tested on the Steam version) | Toylogic | x64 | Install next to `NieR Replicant ver.1.22474487139.exe` in the game's main folder. |
+| No Man's Sky | ✅ Works (tested on Steam build 27085133, exe 187408) | No Man's Sky | x64 | Install in the game's Binaries folder next to NMS.exe. Gyro supports both on-foot views, starship cockpit look, and exterior and cockpit exocraft cameras. Use the left stick for starship steering. The exterior starship view has no gyro control. F10 opens the panel. With the gamepad menu shortcut enabled, Start + Back also works with the game's Steam Input layout. |
 | Onimusha: Way of the Sword | ✅ Works (tested on the demo) | RE Engine | x64 | Install next to the game's exe in its main folder. The gyro turns off during lock-on. Needs REFramework installed.|
 | Out of sight | ✅ Works | Unreal Engine 5.5.4 | x64 | |
 | Firewatch | ✅ Works | Unity (Mono) | x64 | Install next to `Firewatch.exe` in the game's main folder. |

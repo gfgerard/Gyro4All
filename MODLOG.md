@@ -5,6 +5,37 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-13 **No Man's Sky (Steam build `27085133`, exe `187408`): x64 gyro camera support.**
+  `src/engines/noMansSky/` checks the PE layout, both camera stores and the runtime vtables before turning a view.
+  The root at `exe+0x6F76958` owns `cGcPlayer` at `+0x72CE90` and `cGcCameraManager` at `+0x92CE40`.
+  The first-person mask is `0x10` at manager `+0x128`. The real look inputs are `cGcPlayer+0x3480`
+  (direction about local up at `+0x6000`) and `+0x3494` (pitch). The manager matrices at `+0x130`,
+  `+0x180`, `+0x1D0` and the player orientation at `+0x310` are rewritten render copies.
+  The third-person mask is `0x40`. Its `cGcCameraBehaviourPlayerThirdPerson` at manager `+0x1F70`
+  keeps yaw and pitch at `+0x260/+0x264`. The on-foot and ship UI gate uses root `+0x95D560`.
+  The controlled entity at `cGcPlayer+0x168` resolves through `exe+0x5480F40` to the local
+  `cGcSpaceshipComponent` (type 136) or `cGcVehicleComponent` (type 140). The ship direction at
+  component `+0x6AE0`, steering result at `+0x7690`, and cockpit angles at manager `+0x9B4/+0x9BC`
+  are overwritten by the game. The final implementation leaves the steering result alone.
+  The checked cockpit call hooks `exe+0x1450750` for return address `exe+0x14534E8` inside
+  `exe+0x1453310`, using the starship cockpit subobject at manager `+0x880` with mask `0x10`.
+  Gyro supplies the local free-look target without a button. The left stick steers the ship.
+  The exterior ship camera shares mask `0x20` with exocrafts and remains outside this route.
+  Exocraft exterior orbit uses `cGcCameraBehaviourThirdPerson` at manager `+0x1740` and
+  yaw/pitch `+0x260/+0x264`. The config at component `+0x30` has the type at `+0x54`
+  (0 Roamer, 6 Minotaur, 1–5 shared). The UI byte used on foot can drop during normal exocraft driving.
+  Exocraft cockpit shares its exterior mask and vtable. Native range at behaviour `+0x544`,
+  root camera state `+0x72B77C` and player vehicle flag `+0x3160` distinguish it.
+  The native cockpit update uses the subobject at behaviour `+0x350` through the call at
+  `exe+0x6946D4` (angles at behaviour `+0x484/+0x48C`). The accumulated target goes through
+  the game's existing spring and limits, including the 20-degree range seen on the type 1 exocraft.
+  For the optional Start + Back panel shortcut, the game maps `pause_menu` and `inventory` on
+  Steam Input. The core checks both on the same controller and rearms once both are released.
+  In solo Steam Input testing on the development build, both on-foot views, starship head movement,
+  Minotaur and Roamer exterior look, and smooth exocraft cockpit look with angle retention worked.
+  F10 and Start + Back both opened the panel. Other exocraft exterior types share the checked route.
+  Game FOV/zoom compensation and a live confirmation of the corrected starship pitch are still open.
+
 - 2026-12-13 **Proton hidraw launch options: both are needed.** `PROTON_ENABLE_HIDRAW` alone isn't enough:
   `SDL_GAMECONTROLLER_IGNORE_DEVICES=` must be emptied too. Valve's Wine (`winebus.sys/main.c`, bleeding-edge, not the
   installed build): the variable takes `0xVVVV/0xPPPP` entries (substring match, no vendor-only) or `1` (every

@@ -89,6 +89,10 @@ public:
     // The engine's games call controller APIs from managed code, resolved at run time: no import table shows those calls.
     // (Games that resolve XInput with GetProcAddress need nothing here: the core sees they have no XInput import.)
     virtual bool managed_input() const { return false; }
+    // Games that receive Start and Back as Steam Input actions can name them for the panel shortcut.
+    // The core reads these actions independently of the Steam motion reader.
+    struct SteamMenuActions { const char* start = nullptr; const char* back = nullptr; };
+    virtual SteamMenuActions steam_menu_actions() const { return {}; }
     // The game reads gamepads through Windows.Gaming.Input first and loads XInput only when its classes can't be
     // activated (Unity 6's player). With XInput=2 they are refused in the game modules, so the game reads the Xbox
     // controller Gyro4All shows (Windows.Gaming.Input sees real devices only). Off by default: a game without that

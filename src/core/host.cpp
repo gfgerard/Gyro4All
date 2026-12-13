@@ -5,6 +5,7 @@
 #include "fov.hpp"
 #include "hooks.hpp"
 #include "log.hpp"
+#include "menu_chord.hpp"
 #include "longpress.hpp"
 #include "com.hpp"
 #include "dinputpad.hpp"
@@ -1734,6 +1735,52 @@ bool new_steam_frame() {
     return changed;
 }
 
+// The modern GyroLib Steam bridge supplies motion only. Read an opted-in game's menu actions even when its motion
+// data has not advanced. Steam Input reports the two actions on the same controller for the shortcut.
+void poll_menu_chord(gl_context* ctx, Engine::SteamMenuActions actions, bool focused, bool panel_changed) {
+    static MenuChord chord;
+    static uint64_t start_action = 0, back_action = 0;
+    static ULONGLONG next_lookup = 0;
+    bool available = false, any_pressed = false, both_pressed = false;
+    if (actions.start && actions.back && g_input && !g_faulted && focused && overlay::available() && gl_get_gamepad_menu_shortcut(ctx)) {
+        const ULONGLONG now = GetTickCount64();
+        if ((!start_action || !back_action) && now >= next_lookup) {
+            next_lookup = now + 1000;
+            const HMODULE steam = GetModuleHandleW(L"" G4A_STEAM_API);
+            if (steam) {
+                g_digital_handle = reinterpret_cast<ActionHandle_t>(
+                    GetProcAddress(steam, "SteamAPI_ISteamInput_GetDigitalActionHandle"));
+                g_digital = reinterpret_cast<Digital_t>(
+                    GetProcAddress(steam, "SteamAPI_ISteamInput_GetDigitalActionData"));
+            }
+            if (g_digital_handle && g_digital && guarded([&] {
+                    start_action = g_digital_handle(g_input, actions.start);
+                    back_action = g_digital_handle(g_input, actions.back);
+                }) && start_action && back_action)
+                log("panel: Steam Input Start + Back actions ready (%s + %s)", actions.start, actions.back);
+        }
+        if (start_action && back_action && start_action != back_action) {
+            uint64_t handles[16]{};
+            const int count = std::clamp(connected(handles), 0, 16);
+            for (int i = 0; i < count; ++i) {
+                DigitalData start{}, back{};
+                if (!guarded([&] {
+                        start = g_digital(g_input, handles[i], start_action);
+                        back = g_digital(g_input, handles[i], back_action);
+                    }) || !start.active || !back.active) continue;
+                available = true;
+                any_pressed |= start.state || back.state;
+                both_pressed |= start.state && back.state;
+            }
+        }
+    }
+    if (chord.update(available, any_pressed, both_pressed) && !panel_changed) {
+        const bool open = !gl_panel_open(ctx);
+        gl_set_panel_open(ctx, open ? 1 : 0);
+        log("panel: Steam Input Start + Back %s", open ? "opened the panel" : "closed the panel");
+    }
+}
+
 // The interface from the old route, in its own frame: an access violation inside the game's Steam DLL turns the reader off
 // instead of closing the game.
 void* query_input(Handle_t user, FindInterface_t find) {
@@ -1952,7 +1999,13 @@ void frame() {
     poll_steam(now_ns);
     const uint32_t active_view = profile ? profile : f.view_id;
     report_zoom(f, active_view, default_view, now_ns);
+    const auto menu_actions = g_steam ? g_engine->steam_menu_actions() : Engine::SteamMenuActions{};
+    const bool poll_menu_actions = menu_actions.start && menu_actions.back;
+    const bool panel_was_open = poll_menu_actions && gl_panel_open(g_gyro->get());
     const gl_output out = g_gyro->update(now_ns, host, active_view);
+    if (poll_menu_actions)
+        legacy_steam::poll_menu_chord(g_gyro->get(), menu_actions, host.focused,
+                                    panel_was_open != (gl_panel_open(g_gyro->get()) != 0));
     // GyroLib's flick stick needs the game's own right-stick rotation suppressed: possible for the controller shown to
     // the game as XInput, or when the game reads the controller itself through a checked report layout.
     SDL_Gamepad* pad = xinput::selected_gamepad(g_gyro->get(), g_input->get(), out);

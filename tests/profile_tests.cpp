@@ -10,6 +10,7 @@
 #include "hid_path.hpp"
 #include "fusion_camera.hpp"
 #include "illusion_camera.hpp"
+#include "menu_chord.hpp"
 #include "sensor_pacer.hpp"
 #include "stick_camera.hpp"
 #include "stick_fallback.hpp"
@@ -26,6 +27,8 @@
 #include "zoom.hpp"
 #if defined(_M_X64)
 #include "insomniac_camera.hpp"
+#include "nms_camera.hpp"
+#include "nms_ship.hpp"
 #include <cstring>
 #include <unordered_map>
 #endif
@@ -57,7 +60,94 @@ int g_failed = 0, g_checks = 0;
         }                                                                          \
     } while (0)
 
+void test_menu_chord() {
+    MenuChord chord;
+    CHECK(!chord.update(true, true, true));   // already held when input becomes available
+    CHECK(!chord.update(true, false, false));
+    CHECK(!chord.update(true, true, false));  // one button, or the two buttons on separate controllers
+    CHECK(chord.update(true, true, true));
+    CHECK(!chord.update(true, true, true));
+    CHECK(!chord.update(true, true, false));  // releasing one button does not rearm the shortcut
+    CHECK(!chord.update(true, true, true));
+    CHECK(!chord.update(true, false, false));
+    CHECK(!chord.update(false, false, false)); // device/focus loss or disabled in settings
+    CHECK(!chord.update(true, true, true));
+    CHECK(!chord.update(true, false, false));
+    CHECK(chord.update(true, true, true));
+}
+
 #if defined(_M_X64)
+void test_nms_camera() {
+    std::printf("No Man's Sky: camera gate, local yaw axis and pitch limits\n");
+    using namespace gyro4all::nms;
+    using View = gyro4all::nms::View;
+    CHECK(on_foot_view(16, 1) == View::FirstPerson);
+    CHECK(on_foot_view(16, 0) == View::None);
+    CHECK(on_foot_view(16, 2) == View::None);
+    CHECK(on_foot_view(64, 1) == View::ThirdPerson);
+    CHECK(on_foot_view(32, 1) == View::None); // ship camera
+    CHECK(on_foot_view(64, 0) == View::None);
+    CHECK(on_foot_view(16 | 64, 1) == View::None);
+
+    constexpr std::array<uint64_t, 3> types{0x0000A00000005208, 0x800010000A000000, 0x0000008000000180};
+    CHECK(component_slot(types, 136) == 11u);
+    CHECK(!component_slot(types, 139));
+    CHECK(!component_slot(types, 192));
+    CHECK(cockpit_view(16, true));
+    CHECK(!cockpit_view(32, true));
+    CHECK(!cockpit_view(16, false));
+    CHECK(!cockpit_view(16 | 32, true));
+    CHECK(!cockpit_view(64, true));
+
+    CHECK(exocraft_view(32, 0) == View::Roamer);
+    CHECK(exocraft_view(32, 6) == View::Minotaur);
+    for (uint32_t type = 1; type <= 5; ++type) CHECK(exocraft_view(32, type) == View::Exocraft);
+    CHECK(exocraft_view(32, 7) == View::None);
+    CHECK(exocraft_view(16, 6) == View::None);
+    CHECK(exocraft_view(64, 6) == View::None);
+
+    const auto mixed = add_ship_input({0.75f, -0.5f}, {0.5f, 0.25f});
+    CHECK(mixed.yaw == 1.0f && mixed.pitch == -0.25f);
+    CHECK(add_ship_input({0.25f, 1.5f}, {0.0f, 0.5f}).pitch == 1.5f);
+    const auto look_up = advance_cockpit_look({0.25f, 0.5f}, 45.0f, 45.0f, 90, 60);
+    CHECK(look_up.yaw == 0.75f && look_up.pitch == 1.0f);
+    const auto look_down = advance_cockpit_look({0.0f, -0.5f}, -45.0f, 0.0f, 90, 60);
+    CHECK(look_down.pitch == -1.0f);
+    const auto exocraft_look = advance_cockpit_look({}, 5.0f, -10.0f, 20, 20);
+    CHECK(exocraft_look.yaw == -0.5f && exocraft_look.pitch == 0.25f);
+    const auto held_look = advance_cockpit_look(exocraft_look, 0.0f, 0.0f, 20, 20);
+    CHECK(held_look.yaw == exocraft_look.yaw && held_look.pitch == exocraft_look.pitch);
+    const auto exocraft_limit = advance_cockpit_look(exocraft_look, 30.0f, -30.0f, 20, 20);
+    CHECK(exocraft_limit.yaw == -1.0f && exocraft_limit.pitch == 1.0f);
+    CHECK(!valid_cockpit_range(0) && !valid_cockpit_range(181));
+
+    const auto orbit = turn_orbit({30, -10}, 5, 8);
+    CHECK(orbit && orbit->yaw == 38 && orbit->pitch == -5);
+    for (const View vehicle : {View::Minotaur, View::Roamer, View::Exocraft}) {
+        const auto vehicle_orbit = turn_orbit({30, -10}, 5, 8, vehicle);
+        CHECK(vehicle_orbit && vehicle_orbit->yaw == 22 && vehicle_orbit->pitch == -5);
+    }
+    const auto at_top = turn_orbit({350, 88}, 5, 15);
+    CHECK(at_top && at_top->yaw == 5 && at_top->pitch == 89);
+    const auto at_bottom = turn_orbit({30, -88}, -5, 0);
+    CHECK(at_bottom && at_bottom->pitch == -89);
+
+    constexpr Direction up{0, 0, 1};
+    const Look current{{1, 0, 0}, 3};
+    const auto turn = turn_look(current, up, 8, 90);
+    CHECK(turn.has_value());
+    if (turn) {
+        CHECK(std::abs(turn->direction.x) < 0.00001f);
+        CHECK(std::abs(turn->direction.y + 1) < 0.00001f);
+        CHECK(turn->direction.z == 0);
+        CHECK(turn->pitch == -5);
+    }
+    CHECK(limit_pitch(3, 100) == 68);
+    CHECK(limit_pitch(3, -100) == -81);
+    CHECK(!turn_look(current, Direction{0, 0, 0}, 0, 8));
+    CHECK(!turn_look({{0, 0, 1}, 3}, up, 0, 8));
+}
+
 void test_insomniac_camera(const insomniac::CameraLayout& layout, const insomniac::CameraLayout& fixture,
                            const insomniac::CameraLayout& other) {
     constexpr uintptr_t image = 0x140000000;
@@ -2402,6 +2492,7 @@ void run_update_rotation_x86_tests(int& checks, int& failed);  // update_rotatio
 void run_hooks_tests(int& checks, int& failed);  // hooks_tests.cpp
 
 int main() {
+    test_menu_chord();
     test_slot_set_aside();
     test_illusion_camera();
     test_fusion_camera();
@@ -2412,6 +2503,7 @@ int main() {
     CHECK(!decima::is_hzd_remastered_executable(L"HorizonZeroDawnRemasteredLauncher.exe"));
 #if defined(_M_X64)
     test_insomniac();
+    test_nms_camera();
 #endif
     test_unity_pitch_state();
     test_unity_profile();
