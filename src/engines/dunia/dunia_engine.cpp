@@ -406,12 +406,24 @@ private:
     int fov_logs_ = 0;
 
 #if defined(_M_IX86)
+    float built_fov_ = 0;        // the last main view's FOV (radians) from the builder hook, and when it was built
+    ULONGLONG built_since_ = 0;
+    static constexpr ULONGLONG kViewGoneMs = 250;
+
     // The main view's horizontal FOV in radians (0: unknown) and the object it was read from (for the log).
     float view_fov(uintptr_t& object) {
         if (!g_projection_orig) {
-            const float h = g_frame_fov.exchange(0, std::memory_order_relaxed);
+            // The game pumps messages more often than it builds a view: between two views the last FOV still holds
+            // (without one GyroLib leaves the gyro unscaled), until the main view stops being built.
+            const ULONGLONG now = GetTickCount64();
+            if (const float h = g_frame_fov.exchange(0, std::memory_order_relaxed); h > 0) {
+                built_fov_ = h;
+                built_since_ = now;
+            } else if (now - built_since_ > kViewGoneMs) {
+                built_fov_ = 0;
+            }
             object = g_frame_view.load(std::memory_order_relaxed);
-            return h;
+            return built_fov_;
         }
         object = g_camera.load(std::memory_order_relaxed);
         float h = 0;
