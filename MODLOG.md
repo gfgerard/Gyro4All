@@ -5,6 +5,30 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-13 **Ratchet & Clank: Rift Apart (Steam, exe 3.630.1.0): camera found through RTTI, with zoom
+  compensation. Works on foot in game** (DualSense, 64-byte input reports as over USB; installed as `version.dll`): 99% of
+  46 camera updates/s turned. The turret camera is untested.
+  `RiftApart.exe`: timestamp `0x6A43E27A`, image size `0x7155000`, entry point
+  `0x2D21018`, .text entropy 6.399, full MSVC RTTI, no Denuvo, Themida, EasyAntiCheat or BattlEye strings. Same
+  `Camera2` framework as Spider-Man, so it is a third layout of the Insomniac module.
+  - View table `exe+0x52DEDE0` (getter `exe+0xFC39A0`, the same code as Spider-Man's). Actor pool `exe+0x6748978`, count
+    `exe+0x6748994`, stride `0xC0`. Differences: the node's actor handle is at `+0xF8` (Spider-Man `+0xB8`) and the
+    actor's generation at `+0x8` (`+0x10`). Blend nodes (kind 2) go from the node at `+0xF8` to the one at `+0x100`;
+    the game's camera getter (`exe+0xFC4020`) follows `+0x100`.
+  - On foot: `Camera2::StrafeCameraMover` (vtable `exe+0x2EE5A00`), float radians yaw `+0x2B4`, pitch `+0x2B8` (down
+    positive), equal to the view within 0.001 degrees. Its update (`exe+0x4A2976`) reads both, clamps them and stores
+    them back. Pitch limits `+0x2C4`/`+0x2C8` (-40/70 degrees on foot), yaw limits `+0x2CC`/`+0x2D0`.
+  - Strafe, `TurretCameraMover` (`exe+0x2EE5D30`), `SpaceshipCameraMover` (`exe+0x2EE53D8`) and
+    `PhotomodeLookCameraMover` derive from `LookCameraMover`, whose component descriptor `exe+0x68AFA00` finds any of
+    them. The module turns the first two and logs the class of any other.
+  - Pause: the game tick counter `exe+0x6794FD4` stops; the frame counter `exe+0x6794FE8` goes on.
+  - FOV: node `+0xA4`, horizontal radians by the code (`tan(fov/2)` divided by the aspect gives the vertical one), 76
+    degrees on foot (72 in some areas), 55, 58 or 68 while aiming, 40 and 9 at a two-step scope. Zoom compensation
+    compares it with the widest FOV held for 2 s, or `ZoomReferenceFOV=`.
+    In game: vertical 47.45 unzoomed, 32.64 at 55, 23.14 at 40 and 5.07 at 9.
+  - Open: in an 8-minute session the stick fallback started three times (the game undid 8 writes in a row) and ended after
+    1 to 4 s, with the same mover. Cause unknown; not seen in the next, 1-minute session.
+
 - 2026-12-13 **Proton hidraw launch options: both are needed.** `PROTON_ENABLE_HIDRAW` alone isn't enough:
   `SDL_GAMECONTROLLER_IGNORE_DEVICES=` must be emptied too. Valve's Wine (`winebus.sys/main.c`, bleeding-edge, not the
   installed build): the variable takes `0xVVVV/0xPPPP` entries (substring match, no vendor-only) or `1` (every

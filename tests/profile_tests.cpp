@@ -69,10 +69,10 @@ void test_insomniac_camera(const insomniac::CameraLayout& layout, const insomnia
     const uintptr_t slot = slots + 16 * ((descriptor >> 4) & 3);
     std::unordered_map<uintptr_t, uint64_t> memory{
         {views, table}, {views + 0xB0, 1}, {views + 0x106, 0}, {table, node},
-        {node, image + fixture.camera_node_vtable}, {node + 8, 1}, {node + 0xB8, 0x00300002},
-        {image + fixture.actor_pool_pointer, pool}, {pool_count, 3}, {actor + 0x10, 3},
+        {node, image + fixture.camera_node_vtable}, {node + 8, 1}, {node + fixture.node_handle, 0x00300002},
+        {image + fixture.actor_pool_pointer, pool}, {pool_count, 3}, {actor + fixture.actor_generation, 3},
         {actor + 0x80, slots}, {actor + 0x88, 4}, {slot, descriptor}, {slot + 8, mover},
-        {mover, image + fixture.follow_mover_vtable},
+        {mover, image + fixture.mover_vtables[0]},
     };
     const auto read = [&memory](uintptr_t address, auto& out) {
         const auto it = memory.find(address);
@@ -82,9 +82,9 @@ void test_insomniac_camera(const insomniac::CameraLayout& layout, const insomnia
     };
     CHECK(insomniac::active_camera(image, layout, read).mover == mover);
     CHECK(!insomniac::active_camera(image, other, read).mover);
-    memory[actor + 0x10] = 4;
+    memory[actor + fixture.actor_generation] = 4;
     CHECK(!insomniac::active_camera(image, layout, read).mover);
-    memory[actor + 0x10] = 3;
+    memory[actor + fixture.actor_generation] = 3;
     memory[pool_count] = 2;
     CHECK(!insomniac::active_camera(image, layout, read).mover);
     memory[pool_count] = 3;
@@ -94,18 +94,33 @@ void test_insomniac_camera(const insomniac::CameraLayout& layout, const insomnia
     memory[node + 8] = 2;
     CHECK(!insomniac::active_camera(image, layout, read).mover);
     memory[node + 8] = 1;
-    memory[mover] = image + other.follow_mover_vtable;
-    CHECK(!insomniac::active_camera(image, layout, read).mover);
-    memory[mover] = image + fixture.follow_mover_vtable;
+    memory[mover] = image + other.mover_vtables[0];
+    uintptr_t unlisted = 0;
+    CHECK(!insomniac::active_camera(image, layout, read, &unlisted).mover);
+    CHECK(unlisted == mover);
+    memory[mover] = image + fixture.mover_vtables[0];
     CHECK(insomniac::active_camera(image, layout, read).mover == mover);
+
+    // A blend: the mover is the target camera's, the view stays the blend node's.
+    constexpr uintptr_t blend = 0x70000;
+    memory[table] = blend;
+    memory[blend] = image + 0x1000;
+    memory[blend + 8] = 2;
+    memory[blend + 0x100] = node;
+    const auto blended = insomniac::active_camera(image, layout, read);
+    CHECK(blended.mover == (fixture.blend_target ? mover : 0));
+    CHECK(blended.node == (fixture.blend_target ? blend : 0));
+    memory[blend + 0x100] = blend;  // a cycle ends
+    CHECK(!insomniac::active_camera(image, layout, read).mover);
 }
 
 void test_insomniac() {
     std::printf("Insomniac: the primary player view must own a live FollowCameraMover\n");
-    constexpr insomniac::CameraLayout remastered{0x60444D0, 0x7A44380, 0x7A4439C, 0x6D04170, 0x3CF3730, 0x3871FD8};
-    constexpr insomniac::CameraLayout miles{0x6A4B920, 0x83FA000, 0x83FA01C, 0x7763C20, 0x43E9A00, 0x3DC8708};
+    constexpr insomniac::CameraLayout remastered{0x60444D0, 0x7A44380, 0x7A4439C, 0x6D04170, 0x3CF3730, {0x3871FD8}};
+    constexpr insomniac::CameraLayout miles{0x6A4B920, 0x83FA000, 0x83FA01C, 0x7763C20, 0x43E9A00, {0x3DC8708}};
     test_insomniac_camera(insomniac::kRemasteredCamera, remastered, insomniac::kMilesMoralesCamera);
     test_insomniac_camera(insomniac::kMilesMoralesCamera, miles, insomniac::kRemasteredCamera);
+    test_insomniac_camera(insomniac::kRiftApartCamera, insomniac::kRiftApartCamera, insomniac::kRemasteredCamera);
 
     const auto turned = insomniac::turn({0, 0}, 5, 6);
     CHECK(std::abs(turned.yaw + 0.10472f) < 0.00001f);
@@ -113,6 +128,12 @@ void test_insomniac() {
     const auto clamped = insomniac::turn({-3.1f, 0}, -95, 10);
     CHECK(clamped.yaw > 3.0f);
     CHECK(std::abs(clamped.pitch - 1.48353f) < 0.00001f);
+
+    const auto range = insomniac::pitch_range(-0.6981317f, 1.2217305f);  // Rift Apart on foot: 40 up, 70 down
+    CHECK(std::abs(insomniac::limit_pitch(0, 90, range) - 40) < 0.001);
+    CHECK(std::abs(insomniac::limit_pitch(0, -90, range) + 70) < 0.001);
+    CHECK(insomniac::pitch_range(0, 0).up == insomniac::kPitchLimit);
+    CHECK(insomniac::pitch_range(NAN, 1).down == -insomniac::kPitchLimit);
 }
 #endif
 
