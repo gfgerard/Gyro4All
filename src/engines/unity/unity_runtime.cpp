@@ -4,6 +4,7 @@
 #include "mem.hpp"
 
 #include <cstring>
+#include <unordered_set>
 
 namespace gyro4all::unity {
 namespace {
@@ -242,7 +243,48 @@ void* Runtime::find_objects_of_type(void* klass) {
     void* type = backend_ == Backend::Mono ? mono_type_get_object_(domain_, mono_class_get_type_(klass))
                                            : il2cpp_type_get_object_(il2cpp_class_get_type_(klass));
     void* arguments[] = {type};
-    return invoke(find, nullptr, arguments);
+    void* array = invoke(find, nullptr, arguments);
+    if (array_length(array)) listing_works_ = true;
+    if (listing_works_) return array;
+    // An empty answer may be a build where FindObjectsOfType doesn't work (Mullet Mad Jack's Steam build, IL2CPP: nothing
+    // listed, though Camera.main existed). A scene has Transforms: when it lists none either, Unity's other listings are tried.
+    if (void* transform = find_class("UnityEngine", "Transform")) {
+        void* any[] = {backend_ == Backend::Mono ? mono_type_get_object_(domain_, mono_class_get_type_(transform))
+                                                 : il2cpp_type_get_object_(il2cpp_class_get_type_(transform))};
+        if (array_length(invoke(find, nullptr, any))) {
+            listing_works_ = true;
+            return array;
+        }
+    }
+    int inactive = 0, unsorted = 0;  // FindObjectsInactive.Exclude, FindObjectsSortMode.None
+    void* by_type_arguments[] = {type, &inactive, &unsorted};
+    // Three parameters: the generic FindObjectsByType<T> overloads have at most two.
+    void* by_type = find_method(object_class, "FindObjectsByType", 3);
+    void* other = invoke(by_type, nullptr, by_type_arguments);
+    const char* used = "FindObjectsByType";
+    void* all = nullptr;
+    if (!array_length(other)) {
+        // Also lists inactive objects and prefabs: the last one tried.
+        all = find_method(find_class("UnityEngine", "Resources"), "FindObjectsOfTypeAll", 1);
+        other = invoke(all, nullptr, arguments);
+        used = "Resources.FindObjectsOfTypeAll";
+    }
+    static std::unordered_set<void*> logged;  // once a class: some are searched every second
+    if (logged.size() < 40 && logged.insert(klass).second) {
+        log("unity: FindObjectsOfType(%s) %s, listed nothing; FindObjectsByType %s; %s listed %zu",
+            class_full_name(klass).c_str(), find ? "found" : "missing", by_type ? "found" : "missing", used,
+            array_length(other));
+    }
+    return array_length(other) ? other : array;
+}
+
+bool Runtime::in_scene(void* component) {
+    if (listing_works_) return true;  // FindObjectsOfType lists active objects only
+    void* get_game_object = find_method(find_class("UnityEngine", "Component"), "get_gameObject", 0);
+    void* get_active = find_method(find_class("UnityEngine", "GameObject"), "get_activeInHierarchy", 0);
+    if (!get_game_object || !get_active) return true;
+    uint8_t active = 0;
+    return !returned(invoke(get_active, invoke(get_game_object, component)), active) || active != 0;
 }
 
 size_t Runtime::array_length(void* array) {
@@ -259,7 +301,8 @@ size_t Runtime::array_length(void* array) {
         if (!mem::rd(reinterpret_cast<uintptr_t>(array) + kArrayLength, stored)) return 0;
         length = stored;
     }
-    return length <= 65536 ? length : 0;
+    // Resources.FindObjectsOfTypeAll lists every loaded MonoBehaviour, assets too: far more than a scene's.
+    return length <= 1u << 20 ? length : 0;
 }
 
 void* Runtime::array_element(void* array, size_t index, size_t element_size) {

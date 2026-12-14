@@ -6954,3 +6954,19 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
   is now asked for first (`overlay.cpp`, `panel_main.cpp`). Both work in game (DX10): gyro turns the view, panel shows.
 - Steam Input with a keyboard and mouse only layout (`controller_ps3_wasd.vdf`): no virtual pad, the mod sees no
   controller. One layout binding to any gamepad button creates it, and the gyro works (DualSense).
+
+## 2026-12-14 Mullet Mad Jack (GOG): crash at start in the Steam Input reader
+
+- GOG build: `steam_api64.dll` is "GOG Galaxy Steam Wrapper" 1.2.12.0. GyroLib's reader (`gl_steam_runtime_poll`) faulted inside
+  it on its first call (Unity crash log), with both proxy names.
+- Fix: `poll_runtime` (`core/host.cpp`) guards the call; on a fault the reader is dropped for the session and logged.
+  Unit tests pass; verified in game on the GOG build (starts, and the shipped profile turns the camera).
+- Steam build (IL2CPP; GOG is Mono): the probe listed no camera with `Camera.main` present. `find_objects_of_type` now
+  falls back to `FindObjectsByType` / `Resources.FindObjectsOfTypeAll` when not even a `Transform` is listed, and logs
+  which listed what. Cause not confirmed; not yet verified in an affected build.
+- First affected-build run (IL2CPP): `FindObjectsOfType(Type)` and `FindObjectsByType` are both missing;
+  `Resources.FindObjectsOfTypeAll` lists. The MonoBehaviour listing came out empty (likely over `array_length`'s 65536 cap,
+  raised to 1<<20), and prefabs are now skipped when picking the profile object (`Runtime::in_scene`).
+- First affected-build run (IL2CPP): `FindObjectsOfType(Type)` and `FindObjectsByType` are both missing;
+  `Resources.FindObjectsOfTypeAll` lists. The MonoBehaviour listing came out empty (likely over `array_length`'s 65536 cap,
+  raised to 1<<20), and prefabs are now skipped when picking the profile object (`Runtime::in_scene`).

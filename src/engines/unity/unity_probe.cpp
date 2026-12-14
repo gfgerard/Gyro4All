@@ -682,6 +682,7 @@ void list_cameras(Runtime& rt) {
             g.cameras.push_back(entry);
         }
     }
+    if (g.cameras.empty()) log("probe: %zu camera(s) listed, none usable", count);
 }
 
 void scan_scripts(Runtime& rt) {
