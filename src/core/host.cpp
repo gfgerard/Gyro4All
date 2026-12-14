@@ -1802,6 +1802,19 @@ void warn_hidden_controller(bool focused) {
     notify::show(notice::text<notice::Id::SteamInputOfficialLayout>(), 15);
 }
 
+// GyroLib's reader calls into the game's Steam DLL, and not every one is Steam's: GOG's Steam wrapper faults on the first
+// call (Mullet Mad Jack, GOG). The reader is dropped then, and left undestroyed: its state is unknown after the fault.
+int32_t poll_runtime(uint64_t now_ns) {
+    __try {
+        return gl_steam_runtime_poll(g_steam, now_ns, ++g_steam_frame);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_steam = nullptr;
+        g_next_steam_check = ~0ull;
+        log("gyro: Steam Input reader off: access violation in the game's " G4A_STEAM_API);
+        return GL_UNAVAILABLE;
+    }
+}
+
 // Game thread, after the SDL poll and before gl_update, once per frame (the game updates Steam once per frame too).
 void poll_steam(uint64_t now_ns) {
     if (!g_steam && !legacy_steam::g_reader) {
@@ -1830,7 +1843,7 @@ void poll_steam(uint64_t now_ns) {
     if ((legacy_steam::g_reader || g_steam) && !legacy_steam::new_steam_frame()) return;
     legacy_steam::g_now_ns = now_ns;
     const int32_t r = legacy_steam::g_reader ? gl_steam_poll(legacy_steam::g_reader, now_ns, ++g_steam_frame)
-                                             : gl_steam_runtime_poll(g_steam, now_ns, ++g_steam_frame);
+                                             : poll_runtime(now_ns);
     if (legacy_steam::g_reader && r == GL_OK) legacy_steam::submit_triggers(g_gyro->get(), legacy_steam::g_reader);
     if (legacy_steam::g_reader)
         panel_host::set_steam_pad(legacy_steam::g_pads_connected > 0 && legacy_steam::g_nav_seen, legacy_steam::g_nav_buttons,
