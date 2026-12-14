@@ -3,6 +3,37 @@
 Goal: DualSense gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-15: RDR wagon Gatling gun
+
+- Its camera isn't an orbit camera: object named `Gatling_Camera` (name at `+0x150`, vtable `exe+0x1c58d18`), yaw
+  `+0x40` (source, radians; adding turns left), pitch copy `+0x90` (the sign of the render camera's third row, which
+  points backwards), position `+0x100` (equals the render camera's, `exe+0x22f8330`, while the gun is used).
+- Pitch source: a value cell elsewhere in the static arena (`exe+0xefb7700` in one session), `+8` pointing to a
+  descriptor whose vtable is `exe+0x1d08d10` (unique; a second cell points to it too: take the one equal to the
+  camera's copy). Adding looks up. Arena parameter names next to it: `GatlingMinTilt`, `GatlingMaxTilt`,
+  `GatlingTurnsWithCar`; there is a `CannonCamera` too (not handled).
+- Dead ends: `+0x44`, `+0x90`, `+0xb4` of the camera and the other pitch copies are rewritten or ignored; the guided
+  search picked a bone as reference here.
+- Module: the gyro writes both values while the gun's camera is the rendered one. Works in game. In a later session
+  both addresses had moved (camera `exe+0xefca750`, pitch `exe+0xefba550`) and the two rules found them.
+
+## 2026-12-14: RDR wagon passenger camera
+
+- A second orbit camera, vtable `exe+0x1cac4f8`, shares the update `exe+0x41de90` (only these two vtables use it). It
+  eases its position back to stored angles: `+0x150` yaw and `+0x164` pitch (radians; `+0x150` tracks the offset's
+  heading, `+0x164` the forward row's elevation).
+- Write tests: position and frame alone were undone within 1 s; `+0x150` with them stayed. The mouse's turn stays there.
+- Module: the second slot is hooked too, and there the turn is also added to `+0x150` / `+0x164`. Works in game.
+
+## 2026-12-14: RDR zoom reference fixed; Steam build
+
+- The zoom reference taken from the FOV held longest was wrong for minutes (60.00, then 42.50 for 12 minutes before
+  55.52: about x1.35 on foot). Now fixed at 55.517078, the on-foot FOV (the same in three installs, Epic and Steam).
+  The game has no FOV setting.
+- Steam build: the camera hook (`exe+0x1cac5b0` slot `+0x70`) holds and the gyro turns the view. `exe+0x7b273df` is
+  0x30 the whole session there: not the weapon wheel flag, so the wheel doesn't gate the gyro. The Steam flag's
+  address is still to find.
+
 ## Findings
 
 - 2026-12-13 **Ratchet & Clank: Rift Apart (Steam, exe 3.630.1.0): camera found through RTTI, with zoom
