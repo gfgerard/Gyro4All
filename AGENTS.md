@@ -128,6 +128,9 @@ Key rules:
 - `src/engines/mgs4/`: Metal Gear Solid 4 (Master Collection), Konami's own engine (object library `gyro_mgs4`): the two
   aiming cameras' functions hooked through their RTTI vtables (`PL_PLG_CAM_TPS` slot 11, `PL_SUBCAM_NORMAL` slot 4),
   the gyro added to their angles. SteamStub exe: hooked on the first gyro frame.
+- `src/engines/chrome/`: Chrome Engine, 32-bit (object library `gyro_chrome`, x86 build only): Call of Juarez: Gunslinger.
+  `PlayerDI`'s update hooked through its RTTI vtable, the gyro added to its angles. Bound in Blood: `PlayerBeingCoJ2`'s update, its look direction rotated. Call of Juarez (2006): the
+  game's Java player through JNI (`java_view.cpp`).
 - `src/engines/unrealEngine2/`: Unreal Engine 2 / 2.5, 32-bit (object library `gyro_unreal2`, x86 build only): BioShock
   Remastered. Reflection found at run time (`ue2tool.py`'s steps); the view is the controller's `Actor.Rotation`.
 - `src/engines/unity/`: Unity Mono/IL2CPP through their exported runtime APIs (object library `gyro_unity`), resolved on

@@ -15,10 +15,13 @@ struct Image {
 };
 
 Image exe_image();
+// A loaded DLL's, for games whose code is in DLLs; `module` is its HMODULE. x86 only (x64 type addresses are the exe's).
+Image module_image(const void* module);
 
-// The primary vtable (complete object locator with offset 0) of the class with this RTTI name, e.g. ".?AVZFoo@@"; 0 if
-// the exe has none.
-uintptr_t primary_vtable(const Image& im, const char* rtti_name);
+// The vtable of the class with this RTTI name, e.g. ".?AVZFoo@@", for its subobject at `offset` (the complete object
+// locator's; 0 = the primary vtable); 0 if the exe has none.
+uintptr_t vtable(const Image& im, const char* rtti_name, uint32_t offset);
+inline uintptr_t primary_vtable(const Image& im, const char* rtti_name) { return vtable(im, rtti_name, 0); }
 
 // The RTTI name of an object's class (from its vtable's complete object locator), for the log; "?" if unreadable.
 std::string class_name(uintptr_t obj);

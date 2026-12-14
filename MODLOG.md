@@ -6855,3 +6855,102 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
 - Free look (static reading): the pawn's update always runs +0x6C5FFD, which while bit 0 of C+0x184 is set adds the stick's rates (input+0x28 pitch, +0x2C yaw) to the angles at A+0x98 and stores them at B+0x98 (setter +0x67B016). The search didn't name it on the ladder.
 - Seat types: 0 none, 1 driver, 2 gunner, 3 passenger (+0x10 of the seat, from +0x535449 and +0x531082). +0x6C5647 lets the on-foot integrator run for a passenger, so the existing hook should turn the view there; a gunner's view goes through `CMountedWeaponInputListener`. Not tested in game.
 - The diagnostic build now reads the seat, logs free look and stick rates, doesn't search while driving, on ladders or in the map, searches as a passenger and while the look input is off (input+0x1F8 = 0) apart from on foot, and adds the gyro's turn to A+0x98 in free look (untested in game). The seat code is found once in 1.03 (both DLLs) and in Blood Dragon's DX11 DLL.
+
+## 2026-12-14 Call of Juarez: Gunslinger (GOG): generic module, D3D9 panel
+
+- Chrome Engine 5, x86, monolithic `CoJGunslinger.exe`, D3D9, RTTI kept (`CameraFPPDI`, `CBaseCamera`, `CameraManagerDI`, `PlayerDI`, `CMouseCtrl`). No anti-cheat. Plan in `games/CallOfJuarezGunslinger/`.
+- In game, DualSense: `winmm.dll` loads, the generic module's gyro as right stick turns the camera. F10 showed no panel.
+- Cause: the exe imports no graphics API, so only the system DXGI factory vtable was hooked; the game gets `d3d9.dll`'s `Direct3DCreate9` itself.
+- Fix (`core/overlay.cpp`): that path also hooks `GetProcAddress`, for the D3D9 lookups only. In game: the panel opens.
+
+## 2026-12-14 Call of Juarez: Gunslinger: the view angles are in `PlayerDI`
+
+- `tools/camtrace/guided.py` then write tests on the 32-bit GOG exe (works on x86).
+- Source: `PlayerDI` (primary vtable exe+0xF4BC44), yaw float at +0x83C, pitch float at +0x840, both in degrees. A write is kept and the view turns at once. Written +20 on yaw, the view's heading (atan2 of x, z) went -20; written +10 on pitch, the view's pitch went -10.
+- Copies the game rewrites: +0x834, +0x838 (dead for writes) and the values in other objects.
+- Tested standing still only. Not checked: during mouse/stick movement, pitch limits, duels, vehicles/mounted guns.
+
+## 2026-12-14 Call of Juarez: Gunslinger: Chrome engine module
+
+- `PlayerDI`'s per-frame update: slot 107 of the vtable of its subobject at +0x18 (exe+0xF4C084), function exe+0x5DA4A0 (thiscall, no stack arguments). It calls exe+0x5DD1E0(PlayerDI, float, int), which adds the look input to +0x834 and +0x83C (yaw).
+- Other writers of the angles: exe+0x5DC490 (PlayerDI in edi), exe+0x5E4060 (sets them from a direction).
+- `src/engines/chrome/` (x86 only) hooks the update and adds the gyro to +0x83C/+0x840 before it. `core/rtti` now finds secondary vtables (`rtti::vtable(im, name, offset)`).
+- In game: both axes were inverted with `g -= turn`; the angles take the gyro's senses as they are (flipped). Not yet checked: pause/menus (gyro waits when the update stops), duels, mounted guns, zoom compensation (no FOV read yet).
+
+## 2026-12-14 Call of Juarez: Gunslinger: stationary cannon (static reading only)
+
+- Player-usable cannon: `StationaryCannon`, `StationaryCannonController`, `HUDGatling`, `gl_UseStationaryGun`. `coj4/Data/bridge_gatling_pres01_pc.rpack` suggests the bridge level (by name only).
+- View-angle getter: exe+0x7DEC30 (slot 0 of the controller's vtable at +0x34). It returns `PlayerDI` +0x83C/+0x840, except when the subobject's +0x9C is 2: then the angles come from the cannon's object (matrix) or a vector at +0x244.
+- Controller update candidates: exe+0x7DD550 (state at +0xD0) and exe+0x7DDBB0 (entering). Where the look input goes at the cannon was not found.
+- Untested: in that state the gyro written to `PlayerDI` may not turn the view. To check in game: status line `chrome` yaw/pitch and whether the view follows.
+
+## 2026-12-14 Call of Juarez: Gunslinger: view spinning by itself (open)
+
+- Seen twice in game: the camera spins fast when the start of the game switches into a tutorial. Log of one run: yaw 19.5 at one status line, -33799 30 s later, while the gyro's applied total moved by -12 degrees. Cause unknown.
+- `chrome_engine.cpp` now logs `chrome: yaw moved ... by itself` when the yaw changes more than 20 degrees between two updates without the hook (up to 200 lines), with +0x834, +0x8B0, +0x8B4. To be removed once found.
+
+## 2026-12-14 Call of Juarez: Gunslinger: FOV
+
+- Projection matrix of the view in the exe's static data: exe+0x2A7379C (16 floats; copies at +0x2A7FDD4, +0x2A8000C, +0x2A80244). [0][0] = 1.1259 and [1][1] = 2.1445 unaimed: vertical FOV = 2 atan(1 / [1][1]) = 50.0 degrees. Aiming: [1][1] = 4.5107, 25.0 degrees.
+- Read only (key-marked diff, three samples each way). Not checked: other weapons, scopes, duels, sprint, other FOV settings. The offset is this GOG build's. `chrome_engine.cpp` reports it for zoom compensation (reference: ZoomReferenceFOV=, else the widest settled FOV per player); builds and tests pass. In game: the gyro slows when zoomed.
+
+## 2026-12-14 Call of Juarez: Gunslinger: duel aim (static reading only, open)
+
+- The gyro does nothing in duels (in game): the duel doesn't aim with `PlayerDI`'s angles.
+- Input actions: `_ACTION_DUEL_AIM_LEFT` = 0xD3, `_ACTION_DUEL_AIM_LEFT_MOUSE` = 0xDB; sensitivity `I_MouseSensitivityDuel`, `DuelCrosshairInertiaFactor`.
+- Candidate: exe+0xC8D1D0 (action handler, stores per-direction rates at subobject +0x394..+0x3A8) and exe+0xC8CD50 (per-frame update, same values at +8). Its class reads as an `Actor` derivative, not a duel class: not confirmed to be the duel.
+- In a duel (memory read): `DuelController`, `DuelMinigameHand`, `DuelCameraDummyLookAt` are live and `PlayerDI`'s update stops. exe+0xC8D1D0's class has no live object (discarded). Action ids: `_ACTION_DUEL_AIM_UP/DOWN/LEFT/RIGHT` = 0xD1..0xD4, the `_MOUSE` ones 0xD9..0xDC.
+- Dead ends: a key-marked left/right memory diff left no value owned by a duel object; searching the code for compares with the action ids found no duel handler.
+- Duels now get the gyro as right-stick input (user's choice): `chrome_engine.cpp` hooks `DuelController` (+0x2C vtable slot 0, exe+0x6BFEE0) and `DuelMinigameHand` (slot 0, exe+0xB49FB0) and reports `no_camera` while either runs; needs `StickFallback=1` (the default). Build and tests pass; not yet run in game (which of the two runs during a duel is not known).
+
+## 2026-12-14 Call of Juarez: Bound in Blood (Chrome Engine 4, x86), camera search
+
+- Code in DLLs (`CoJ2_x86.dll` game, `engine_x86.dll` engine), RTTI, XInput in the engine; the game exe is a stub. The original 2006 game is Chrome Engine 3, no XInput.
+- Guided search: view directions/matrices are copies (write test: none moves the view). Angle copies: `HUDDirectionIndicator`/`HUDDamageIndicator` +0x44, `HandStateMashine`.
+- Player: `PlayerBeingCoJ2`; pitch in degrees at +0x1160 (vtable slot 824, CoJ2+0x47E060, clamps and stores it), written by the look update CoJ2+0x47CF00 (float dt, bool apply). A write at +0x1160 from outside is rewritten. Yaw is not stored as an angle: the body is rotated, call site not found yet (next: breakpoint on the engine's rotation exports with `this` = the player).
+- Found (write tested, stays): the look's source is `PlayerBeingCoJ2`+0x5D4, a unit vector opposite to the view's forward (y up); yaw and pitch both follow it. +0x5F8 and the angles at +0x1160 are derived. The player update is CoJ2+0x504220 (vtable slot 819, `thiscall` float dt + 2 args). Debugger trace: none of the engine's rotation exports is called on the player.
+- `chrome_engine.cpp` now also handles `CoJBiBGame_x86.exe` (hooks that slot, rotates the vector); `rtti::module_image` added for classes in DLLs. FOV: `engine_x86.dll`+0x4AA654 points to the active `CBaseCamera`, +0x45C vertical FOV in radians (46.8 unaimed, 32.2 aiming); used for zoom compensation.
+- Axis signs flipped to match play. The panel needs the game DLLs hooked (module prefix `engine_x86|coj2_x86`): `engine_x86.dll` gets `Direct3DCreate9` with `GetProcAddress`.
+
+### Bound in Blood: concentration mode (fixed)
+
+- Symptom: no gyro in concentration. `PlayerBeingCoJ2`'s update runs (hook active), camera = `+0x5D4`, but a write to
+  `+0x5D4` is gone within 5 ms.
+- The look object is at player+0x578 (vtable CoJ2+0x843324): getter vtable+0x0 (CoJ2+0x4fbc90) returns `+0x5F8`
+  (object+0x80) in most states, setter +0x20 (CoJ2+0x4b7240) writes `+0x5D4`, +0x28 (CoJ2+0x4b72f0) writes `+0x5F8`.
+- Concentration (player vtable slot 409, CoJ2+0x49a460; sets at +0x49ab7e/+0x49ab8a) reads the getter, adds its own
+  turn and writes both, so `+0x5F8` is the source there. A second setter call per frame is the pitch/yaw clamp
+  (CoJ2+0x4c36e0, limits at player+0x9D8..0x9E4).
+- Fix: the hook rotates `+0x5D4` and `+0x5F8`. Works in game in concentration and normal play (DualSense).
+- Dead ends: searching memory for a 2D target position (there is none: the view itself turns); hardware write
+  breakpoint stacks in CoJ2 are unreliable (no frame pointers), a breakpoint on the setter gives the callers.
+
+### Gunslinger: the view spinning by itself (logged, cause open)
+
+- At a tutorial transition `PlayerDI`+0x83C goes from 71 to over 1100 degrees in about 0.2 s (about 3 turns), 20 to 56
+  degrees per update, easing in and out: a scripted turn, not input. In those updates the gyro adds at most 0.12 degrees
+  and the sticks are centred. +0x834 follows the new yaw; +0x8B0/+0x8B4 stay between 69 and 82.
+- Guess, unproven: the game interpolates to a target angle without wrapping it to the nearest turn. Unknown whether it
+  happens without the mod. Next: find the other writers of +0x83C in the exe.
+- Logged again with rates: the turn happens inside `PlayerDI`'s update, from the look rates +0x84C (yaw) / +0x850
+  (pitch), in degrees per second: yaw rate near 7900, falling about 300 per update. What sets the rate is unknown.
+- Tutorial sequences (time slowed, the game turns the view): `PlayerDI`+0x1A08 byte = 2, 0 in play (two captures of
+  each). The hook drops the gyro while it is 2. Works in game (DualSense).
+
+## 2026-12-14 Call of Juarez (2006, Chrome Engine 3, x86): the game is Java
+
+- `CoJ_DX10.exe` / `CoJ.exe` + `ChromeEngine3[_DX10].dll`: the engine starts a JVM (`jvm.dll`, `JNI_CreateJavaVM`,
+  `-Djava.class.path=`); all game logic is classes in `code.pak` (a zip), readable with `javap`. The engine DLLs' RTTI
+  has no game classes. Messages pumped with `PeekMessageA`, input DirectInput8, no XInput.
+- Look: `ArmedPlayerBeing.ExecuteInput` -> `PlayerBeing.RotateHorizontally/Vertically` (dropped during a look-at) ->
+  `Creature.Rotate*`, which scales by sensitivity coefficients and clamps to a max angular velocity, then
+  `Being.SetBeingWantedLookDir(Vector)` on `Being.m_vWantedLookDir` (unit vector, `fX/fY/fZ`).
+- Player: static `LawmanGame.sm_cActiveGameModule` -> `LawmanModuleSingle.MainPlayer` (`PlayerBeing`).
+- Built (`java_view.cpp`, JNI from the gyro frame): the wanted look direction rotated and set with the game's setter;
+  waits on `m_aLookAtTargets` != null, `m_bZoomNeedsUpdate`, `IsDuelPrepared()`. To verify: JNI thread and classes
+  found, axis signs, menus and pauses. No zoom compensation yet; duels not handled.
+- First run: `IsDuelPrepared` is on `LawmanModuleSingle`, not on `PlayerBeing` (no gyro; fixed). F10 opened the panel but
+  nothing showed: the D3D10 swapchain's device also answers for `ID3D11Device`, so the D3D11 renderer was picked. D3D10
+  is now asked for first (`overlay.cpp`, `panel_main.cpp`). Both work in game (DX10): gyro turns the view, panel shows.
+- Steam Input with a keyboard and mouse only layout (`controller_ps3_wasd.vdf`): no virtual pad, the mod sees no
+  controller. One layout binding to any gamepad button creates it, and the gyro works (DualSense).
