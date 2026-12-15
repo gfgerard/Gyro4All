@@ -7083,3 +7083,27 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
   `weaponCamera` against `initialFOV` 100, a constant x0.484. `profiles/Mullet Mad Jack.ini` now ships with
   `ZoomCameraField=mainCamera`; on the GOG build it reads 60 against 60 at rest (pistol, no zoom). Whether `mainCamera` is the
   camera that zooms is not confirmed yet.
+
+## 2026-12-15 Far Cry 3: gyro on mounted weapons (works in 1.03; current Steam build not tested)
+
+- The current Steam build's `FC3.dll` keeps the on-foot layout (A's yaw C+0x58C is the source; C+0x37C, +0x388 copies; the view's direction at the camera object's +0xC0), from a log of the diagnostic build.
+- Dead end there: the listeners can't be found by class name. The pointers before each name aren't the listener's vtable (its slots pop 0, 4 or 12 bytes instead of 8) and the constructor lookup gives one shared vtable (+0x1F31B3C) for twelve classes, so the diagnostic build's mounted-weapon and free-look hooks never ran in this build; the seat pattern has no match either. The diagnostic build now only patches a vtable whose slots 1 and 3 both pop 8 bytes.
+- On a mounted weapon A and B hold still, the free-look flag (C+0x184 bit 0) is set and the integrator doesn't run. B's yaw (C+0x37C) is then written about once a frame at FC3.dll+0x12A09AC, whose caller is the one that calls the on-foot listener's update (return address +0x16EEA6E): the mounted weapon's update. On foot that code never writes B. Other writers while off foot, not read: +0x138D83F, +0x1A07CD9, +0x19E509A.
+- Fix (`dunia_engine.cpp`, in the normal builds too): the mounted weapon's update is hooked and the gyro's turn goes into B's angles right before it. 1.03 and Blood Dragon: by the function's start (one match in each of the four DLLs). Current Steam build: by the instructions that store the angles (+0x12A0985), then the nearest vtable entry before them whose code runs up to there and pops 8 bytes (`dunia_code.cpp`). If that fails, the log says `mounted weapon update not found` and the rest works as before.
+- Checked without the game: the real module on the four DLLs mapped without running them: hooked, the turn reaches A on foot and B on the weapon, nothing is applied in between, on a reset or once the input object is gone; also with the Steam build's instructions planted in 1.03's function. Not checked: the game, the Steam build's own DLL (not available here: that its update also reads B back is taken from 1.03) and whether its DX11 DLL has the same instructions.
+- The diagnostic build also logs the code around that store, and now searches in states without a known listener (none of them were searched in the Steam build).
+- Diagnostic build, 1.03 only: the game closed on loading a game (access violation at FC3_d3d11.dll+0x6C5691). Our seat reader took a call's relative offset with `mem::rdp`, which gives 0 for a value that isn't a plausible pointer, so it called the address after the call. Read as an `int32_t` now. The normal build has no seat reader; on the current Steam build its pattern has no match, so it never ran there.
+- In game, 1.03 (DX11, DualSense): the gyro turns a vehicle's mounted gun. The log shows `gunner, mounted weapon` with `CMountedWeaponInputListener` running, the target `mounted weapon` and the turn applied. The seat reader works there (type 2) and loading a game no longer closes it.
+
+### 2026-12-15 Far Cry 3 1.03: no gyro in the drug trip of Mushrooms in the Deep (fixed)
+
+- The on-foot integrator runs there and the stick turns A, but input+0x1F8 is 0, so our cutscene gate held the gyro off. That byte alone isn't a cutscene flag.
+- In the same session's cutscenes (11 logged states) C+0x184 bit 0 (free look) is set and no look rate arrives; in the trip and in short scripted stretches before it the bit is clear and look rates arrive. The gate is now both: input+0x1F8 = 0 and C+0x184 bit 0 set. In game (1.03, DX11, DualSense) the gyro turns the view in the trip.
+
+### 2026-12-15 Far Cry 3 1.03: shooting as a passenger
+
+- In game (DX11, DualSense; the car escape of Island Port Hotel): the seat reads passenger (type 3), the on-foot integrator runs and the gyro turns the view through it, with no code of its own. The free-look flag is set there but input+0x1F8 is 1, so the cutscene gate stays open.
+
+## 2026-12-15 Far Cry 3 saves of the Orbit emulator
+
+- A `.sav` is `CC DD EE FF`, then Blowfish ECB (whole 8-byte blocks, the rest of the tail plain) keyed by the emulator's user name (`UserName=` in `orbit_api.ini`; `ReLOADeD` by default in RLD wrappers); the plain text has `fc3_main` at +0x18. A save made under another name isn't listed; decrypted and encrypted again with the local name, it is listed. The plain text doesn't hold the name.

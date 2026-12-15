@@ -19,19 +19,22 @@ struct Listener {
 std::vector<Listener> find_listeners(uintptr_t module);
 
 // What the engine module gives: the last on-foot input object, the main view's camera object, whether the integrator
-// runs, and the queued gyro turn added to the angles (pitch, roll, yaw radians) at an address.
+// or a mounted weapon's update runs, and the queued gyro turn added to the angles (pitch, roll, yaw radians) at an address.
 struct Game {
     uintptr_t (*input)();
     uintptr_t (*camera)();
     bool (*on_foot)();
+    bool (*weapon)();
     void (*turn)(uintptr_t angles);
 };
 
 // Game thread, once, after the integrator is hooked.
 void start(uintptr_t module, const Game& game);
 
-// Off foot, the gyro's turn was taken in the last moments: by the player's mounted weapon or by the free look.
-bool off_foot();
-const char* turning();  // what takes it now, for the log
+// Logs the code bytes of [begin, end), 64 a line.
+void log_code(uintptr_t begin, uintptr_t end);
+
+// Off foot, the free look took the gyro's turn in the last moments.
+bool free_look();
 
 }  // namespace gyro4all::dunia::diag
