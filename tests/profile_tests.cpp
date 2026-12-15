@@ -2029,6 +2029,7 @@ void test_unity_profile() {
     CHECK(profile.object_type == "RoR2.CameraRigController" && profile.camera_field == "sceneCam");
     CHECK(profile.path.size() == 3 && profile.path[1] == "DebugGetInstanceData(@)" && profile.path[2] == "pitchYaw");
     CHECK(profile.pitch_limit == 85);
+    CHECK(profile.zoom_camera_field.empty());
     CHECK(profile.probe);
     CHECK(profile.pitch_per_degree == -1 && profile.yaw_per_degree == 1);  // Unity's Euler convention by default
     // Two separate floats, with their own units; the camera is optional.
@@ -2040,6 +2041,10 @@ void test_unity_profile() {
     CHECK(separate.pitch_path.size() == 1 && separate.yaw_path.size() == 2 && separate.yaw_path[1] == "yaw");
     CHECK(std::abs(separate.pitch_per_degree - 0.0174533) < 1e-9 && separate.yaw_per_degree == -1);
     CHECK(!(separate == profile) && load_unity_profile(floats) == separate);
+    write_file(floats, "[Unity]\r\nObjectType=Look\r\nPitchPath=_pitch\r\nYawPath=_yaw\r\nZoomCameraField=worldCam\r\n");
+    CHECK(load_unity_profile(floats).zoom_camera_field == "worldCam");
+    write_file(floats, "[Unity]\r\nObjectType=Look\r\nYawObjectType=Body\r\nPitchPath=_pitch\r\nYawPath=state.yaw\r\n"
+                       "PitchPerDegree=0.0174533\r\nYawPerDegree=-1\r\n");
     CHECK(!separate.pitch_transform && !separate.yaw_from_camera);
     // Valheim keeps pitch in degrees and yaw in a UnityEngine.Quaternion on the same player.
     write_file(floats, "[Unity]\r\nObjectType=Player\r\nPitchPath=m_lookPitch\r\nYawQuaternionPath=m_lookYaw\r\n"

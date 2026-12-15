@@ -7043,13 +7043,12 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
   Unit tests pass; verified in game on the GOG build (starts, and the shipped profile turns the camera).
 - Steam build (IL2CPP; GOG is Mono): the probe listed no camera with `Camera.main` present. `find_objects_of_type` now
   falls back to `FindObjectsByType` / `Resources.FindObjectsOfTypeAll` when not even a `Transform` is listed, and logs
-  which listed what. Cause not confirmed; not yet verified in an affected build.
+  which listed what. Cause: the Steam build has no `FindObjectsOfType(Type)` and no `FindObjectsByType` (stripped).
 - First affected-build run (IL2CPP): `FindObjectsOfType(Type)` and `FindObjectsByType` are both missing;
   `Resources.FindObjectsOfTypeAll` lists. The MonoBehaviour listing came out empty (likely over `array_length`'s 65536 cap,
-  raised to 1<<20), and prefabs are now skipped when picking the profile object (`Runtime::in_scene`).
-- First affected-build run (IL2CPP): `FindObjectsOfType(Type)` and `FindObjectsByType` are both missing;
-  `Resources.FindObjectsOfTypeAll` lists. The MonoBehaviour listing came out empty (likely over `array_length`'s 65536 cap,
-  raised to 1<<20), and prefabs are now skipped when picking the profile object (`Runtime::in_scene`).
+  raised to 1<<20), and prefabs are now skipped when picking the profile object (`Runtime::in_scene`). Confirmed in the
+  affected build's log: `profile object PlayerCameraControl found (1 instance(s))`, `gyro on (target PlayerCameraControl (IL2CPP))`, the
+  applied yaw and pitch grow over 10 minutes of play; no crash. The shipped profile works unchanged on Mono and IL2CPP.
 
 ## 2026-12-15 Trigger damping (GyroLib fork, not pinned yet)
 
@@ -7080,3 +7079,7 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
 - `TriggerTrace=1` (Gyro4All.ini, `core/trigger_trace.hpp`, unit-tested): one log line per trigger hold with the range of
   the held trigger after its first 200 ms and the count of 3% moves, to see whether adaptive trigger effects or vibration
   keep the "while the trigger moves" mode dampening. No game result yet.
+- `ZoomCameraField=` (profile key, `[Unity]`): the camera whose FOV the zoom compensation reads. The Steam build read 60 from
+  `weaponCamera` against `initialFOV` 100, a constant x0.484. `profiles/Mullet Mad Jack.ini` now ships with
+  `ZoomCameraField=mainCamera`; on the GOG build it reads 60 against 60 at rest (pistol, no zoom). Whether `mainCamera` is the
+  camera that zooms is not confirmed yet.

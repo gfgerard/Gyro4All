@@ -551,6 +551,7 @@ YawPath=_state.yaw
 | Key | Meaning |
 |---|---|
 | `CameraField` | Optional path to the `Camera` (its FOV, and whether it follows the gyro). Default `Camera.main`. |
+| `ZoomCameraField` | Optional path to the `Camera` whose FOV the zoom compensation reads, when it isn't `CameraField`'s (a weapon camera with its own FOV beside the world camera). Default: the `CameraField` camera. |
 | `PitchLimit` | Optional limit up and down, in degrees. Without it the generic view learns the game's clamp from how the game pulls the camera back, and a profile's value stops at 89. |
 | `ObjectCondition` | Optional conditions, written as in `Look`, that tell the right `ObjectType` instance from the others: one for which they don't hold is skipped (Valheim: `IsOwner()`, the local player among several `Player` objects). For lasting differences; states that come and go, like menus, go in `Look`. |
 | `Look` | Optional comma-separated conditions on `ObjectType`'s object that must all be true for the gyro to turn (`!` in front negates one). Usually the game's own "can look" state: `Look=gameObject.activeInHierarchy, inputs._controls.m_Player_Look.enabled` (off in menus, dialogue and cutscenes). A part `Name()` calls a method with no arguments, e.g. `player.GetPDA().isInUse`. The log says `unity: gameplay view off: <condition> is false`. |
