@@ -36,6 +36,39 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-15 **SCRAPSCRAP (Steam build `27323992`): Unity IL2CPP camera diagnosis.**
+  Gyro4All 1.16.0 loaded in `scrapscrap.exe`, detected Unity IL2CPP and received about 245–248 motion
+  samples/s during play. The game overwrote eight consecutive writes to `Camera.main`, and Gyro4All
+  switched to its right-stick fallback. The game polled `XInputGetState`, but the log only confirms that
+  the fallback produced stick values. Camera movement from those values was not confirmed.
+  The probe identified `GameplayCamera` under `Simulation`. `BAP.SCRAP.PlayerViewModelView._prevYaw`
+  and `_prevPitch` followed three captured turns, but the game overwrote both test writes and the camera
+  moved by 0.0 degrees. No sampled script quaternion followed the camera. Testing the camera referenced
+  by `BAP.PostProcessing.LensFocus._camera` also produced 0.0 degrees of yaw. The probe found no writable
+  yaw source in this session.
+
+- 2026-12-15 **SCRAPSCRAP (Steam build `27323992`): Unity ECS look state and camera profile.**
+  The IL2CPP metadata and `GameAssembly.dll` identify `BAP.SCRAP.PlayerInputSystem.ApplyLookSmooth`
+  (`+0xC01720`). It uses `_lookTargetYaw` and `_lookTargetPitch` (floats at `+0x20` and `+0x24`) to
+  update the local entity's `BAP.SCRAP.PlayerLook.Yaw` and `.Pitch` (`+0x0` and `+0x4` in the component).
+  `BAP.SCRAP.PlayerView.TryGetEye` (`+0xBD9CB0`) reads that component and converts the angles from degrees
+  to the eye quaternion. `BAP.SCRAP.PlayerCameraSystem.OnUpdate` (`+0xBE2E40`) obtains the first-person
+  pose and writes it through `Transform.SetPositionAndRotation`. This explains why writing the rendered
+  Transform or the view model's copy did not move the camera.
+  `profiles/scrapscrap.ini` reaches the input system through `SimulationController._world.m_Systems` and
+  uses `SimulationController.ResolveCamera()` to observe the camera. It requires the simulation to have
+  started, no simulation pause, captured input and an initialized look target. Positive pitch in the game
+  looks down. In the solo test, Gyro4All 1.16.0 reloaded the installed profile while running. The live
+  world listed `PlayerInputSystem` at index 13 of `World.m_Systems`. `SimulationController._targetCamera`
+  and `PlayerCameraSystem._camera` referred to the same camera. The input angles and
+  `CameraAnimator._prevYaw` / `_prevPitch` followed on both axes, and the player confirmed the gyro worked.
+  The player used a Steam Controller (2026) connected wirelessly with Steam Input enabled.
+  `SimulationSettingsUI.EnsureFieldOfViewLoaded` uses a default vertical FOV of 70 degrees.
+  `PlayerCameraSystem.ApplyHoldZoom` updates the same camera's `fieldOfView`. The profile uses 70 as its
+  zoom compensation reference. The installed profile reported 60 degrees and gyro scale 0.825 while
+  holding LB (the game's `Secondary` action), then 70 degrees and scale 1.000 after release.
+  GyroLib's Adapt to Zoom was enabled at 100% strength. Custom FOV settings were not tested.
+
 - 2026-12-15 **1.16.0** (MSVC 14.51; `Gyro4All-v1.16.0.zip`). Since 1.15.0: new engine modules and games: Red Dead
   Redemption (RAGE), God of War (2018), Metal Gear Solid 4 (Master Collection), Ratchet & Clank: Rift Apart, Far Cry 5,
   Call of Juarez, Call of Juarez: Bound in Blood and Gunslinger (Chrome Engine, x86), Postal 2, Gunfire Reborn; Dead
