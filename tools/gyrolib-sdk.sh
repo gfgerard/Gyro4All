@@ -2,7 +2,7 @@
 # pinned commit, built by tools/build-gyrolib-x64.sh and tools/build-gyrolib-x86.sh.
 GYROLIB_VERSION=1.4.2
 GYROLIB_REPO=https://github.com/gfgerard/GyroLib
-GYROLIB_COMMIT=1389fc41e91f3204942aee16845a9e35e5260013
+GYROLIB_COMMIT=f09ed9023902aa5ea6b2f237fc8b7166984dacfc
 GYROLIB_NAME="GyroLib-$GYROLIB_VERSION-${GYROLIB_COMMIT:0:7}"
 GYROLIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/third_party/$GYROLIB_NAME"
 GYROLIB_SRC="$GYROLIB_DIR/src"
