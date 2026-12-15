@@ -23,6 +23,7 @@
 #include "settings.hpp"
 #include "settings_text.hpp"
 #include "thread_value.hpp"
+#include "trigger_trace.hpp"
 #include "util.hpp"
 #include "crashlog.hpp"
 #include "writewatch.hpp"
@@ -500,6 +501,10 @@ struct Delivery {
         if (rotation) ++turned, spread += new_samples == 0;
     }
 } g_delivery;
+
+// TriggerTrace=1 in Gyro4All.ini: one log line per trigger hold (trigger_trace.hpp).
+bool g_trigger_trace = false;
+std::array<gyro4all::TriggerTrace, 2> g_trigger_traces;
 
 // Motion trace (MotionTrace=1 in Gyro4All.ini; a number over 1: that many seconds instead of 30): per-sample and
 // per-frame timing in Gyro4All\motion-trace.csv,
@@ -1849,6 +1854,19 @@ void warn_hidden_controller(bool focused) {
     notify::show(notice::text<notice::Id::SteamInputOfficialLayout>(), 15);
 }
 
+// GyroLib's reader calls into the game's Steam DLL, and not every one is Steam's: GOG's Steam wrapper faults on the first
+// call (Mullet Mad Jack, GOG). The reader is dropped then, and left undestroyed: its state is unknown after the fault.
+int32_t poll_runtime(uint64_t now_ns) {
+    __try {
+        return gl_steam_runtime_poll(g_steam, now_ns, ++g_steam_frame);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_steam = nullptr;
+        g_next_steam_check = ~0ull;
+        log("gyro: Steam Input reader off: access violation in the game's " G4A_STEAM_API);
+        return GL_UNAVAILABLE;
+    }
+}
+
 // Game thread, after the SDL poll and before gl_update, once per frame (the game updates Steam once per frame too).
 void poll_steam(uint64_t now_ns) {
     if (!g_steam && !legacy_steam::g_reader) {
@@ -1877,7 +1895,7 @@ void poll_steam(uint64_t now_ns) {
     if ((legacy_steam::g_reader || g_steam) && !legacy_steam::new_steam_frame()) return;
     legacy_steam::g_now_ns = now_ns;
     const int32_t r = legacy_steam::g_reader ? gl_steam_poll(legacy_steam::g_reader, now_ns, ++g_steam_frame)
-                                             : gl_steam_runtime_poll(g_steam, now_ns, ++g_steam_frame);
+                                             : poll_runtime(now_ns);
     if (legacy_steam::g_reader && r == GL_OK) legacy_steam::submit_triggers(g_gyro->get(), legacy_steam::g_reader);
     if (legacy_steam::g_reader)
         panel_host::set_steam_pad(legacy_steam::g_pads_connected > 0 && legacy_steam::g_nav_seen, legacy_steam::g_nav_buttons,
@@ -2006,6 +2024,16 @@ void frame() {
     if (poll_menu_actions)
         legacy_steam::poll_menu_chord(g_gyro->get(), menu_actions, host.focused,
                                     panel_was_open != (gl_panel_open(g_gyro->get()) != 0));
+    if (g_trigger_trace) {
+        gl_trigger_input t{};
+        gl_get_trigger_input(g_gyro->get(), &t);
+        for (int side = 0; side < 2; ++side) {
+            const uint32_t bit = side ? GL_RIGHT : GL_LEFT;
+            const std::string line = g_trigger_traces[size_t(side)].update(
+                now_ns, (t.available & bit) != 0, side ? t.right : t.left, gl_get_trigger_label(g_gyro->get(), bit));
+            if (!line.empty()) log("%s", line.c_str());
+        }
+    }
     // GyroLib's flick stick needs the game's own right-stick rotation suppressed: possible for the controller shown to
     // the game as XInput, or when the game reads the controller itself through a checked report layout.
     SDL_Gamepad* pad = xinput::selected_gamepad(g_gyro->get(), g_input->get(), out);
@@ -2379,6 +2407,8 @@ void host_configure(Engine& engine) {
     g_trace.wanted = trace != 0;
     g_trace.seconds = trace > 1 ? trace : 30;
     if (g_trace.wanted) log("settings: MotionTrace=%d (%d s from the first gameplay frame)", trace, g_trace.seconds);
+    g_trigger_trace = settings::get(L"TriggerTrace", 0) != 0;
+    if (g_trigger_trace) log("settings: TriggerTrace=1 (one line per trigger hold: how much it moves while held)");
     // On-screen notices (camera check, probe progress); Notices=0 keeps them in the log only.
     const bool notices = settings::get(L"Notices", 1) != 0;
     log("settings: Notices=%d (Gyro4All.ini, the game's profile overrides)", notices ? 1 : 0);

@@ -1,5 +1,5 @@
 # Builds Gyro4All (x64 and x86) on a Windows runner, runs the unit tests of both and packs both release zips plus
-# SHA256SUMS.txt (tools/package-only-gyro4all.sh). Called by release.yml and nightly.yml; the result is the artifact "gyro4all-release".
+# SHA256SUMS.txt (tools/package-only-gyro4all.sh). Called by release.yml, nightly.yml and pr.yml; the result is the artifact "gyro4all-release".
 name: Build
 
 on:

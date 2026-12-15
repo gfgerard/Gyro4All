@@ -6,7 +6,9 @@
 // pointer size; not yet tested in a 32-bit game. unrealEngine3: BioShock Infinite (reflection layouts from the pointer
 // size). platinum: Vanquish. foundation: Tomb Raider (2013) (its controllers' layout from the exe, MODLOG 2026-11-29).
 // dunia: Far Cry 3 (the on-foot camera, through its angle integrator).
+// chrome: Call of Juarez: Gunslinger (PlayerDI's angles).
 #include "cathode.hpp"
+#include "chrome.hpp"
 #include "dunia.hpp"
 #include "engine.hpp"
 #include "foundation.hpp"
@@ -26,6 +28,7 @@ std::span<Engine* const> all_engines() {
                                         &unreal3::engine(),    &cathode::engine(),    &rage::mp3_engine(),
                                         &rage::gta4_engine(),  &platinum::vanquish_engine(), &unreal::engine(),
                                         &unity::engine(),      &foundation::engine(), &dunia::engine(),
+                                        &chrome::engine(),
                                         &generic::engine()};
     return engines;
 }

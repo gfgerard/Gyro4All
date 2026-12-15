@@ -320,7 +320,9 @@ struct ProfileObject {
         for (size_t i = 0; i < count; ++i) {
             void** element = static_cast<void**>(g_runtime.array_element(array, i));
             void* object = element ? *element : nullptr;
-            if (!object || !g_runtime.alive(object) || !named(object) || !valid(object)) continue;
+            if (!object || !g_runtime.alive(object) || !g_runtime.in_scene(object) || !named(object) ||
+                !valid(object))
+                continue;
             g_runtime.free_handle(handle);
             handle = g_runtime.new_handle(object, true);
             pointer = handle ? nullptr : object;
