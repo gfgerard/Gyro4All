@@ -7113,7 +7113,7 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
 - A trigger pressed and released between two updates never dampened, in any mode. Two causes: `gl_submit_trigger_input` kept only the last report, and the in-process SDL reader (`sdl.cpp`) read each trigger once per poll. Now each endpoint queues its changes until the next `gl_update` (`trigger_samples`, like `flick_samples`), and the SDL event watch collects the trigger axis events between polls. The sensor worker already sent every change.
 - Our legacy Steam Input reader (`submit_triggers`) polls Steam once per frame, so it can still miss such a press.
 - A travel of exactly 3% didn't count because of float rounding; the comparison has a 1e-6 tolerance now.
-- Regression tests in `advanced_tests.cpp` (30 FPS, 3 modes, both triggers) and `sdl_tests.cpp` (virtual pad); both failed before the fix. GyroLib x64: 57 of 57. Not tested in game; `tools/gyrolib-sdk.sh` doesn't pin it yet.
+- Regression tests in `advanced_tests.cpp` (30 FPS, 3 modes, both triggers) and `sdl_tests.cpp` (virtual pad); both failed before the fix. GyroLib x64: 57 of 57. Not tested in game. Pinned in `tools/gyrolib-sdk.sh` (`1389fc4`).
 
 ## 2026-12-15 Cronos under Steam Input: false "DualSense ignored" notice
 
