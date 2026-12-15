@@ -36,6 +36,17 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-16 **Mafia II: Definitive Edition: a "Weapon in hand" view.** View 2 inherits the default view, so nothing
+  changes until it is set up in the F10 panel (e.g. the gyro off in Default, on with a weapon). On foot and in cover.
+  The weapon, found by reading the exe from its Lua bindings (a table of name, function pairs):
+  - `GetActivePlayer` (`exe+0xc6ff70`): `[[exe+0x1caf770]+0x180]` is the player entity.
+  - `InventoryGetSelected` (`exe+0x10c96f0`): `[[wrapper+0x10]+0x108]+0x2b0` is the selected inventory item;
+    `wrapper+0x10` is the same entity (the names match the weapon in hand).
+  - The item keeps its name at `+4` (32 bytes): `Colt 1911`, `Thompson 1928`, `Remington 870`, `.38 MP2`; bare hands are
+    an item too, `Prazdne ruce` (Czech). The item pointer is 4-aligned: `mem::rdp`'s default of 8 rejects it. Its first
+    dword is not the weapon type.
+  The global and the three offsets are read from that code, not hard-coded. Not found: the default view only.
+
 - 2026-12-15 **SCRAPSCRAP (Steam build `27323992`): Unity IL2CPP camera diagnosis.**
   Gyro4All 1.16.0 loaded in `scrapscrap.exe`, detected Unity IL2CPP and received about 245–248 motion
   samples/s during play. The game overwrote eight consecutive writes to `Camera.main`, and Gyro4All
