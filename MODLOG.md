@@ -7163,3 +7163,24 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
 
 - Cronos supports the DualSense natively, but with Steam Input on it opens the physical pad every 0.5 s, its handles report 0-byte input reports and it never reads one. After 30 s `dualsense_closed_unread()` took that as "only knows the DualShock 4": the notice, and `DualSenseAsDualShock4=1` and `Learned=1` in the profile.
 - Fix: once Steam Input had the selected controller (`nativepad::steam_input_seen`), that check stays false for the session. It also keeps `learned_ds4_rejected()` from taking back a correct learned value. Not tested in game yet.
+
+
+## 2026-12-11 Cyberpunk 2077: the on-foot weapon state (entSlotComponent +0x07C)
+
+- The seated pair (`kFppSeatedCombatA`/`B`, +0x454/+0x460: 10/50 driving, 0 with a weapon out) is a **vehicle seat only**.
+  On foot both stay 0 through five cued draw/holster cycles, and a scan of the whole `gameFPPCameraComponent`
+  (+0x000..+0x500, 320 dwords) found no low-cardinality value that followed them; the only moving values were the
+  orientation quaternion (+0xF0), a periodic ~9.8 s token (+0x148) and counters. **Dead end.**
+- The on-foot weapon state is the player's weapon slot: `entSlotComponent +0x07C`, 3 with nothing in hand, 4 with one
+  weapon, 5 with two (dual wield); `+0x0AC` is always exactly one less. Measured on 2.51 with cued draw (single press of
+  Y) and holster (double press) on a virtual Xbox pad, four transitions per run, each within 0.5 s of the scheduled
+  press. Single pistol 3/4, dual pistols 3/5 (4 for one frame while drawing), sniper rifle 3/4: the value counts the
+  weapons in hand, not the weapon class.
+- The player entity carries 10 `entSlotComponent`s and only that one follows the weapon, so the module finds it by
+  checking both offsets against each other (`+0x07C - +0x0AC == 1`, both in 3..5) before using it, and re-checks the
+  class every frame like the other cached components (`weapon_slot_state`).
+- New view 4, `On foot (weapon drawn)`, inheriting the on-foot view: `read_frame()` reports it while on foot with a
+  weapon in hand. Nothing changes until it is configured (an inherited view has the on-foot settings), so a player can
+  give the gyro its own activation there, e.g. off for the empty-handed view.
+- **Not verified in game with gyro yet:** the test rig had no pad with motion sensors (a virtual Xbox pad has none), so
+  only the view selection and its log lines were checked.
