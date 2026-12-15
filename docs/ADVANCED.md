@@ -80,6 +80,20 @@ Per view, under the panel's **Smoothing** expander (shown with Smoothing Off too
 | Small movement stabilization | `context.<id>.gyro.tightening_dps` | 0-10 deg/s, 0 = off | Scales motion below that speed down. Works with Smoothing Off since GyroLib 1.4.0. |
 | Gyro speed deadzone | `context.<id>.gyro.speed_deadzone_dps` | 0-10 deg/s, 0 = off | Stops the camera at or below that speed, like Steam Input's Gyro Speed Deadzone (GyroLib 1.4.0). |
 
+### Trigger damping
+
+Pulling a trigger to shoot jolts the controller, and the gyro turns that jolt into aim. Per view, under the panel's **Smoothing**
+expander, shown while the controller reports its triggers:
+
+| Panel name | `gyrolib.ini` key | Values | Meaning |
+|---|---|---|---|
+| Trigger damping | `context.<id>.gyro.trigger_damping` | 0 off (default), 1 left, 2 right, 3 either | The trigger that slows the gyro. |
+| Damping timing | `context.<id>.gyro.trigger_damping_mode` | 0 while the trigger moves (default), 1 light press, 2 full press | 0 slows the gyro only while you press or release the trigger, so full-auto fire and aiming with a held trigger keep full speed. 1 and 2 work like Steam Input's Trigger Press Mouse Dampening: while the trigger is past 10% or 95%. |
+| Damping amount | `context.<id>.gyro.trigger_damping_percent` | 0-100%, default 50 | How much the gyro slows. 100% stops it. |
+
+In every mode the damping stays full for 60 ms after the last trigger movement or release, then fades out over 100 ms.
+It doesn't change Steam Input's own mouse output (the "Steam Input mouse" row): Steam has its own trigger dampening for that.
+
 ### Settings panel (F10)
 
 - **GyroLib's panel** (`F10` by default): sensitivity, activation button or trigger, invert axes, smoothing and more,
@@ -1220,6 +1234,7 @@ Find the line you see (or the symptom) in the group it belongs to:
 | Line | Meaning |
 |---|---|
 | `xinput trace: ...` | `XInputTrace=1`: every module that calls XInput, and whether the game loads Windows.Gaming.Input, GameInput or DirectInput. |
+| `trigger trace: R2 held 1.84 s; after the first 200 ms 0.951-0.972 (range 2.1%), 0 moves of 3% or more` | `TriggerTrace=1`: one line per trigger hold (past 10%, until under 7.5%). After the pull (first 200 ms), how far the held trigger moved on its own (adaptive trigger effects, vibration, the finger). Moves of 3% or more restart GyroLib's trigger damping in its "while the trigger moves" mode, so with 0 moves a held trigger stops dampening after 160 ms. |
 | `motion-trace.csv` (`MotionTrace=1`) | A per-frame trace next to the log. `F` lines: GyroLib's raw yaw/pitch, the last two the paced turn. `B` lines: GyroLib's bias, 10 times a second. `M` lines mark each press of F9 (a notice confirms it). `K,x,y,yaw,pitch,used` lines: the stick fallback's deflection, the camera's turn, and which axes the learner took (with `StickFallbackTest=1` the trace starts with the fallback). For a drift report, set `MotionTrace=` to a long session in seconds (about 170 MB per hour), press F9 when the view slides, then run `tools/motion_trace_drift.py` on the file. |
 | `dinputpad: the game reads controller VID:PID with GetDeviceState (N bytes, ...) into 0x... (...), called from <module>+0x... (thread ...)` | Each place the game reads a DirectInput controller from, once: the call site in the game's code, the buffer (static, heap or `on the caller's stack`) and its data format. The last `GetDeviceState` buffer is WriteWatch's `di` address (below). |
 | `writewatch: armed on 0x... in N threads`, `writewatch: writer <module>+0x... (thread ...)` | WriteWatch, for finding the source of a camera value (off by default; details below). |

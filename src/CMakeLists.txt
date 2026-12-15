@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Gyro4All VERSION 1.15.0 LANGUAGES C CXX)  # the one place the Gyro4All version lives (DLL log line + release zip name)
+project(Gyro4All VERSION 1.16.0 LANGUAGES C CXX)  # the one place the Gyro4All version lives (DLL log line + release zip name)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")  # static CRT: one less DLL to ship
 
@@ -105,7 +105,7 @@ target_link_options(Gyro4All PRIVATE /DEBUG /PDBALTPATH:$<TARGET_PDB_FILE_NAME:G
 
 # Unit tests of the parts that need no game (the Unreal profile's views, the core's Match=Camera choice):
 # tools/test-gyro4all.sh builds and runs them. Never shipped.
-add_executable(gyro4all_tests ../tests/profile_tests.cpp ../tests/profile_trigger_tests.cpp ../tests/update_rotation_x86_tests.cpp ../tests/hooks_tests.cpp core/hooks.cpp engines/unrealEngine/ue_profile.cpp engines/unity/unity_profile.cpp core/settings.cpp core/log.cpp core/stick_fallback.cpp core/stick_response.cpp core/stick_camera.cpp core/sensor_pacer.cpp)
+add_executable(gyro4all_tests ../tests/profile_tests.cpp ../tests/profile_trigger_tests.cpp ../tests/trigger_trace_tests.cpp ../tests/update_rotation_x86_tests.cpp ../tests/hooks_tests.cpp core/hooks.cpp engines/unrealEngine/ue_profile.cpp engines/unity/unity_profile.cpp core/settings.cpp core/log.cpp core/stick_fallback.cpp core/stick_response.cpp core/stick_camera.cpp core/sensor_pacer.cpp)
 # The Unreal disassembly tests decode x64 code (hde64) and x86 code (hde32) whatever the build's own architecture; MinHook
 # brings the build's own decoder.
 if(GYRO4ALL_X86)

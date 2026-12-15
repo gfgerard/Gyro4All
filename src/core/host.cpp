@@ -22,6 +22,7 @@
 #include "settings.hpp"
 #include "settings_text.hpp"
 #include "thread_value.hpp"
+#include "trigger_trace.hpp"
 #include "util.hpp"
 #include "crashlog.hpp"
 #include "writewatch.hpp"
@@ -499,6 +500,10 @@ struct Delivery {
         if (rotation) ++turned, spread += new_samples == 0;
     }
 } g_delivery;
+
+// TriggerTrace=1 in Gyro4All.ini: one log line per trigger hold (trigger_trace.hpp).
+bool g_trigger_trace = false;
+std::array<gyro4all::TriggerTrace, 2> g_trigger_traces;
 
 // Motion trace (MotionTrace=1 in Gyro4All.ini; a number over 1: that many seconds instead of 30): per-sample and
 // per-frame timing in Gyro4All\motion-trace.csv,
@@ -1966,6 +1971,16 @@ void frame() {
     const uint32_t active_view = profile ? profile : f.view_id;
     report_zoom(f, active_view, default_view, now_ns);
     const gl_output out = g_gyro->update(now_ns, host, active_view);
+    if (g_trigger_trace) {
+        gl_trigger_input t{};
+        gl_get_trigger_input(g_gyro->get(), &t);
+        for (int side = 0; side < 2; ++side) {
+            const uint32_t bit = side ? GL_RIGHT : GL_LEFT;
+            const std::string line = g_trigger_traces[size_t(side)].update(
+                now_ns, (t.available & bit) != 0, side ? t.right : t.left, gl_get_trigger_label(g_gyro->get(), bit));
+            if (!line.empty()) log("%s", line.c_str());
+        }
+    }
     // GyroLib's flick stick needs the game's own right-stick rotation suppressed: possible for the controller shown to
     // the game as XInput, or when the game reads the controller itself through a checked report layout.
     SDL_Gamepad* pad = xinput::selected_gamepad(g_gyro->get(), g_input->get(), out);
@@ -2339,6 +2354,8 @@ void host_configure(Engine& engine) {
     g_trace.wanted = trace != 0;
     g_trace.seconds = trace > 1 ? trace : 30;
     if (g_trace.wanted) log("settings: MotionTrace=%d (%d s from the first gameplay frame)", trace, g_trace.seconds);
+    g_trigger_trace = settings::get(L"TriggerTrace", 0) != 0;
+    if (g_trigger_trace) log("settings: TriggerTrace=1 (one line per trigger hold: how much it moves while held)");
     // On-screen notices (camera check, probe progress); Notices=0 keeps them in the log only.
     const bool notices = settings::get(L"Notices", 1) != 0;
     log("settings: Notices=%d (Gyro4All.ini, the game's profile overrides)", notices ? 1 : 0);

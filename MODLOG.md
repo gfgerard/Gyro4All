@@ -36,6 +36,15 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-15 **1.16.0** (MSVC 14.51; `Gyro4All-v1.16.0.zip`). Since 1.15.0: new engine modules and games: Red Dead
+  Redemption (RAGE), God of War (2018), Metal Gear Solid 4 (Master Collection), Ratchet & Clank: Rift Apart, Far Cry 5,
+  Call of Juarez, Call of Juarez: Bound in Blood and Gunslinger (Chrome Engine, x86), Postal 2, Gunfire Reborn; Dead
+  Space (2023) fixed; DualSense shown as DualShock 4 in protected games (settings panel option); notices translated to
+  the panel's languages; Steam Input's Convert movement no longer starts AutoProbe; Linux/Proton: Steam Deck gyro,
+  Steam Input mouse under Wine, GyroLib's SDL Wine fix, the Steam overlay crash (#149); improved Unity camera probe;
+  GOG Control crash from GyroLib calling the game's `steam_api64.dll`; hotfixes for GTA V, Horizon Forbidden West,
+  Red Dead Redemption, Vanquish and Far Cry 3.
+
 - 2026-12-13 **Ratchet & Clank: Rift Apart (Steam, exe 3.630.1.0): camera found through RTTI, with zoom
   compensation. Works on foot in game** (DualSense, 64-byte input reports as over USB; installed as `version.dll`): 99% of
   46 camera updates/s turned. The turret camera is untested.
@@ -7001,3 +7010,33 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
 - First affected-build run (IL2CPP): `FindObjectsOfType(Type)` and `FindObjectsByType` are both missing;
   `Resources.FindObjectsOfTypeAll` lists. The MonoBehaviour listing came out empty (likely over `array_length`'s 65536 cap,
   raised to 1<<20), and prefabs are now skipped when picking the profile object (`Runtime::in_scene`).
+
+## 2026-12-15 Trigger damping (GyroLib fork, not pinned yet)
+
+- Steam Input's "Trigger Press Mouse Dampening" (left/right/both trigger, soft or soft/full pull, amount 0-1) slows
+  mouse output while a trigger is held. GyroLib had only speed-based filters (`gyro.tightening_dps`,
+  `gyro.speed_deadzone_dps`). JoyShockMapper does it with a full-pull chord on `GYRO_SENS` (`ZLF,GYRO_SENS`).
+- Added in `../GyroLib`, branch `gyro4all` (on `14824a7`, uncommitted): per-view `gyro.trigger_damping` (0 off, 1 left,
+  2 right, 3 either; `GL_SIDE_*`), `gyro.trigger_damping_mode` (`GL_TRIGGER_DAMPING_MOVING`=0 default, `_SOFT`=1,
+  `_FULL`=2) and `gyro.trigger_damping_percent` (0-100, step 5, default 50). Public enum in `gyrolib.h`; ABI 1 and INI
+  schema 0.2.0 unchanged (older GyroLib keeps the keys as unknown).
+- `src/detail/trigger_damping.hpp` (`TriggerDamping`): "moving" restarts on each 3% of trigger travel from the last
+  activation (noise below 3% ignored, frame-rate independent, digital triggers 0->1 count); soft > 10% and full > 95%
+  through `AnalogActivation` (hysteresis). One envelope for all modes: full for 60 ms after the last activation, then a
+  100 ms linear fade. Updated in `gl_update` from `trigger_inputs()` every frame; reset in `reset_temporal` and on input
+  capability changes, NOT on view changes (a trigger often switches to the aim view mid-pull). The gain multiplies `vx/vy`
+  in `Motion::process` after sensitivity and acceleration (before burst delivery); flick stick, fusion and calibration
+  untouched. Rows hidden without trigger input; mode and amount only with a trigger chosen.
+- Strings in the six languages; `tools/generate_localization.ps1` needs PowerShell 7 (not installed), so a Python port
+  was used, checked byte-identical against the committed `src/localization.cpp` (LF) and `tests/localization_catalog.inc`
+  (CRLF) first.
+- Tests: `advanced_tests.cpp` `trigger_damping` (Off, moving at 4/10/33 ms frames, noise, 0/100%, wrong side, either,
+  soft with hysteresis and tail, full, view change mid-pull, triggers gone, save/load, choice labels); the menu
+  reachability audit now enables it. GyroLib x64: 51/51 ctest (runtime_three_file_distribution skipped, no pwsh).
+  Gyro4All x64 built against that GyroLib (`build/Gyro4All-damping`): 1749 + 32 checks pass. x86: the pinned source plus
+  the x86 patch plus this change (`build/gyrolib-src-damping`), GyroLib Win32 49/49 ctest with the SDK's existing patched
+  SDL, Gyro4All x86 (`build/Gyro4All-x86-damping`) 1705 checks pass. Not tested in game yet.
+- Constants to tune in game: 3% travel, 10% / 95% thresholds, 60 ms hold, 100 ms fade.
+- `TriggerTrace=1` (Gyro4All.ini, `core/trigger_trace.hpp`, unit-tested): one log line per trigger hold with the range of
+  the held trigger after its first 200 ms and the count of 3% moves, to see whether adaptive trigger effects or vibration
+  keep the "while the trigger moves" mode dampening. No game result yet.
