@@ -2,9 +2,9 @@
 //
 // 1. Listeners: the game names its input listeners (CPawnInputListener, CVehicleInputListener...). Their vtables are
 //    found by name and slots 1 (input event) and 3 (per-frame update) are swapped for counters: which ones run tells
-//    the states apart, with the player's seat in a vehicle. Mounted weapon: the gyro's turn is also added to the angles
-//    its update reads; free look (the pawn's flag): to the free-look angles (MODLOG 2026-12-13). Driving, ladders and the
-//    map are only logged: no gyro is wanted there.
+//    the states apart, with the player's seat in a vehicle (1.03 only: the current Steam build's vtables aren't next to
+//    the names, MODLOG 2026-12-15). Free look (the pawn's flag): the gyro's turn goes into the free-look angles. Driving,
+//    ladders and the map are only logged: no gyro is wanted there.
 // 2. Reference: on foot, the view's direction is looked up in the camera object (a unit vector that follows the
 //    integrator's yaw and pitch over several poses); from then on it gives the real view in every state.
 // 3. Search: the floats of the objects reachable from the player (pointers followed from the input object, its pawn and
@@ -14,6 +14,7 @@
 // One beep: the reference was found. Two beeps: a state is finished.
 #include "dunia_diag.hpp"
 
+#include "dunia_code.hpp"
 #include "log.hpp"
 #include "mem.hpp"
 #include "rtti.hpp"
@@ -21,8 +22,6 @@
 #include "writewatch.hpp"
 
 #include <windows.h>
-
-#include <hde32.h>
 
 #include <algorithm>
 #include <array>
@@ -59,7 +58,7 @@ constexpr const char* kNames[] = {"CPawnInputListener",
                                   "CTabletInputListener",
                                   "CWorldMapInputListener"};
 constexpr int kListeners = int(std::size(kNames));
-constexpr int kPawn = 0, kMountedWeapon = 1, kVehicle = 3, kLadder = 8, kTablet = 15, kWorldMap = 16;
+constexpr int kPawn = 0, kVehicle = 3, kLadder = 8, kTablet = 15, kWorldMap = 16;
 
 // The pawn's angles from the input object (dunia_engine.cpp's kLayout): link = [input+0xA4], C = [link+0x24]; A and B
 // are C+0x4E0 and C+0x2D0, their angles at +0xA4.
@@ -67,26 +66,6 @@ constexpr uintptr_t kLink = 0xA4, kLinkCamera = 0x24, kAnglesA = 0x4E0 + 0xA4, k
 // Free look: the same three angles at A+0x98 and B+0x98, turned by the pawn's update while bit 0 of C+0x184 is set.
 // The stick's look rates are input+0x28 (pitch) and +0x2C (yaw); input+0x1F8 is 0 while the game takes no look input.
 constexpr uintptr_t kFreeA = 0x4E0 + 0x98, kFreeB = 0x2D0 + 0x98, kFreeLook = 0x184, kRates = 0x28, kLookInput = 0x1F8;
-
-// The bytes of arguments a __thiscall function pops, from its first return (decoded linearly); -1 if not found.
-int popped(uintptr_t function) {
-    int jumps = 0;
-    for (uintptr_t at = function; at < function + 0x4000;) {
-        uint8_t code[16] = {};
-        if (!mem::guarded_copy(code, at, sizeof code)) return -1;
-        hde32s hs;
-        const unsigned n = hde32_disasm(code, &hs);
-        if (!n || (hs.flags & F_ERROR) || hs.opcode == 0xCC) return -1;
-        if (hs.opcode == 0xC3) return 0;
-        if (hs.opcode == 0xC2) return hs.imm.imm16;
-        if (hs.opcode == 0xE9 && at == function && ++jumps < 3) {  // a jump thunk
-            function = at = at + n + hs.imm.imm32;
-            continue;
-        }
-        at += n;
-    }
-    return -1;
-}
 
 bool in(const std::vector<mem::Range>& ranges, uintptr_t p) {
     for (const mem::Range& r : ranges)
@@ -148,8 +127,8 @@ std::vector<Listener> find_listeners(uintptr_t module) {
         if (l.vtable) {
             l.event = slots[1];
             l.update = slots[3];
-            l.event_ret = popped(l.event);
-            l.update_ret = popped(l.update);
+            l.event_ret = popped_bytes(l.event);
+            l.update_ret = popped_bytes(l.update);
         }
         out.push_back(l);
     }
@@ -177,7 +156,7 @@ struct Live {
     Action actions[kActions];  // written on the game's thread, read for the log only
 };
 Live g_live[kListeners];
-std::atomic<ULONGLONG> g_mounted{0}, g_free{0};
+std::atomic<ULONGLONG> g_free{0};
 
 // The player's seat, from the two functions the pawn's update asks itself (kSeatPattern): the pawn's vehicle, then its
 // seat there, whose type is at +0x10.
@@ -205,10 +184,15 @@ void find_seat() {
         log("fc3diag: the player's seat: %zu matches, not read", hits.size());
         return;
     }
-    const auto target = [&](size_t call) { return hits[0] + call + 5 + mem::rdp(hits[0] + call + 1); };
+    // An offset, not a pointer: mem::rdp gives 0 for it.
+    const auto target = [&](size_t call) {
+        int32_t rel = 0;
+        return mem::rd(hits[0] + call + 1, rel) && rel ? hits[0] + call + 5 + rel : 0;
+    };
     g_vehicle_of = reinterpret_cast<VehicleOf>(target(6));
     g_seat_of = reinterpret_cast<SeatOf>(target(26));
-    log("fc3diag: the player's seat: read at %s", mem::module_offset(hits[0]).c_str());
+    log("fc3diag: the player's seat: read at %s, through %s and %s", mem::module_offset(hits[0]).c_str(),
+        mem::module_offset(target(6)).c_str(), mem::module_offset(target(26)).c_str());
 }
 
 void note_event(Live& l, uintptr_t event) {
@@ -251,7 +235,7 @@ uintptr_t __fastcall on_update(void* self, void* edx, uintptr_t a, uintptr_t res
     if constexpr (I == kPawn) {
         // Free look, which the pawn's update turns itself with the stick: the gyro's turn goes in before it.
         uint8_t flags = 0;
-        if (const uintptr_t c = camera_c(); c && !uint8_t(reset) && !g_game.on_foot() && !recent(kMountedWeapon) &&
+        if (const uintptr_t c = camera_c(); c && !uint8_t(reset) && !g_game.on_foot() && !g_game.weapon() &&
                                             !recent(kLadder) && g_seat.load(std::memory_order_relaxed) != kDriver &&
                                             mem::guarded_copy(&flags, c + kFreeLook, 1) && (flags & 1)) {
             g_free.store(GetTickCount64(), std::memory_order_release);
@@ -260,17 +244,12 @@ uintptr_t __fastcall on_update(void* self, void* edx, uintptr_t a, uintptr_t res
         const uintptr_t result = reinterpret_cast<Slot>(l.update)(self, edx, a, reset);
         if (const uintptr_t link = mem::rdp(reinterpret_cast<uintptr_t>(self) + kLink);
             link && !uint8_t(reset) && g_vehicle_of && g_seat_of) {
+            uint32_t type = 0;
             const uintptr_t vehicle = g_vehicle_of(link), seat = vehicle ? g_seat_of(vehicle, nullptr, link) : 0;
-            g_seat.store(seat ? int(mem::rdp(seat + 0x10)) & 3 : kNoSeat, std::memory_order_relaxed);
+            g_seat.store(seat && mem::rd(seat + 0x10, type) ? int(type & 3) : kNoSeat, std::memory_order_relaxed);
         }
         return result;
     }
-    if constexpr (I == kMountedWeapon)
-        if (!uint8_t(reset) && !g_game.on_foot())
-            if (const uintptr_t c = camera_c()) {
-                g_mounted.store(GetTickCount64(), std::memory_order_release);
-                g_game.turn(c + kAnglesB);  // its update reads B's angles, adds the stick and writes them back
-            }
     return reinterpret_cast<Slot>(l.update)(self, edx, a, reset);
 }
 
@@ -306,8 +285,9 @@ void hook_listeners() {
         }
         g_live[i].event = l.event;
         g_live[i].update = l.update;
-        const bool e = l.event_ret == 8 && rtti::patch_slot(l.vtable, 1, reinterpret_cast<void*>(events[size_t(i)]));
-        const bool u = l.update_ret == 8 && rtti::patch_slot(l.vtable, 3, reinterpret_cast<void*>(updates[size_t(i)]));
+        const bool listener = l.event_ret == 8 && l.update_ret == 8;  // else another class's vtable
+        const bool e = listener && rtti::patch_slot(l.vtable, 1, reinterpret_cast<void*>(events[size_t(i)]));
+        const bool u = listener && rtti::patch_slot(l.vtable, 3, reinterpret_cast<void*>(updates[size_t(i)]));
         log("fc3diag: listener %s: vtable %s (by %s), event %s pops %d %s, update %s pops %d %s", l.name,
             mem::module_offset(l.vtable).c_str(), l.by_constructor ? "constructor" : "name",
             mem::module_offset(l.event).c_str(), l.event_ret, e ? "hooked" : "not hooked",
@@ -319,13 +299,13 @@ void hook_listeners() {
 // ---- The state: on foot or not, and the listeners updated in the last moments (a bit each)
 
 using Key = uint32_t;
-constexpr Key kOnFoot = 1u << 31, kLookOff = 1u << 30;
+constexpr Key kOnFoot = 1u << 31, kLookOff = 1u << 30, kWeapon = 1u << 29;
 constexpr int kSeatShift = 20;
 
 int seat_of(Key k) { return int(k >> kSeatShift) & 3; }
 
 Key state() {
-    Key k = g_game.on_foot() ? kOnFoot : 0;
+    Key k = g_game.on_foot() ? kOnFoot : g_game.weapon() ? kWeapon : 0;
     const ULONGLONG now = GetTickCount64();
     for (int i = 0; i < kListeners; ++i)
         if (now - g_live[i].updated.load(std::memory_order_relaxed) < 300) k |= 1u << i;
@@ -339,7 +319,7 @@ Key state() {
 std::string describe(Key k) {
     constexpr const char* kSeats[] = {"", "driver, ", "gunner, ", "passenger, "};
     std::string s = kSeats[seat_of(k)];
-    s += k & kOnFoot ? "on foot:" : "not on foot:";
+    s += k & kOnFoot ? "on foot:" : k & kWeapon ? "mounted weapon:" : "not on foot:";
     if (k & kLookOff) s += " look input off";
     for (int i = 0; i < kListeners; ++i)
         if (k & (1u << i)) s += std::string(" ") + kNames[i];
@@ -354,7 +334,7 @@ Key search_key(Key k) {
 
 // Not while driving, on a ladder or in the map: no gyro is wanted there.
 bool searched(Key k) {
-    return k && seat_of(k) != kDriver && !(k & ((1u << kLadder) | (1u << kTablet) | (1u << kWorldMap)));
+    return seat_of(k) != kDriver && !(k & ((1u << kLadder) | (1u << kTablet) | (1u << kWorldMap)));
 }
 
 // ---- 2. The view's direction, degrees (yaw + left, pitch + up), from the camera object
@@ -772,7 +752,8 @@ void log_state(Key key) {
     mem::guarded_copy(rates, g_game.input() + kRates, sizeof rates);
     log("fc3diag:   free look %s: A yaw %.1f pitch %.1f, B yaw %.1f pitch %.1f | stick rates yaw %.3f pitch %.3f | gyro "
         "goes to %s",
-        flags & 1 ? "on" : "off", fa[2] * kDeg, fa[0] * kDeg, fb[2] * kDeg, fb[0] * kDeg, rates[1], rates[0], turning());
+        flags & 1 ? "on" : "off", fa[2] * kDeg, fa[0] * kDeg, fb[2] * kDeg, fb[0] * kDeg, rates[1], rates[0],
+        g_game.on_foot() ? "on-foot camera" : g_game.weapon() ? "mounted weapon" : free_look() ? "free look" : "nothing");
 }
 
 // The actions each listener got since the last call.
@@ -796,7 +777,7 @@ void log_events() {
 }
 
 DWORD WINAPI run(void*) {
-    Key shown = 0, last = 0;
+    Key shown = ~0u, last = 0;
     ULONGLONG shown_at = 0, since = 0;
     for (;;) {
         Sleep(50);
@@ -807,7 +788,7 @@ DWORD WINAPI run(void*) {
             since = now;
         }
         if (now - since < 700) continue;  // only a state that lasts
-        if (key != shown || (key && search_key(key) != kOnFoot && now - shown_at > 5000)) {
+        if (key != shown || (g_game.input() && search_key(key) != kOnFoot && now - shown_at > 5000)) {
             log_state(key);
             log_events();
             shown = key;
@@ -833,17 +814,16 @@ void start(uintptr_t module, const Game& game) {
     if (HANDLE t = CreateThread(nullptr, 0, &run, nullptr, 0, nullptr)) CloseHandle(t);
 }
 
-const char* turning() {
-    const ULONGLONG now = GetTickCount64();
-    if (g_game.on_foot && g_game.on_foot()) return "on-foot camera";
-    if (now - g_mounted.load(std::memory_order_acquire) < 250) return "mounted weapon";
-    if (now - g_free.load(std::memory_order_acquire) < 250) return "free look";
-    return "nothing";
+void log_code(uintptr_t begin, uintptr_t end) {
+    for (uintptr_t p = begin; p < end; p += 64) {
+        uint8_t bytes[64] = {};
+        char hex[2 * sizeof bytes + 1] = "";
+        if (!mem::guarded_copy(bytes, p, sizeof bytes)) continue;
+        for (size_t i = 0; i < sizeof bytes; ++i) snprintf(hex + 2 * i, 3, "%02X", bytes[i]);
+        log("fc3diag: code %s: %s", mem::module_offset(p).c_str(), hex);
+    }
 }
 
-bool off_foot() {
-    const ULONGLONG now = GetTickCount64();
-    return now - g_mounted.load(std::memory_order_acquire) < 250 || now - g_free.load(std::memory_order_acquire) < 250;
-}
+bool free_look() { return GetTickCount64() - g_free.load(std::memory_order_acquire) < 250; }
 
 }  // namespace gyro4all::dunia::diag

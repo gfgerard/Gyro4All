@@ -629,6 +629,9 @@ public:
         }
         if (kind != Kind::Cinematic)
             if (auto z = zoom_fov()) f.zoom_fov = *z;
+        // The weapon drawn view stands in for the on-foot (default) one, so the sensitivity profiles and the manual zoom
+        // still apply with a weapon in hand. Set last: the views above that switch the gyro off reset view_id to 0.
+        if (f.view_id == kWeaponDrawnView) f.base_view_id = 1;
         f.target = std::string(kind_name(kind)) + active_desc_;
         if (++frames_ % 600 == 0 && active)
             log("red: active camera fov %.2f, %s", active_.fov, f.target.c_str());

@@ -36,6 +36,50 @@ or gyro to stick.
 
 ## Findings
 
+- 2026-12-16 **Mafia II: Definitive Edition: a "Weapon in hand" view.** View 2 inherits the default view, so nothing
+  changes until it is set up in the F10 panel (e.g. the gyro off in Default, on with a weapon). On foot and in cover.
+  The weapon, found by reading the exe from its Lua bindings (a table of name, function pairs):
+  - `GetActivePlayer` (`exe+0xc6ff70`): `[[exe+0x1caf770]+0x180]` is the player entity.
+  - `InventoryGetSelected` (`exe+0x10c96f0`): `[[wrapper+0x10]+0x108]+0x2b0` is the selected inventory item;
+    `wrapper+0x10` is the same entity (the names match the weapon in hand).
+  - The item keeps its name at `+4` (32 bytes): `Colt 1911`, `Thompson 1928`, `Remington 870`, `.38 MP2`; bare hands are
+    an item too, `Prazdne ruce` (Czech). The item pointer is 4-aligned: `mem::rdp`'s default of 8 rejects it. Its first
+    dword is not the weapon type.
+  The global and the three offsets are read from that code, not hard-coded. Not found: the default view only.
+
+- 2026-12-15 **SCRAPSCRAP (Steam build `27323992`): Unity IL2CPP camera diagnosis.**
+  Gyro4All 1.16.0 loaded in `scrapscrap.exe`, detected Unity IL2CPP and received about 245–248 motion
+  samples/s during play. The game overwrote eight consecutive writes to `Camera.main`, and Gyro4All
+  switched to its right-stick fallback. The game polled `XInputGetState`, but the log only confirms that
+  the fallback produced stick values. Camera movement from those values was not confirmed.
+  The probe identified `GameplayCamera` under `Simulation`. `BAP.SCRAP.PlayerViewModelView._prevYaw`
+  and `_prevPitch` followed three captured turns, but the game overwrote both test writes and the camera
+  moved by 0.0 degrees. No sampled script quaternion followed the camera. Testing the camera referenced
+  by `BAP.PostProcessing.LensFocus._camera` also produced 0.0 degrees of yaw. The probe found no writable
+  yaw source in this session.
+
+- 2026-12-15 **SCRAPSCRAP (Steam build `27323992`): Unity ECS look state and camera profile.**
+  The IL2CPP metadata and `GameAssembly.dll` identify `BAP.SCRAP.PlayerInputSystem.ApplyLookSmooth`
+  (`+0xC01720`). It uses `_lookTargetYaw` and `_lookTargetPitch` (floats at `+0x20` and `+0x24`) to
+  update the local entity's `BAP.SCRAP.PlayerLook.Yaw` and `.Pitch` (`+0x0` and `+0x4` in the component).
+  `BAP.SCRAP.PlayerView.TryGetEye` (`+0xBD9CB0`) reads that component and converts the angles from degrees
+  to the eye quaternion. `BAP.SCRAP.PlayerCameraSystem.OnUpdate` (`+0xBE2E40`) obtains the first-person
+  pose and writes it through `Transform.SetPositionAndRotation`. This explains why writing the rendered
+  Transform or the view model's copy did not move the camera.
+  `profiles/scrapscrap.ini` reaches the input system through `SimulationController._world.m_Systems` and
+  uses `SimulationController.ResolveCamera()` to observe the camera. It requires the simulation to have
+  started, no simulation pause, captured input and an initialized look target. Positive pitch in the game
+  looks down. In the solo test, Gyro4All 1.16.0 reloaded the installed profile while running. The live
+  world listed `PlayerInputSystem` at index 13 of `World.m_Systems`. `SimulationController._targetCamera`
+  and `PlayerCameraSystem._camera` referred to the same camera. The input angles and
+  `CameraAnimator._prevYaw` / `_prevPitch` followed on both axes, and the player confirmed the gyro worked.
+  The player used a Steam Controller (2026) connected wirelessly with Steam Input enabled.
+  `SimulationSettingsUI.EnsureFieldOfViewLoaded` uses a default vertical FOV of 70 degrees.
+  `PlayerCameraSystem.ApplyHoldZoom` updates the same camera's `fieldOfView`. The profile uses 70 as its
+  zoom compensation reference. The installed profile reported 60 degrees and gyro scale 0.825 while
+  holding LB (the game's `Secondary` action), then 70 degrees and scale 1.000 after release.
+  GyroLib's Adapt to Zoom was enabled at 100% strength. Custom FOV settings were not tested.
+
 - 2026-12-15 **1.16.0** (MSVC 14.51; `Gyro4All-v1.16.0.zip`). Since 1.15.0: new engine modules and games: Red Dead
   Redemption (RAGE), God of War (2018), Metal Gear Solid 4 (Master Collection), Ratchet & Clank: Rift Apart, Far Cry 5,
   Call of Juarez, Call of Juarez: Bound in Blood and Gunslinger (Chrome Engine, x86), Postal 2, Gunfire Reborn; Dead
@@ -7043,13 +7087,12 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
   Unit tests pass; verified in game on the GOG build (starts, and the shipped profile turns the camera).
 - Steam build (IL2CPP; GOG is Mono): the probe listed no camera with `Camera.main` present. `find_objects_of_type` now
   falls back to `FindObjectsByType` / `Resources.FindObjectsOfTypeAll` when not even a `Transform` is listed, and logs
-  which listed what. Cause not confirmed; not yet verified in an affected build.
+  which listed what. Cause: the Steam build has no `FindObjectsOfType(Type)` and no `FindObjectsByType` (stripped).
 - First affected-build run (IL2CPP): `FindObjectsOfType(Type)` and `FindObjectsByType` are both missing;
   `Resources.FindObjectsOfTypeAll` lists. The MonoBehaviour listing came out empty (likely over `array_length`'s 65536 cap,
-  raised to 1<<20), and prefabs are now skipped when picking the profile object (`Runtime::in_scene`).
-- First affected-build run (IL2CPP): `FindObjectsOfType(Type)` and `FindObjectsByType` are both missing;
-  `Resources.FindObjectsOfTypeAll` lists. The MonoBehaviour listing came out empty (likely over `array_length`'s 65536 cap,
-  raised to 1<<20), and prefabs are now skipped when picking the profile object (`Runtime::in_scene`).
+  raised to 1<<20), and prefabs are now skipped when picking the profile object (`Runtime::in_scene`). Confirmed in the
+  affected build's log: `profile object PlayerCameraControl found (1 instance(s))`, `gyro on (target PlayerCameraControl (IL2CPP))`, the
+  applied yaw and pitch grow over 10 minutes of play; no crash. The shipped profile works unchanged on Mono and IL2CPP.
 
 ## 2026-12-15 Trigger damping (GyroLib fork, not pinned yet)
 
@@ -7080,6 +7123,47 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
 - `TriggerTrace=1` (Gyro4All.ini, `core/trigger_trace.hpp`, unit-tested): one log line per trigger hold with the range of
   the held trigger after its first 200 ms and the count of 3% moves, to see whether adaptive trigger effects or vibration
   keep the "while the trigger moves" mode dampening. No game result yet.
+- `ZoomCameraField=` (profile key, `[Unity]`): the camera whose FOV the zoom compensation reads. The Steam build read 60 from
+  `weaponCamera` against `initialFOV` 100, a constant x0.484. `profiles/Mullet Mad Jack.ini` now ships with
+  `ZoomCameraField=mainCamera`; on the GOG build it reads 60 against 60 at rest (pistol, no zoom). Whether `mainCamera` is the
+  camera that zooms is not confirmed yet.
+
+## 2026-12-15 Far Cry 3: gyro on mounted weapons (works in 1.03; current Steam build not tested)
+
+- The current Steam build's `FC3.dll` keeps the on-foot layout (A's yaw C+0x58C is the source; C+0x37C, +0x388 copies; the view's direction at the camera object's +0xC0), from a log of the diagnostic build.
+- Dead end there: the listeners can't be found by class name. The pointers before each name aren't the listener's vtable (its slots pop 0, 4 or 12 bytes instead of 8) and the constructor lookup gives one shared vtable (+0x1F31B3C) for twelve classes, so the diagnostic build's mounted-weapon and free-look hooks never ran in this build; the seat pattern has no match either. The diagnostic build now only patches a vtable whose slots 1 and 3 both pop 8 bytes.
+- On a mounted weapon A and B hold still, the free-look flag (C+0x184 bit 0) is set and the integrator doesn't run. B's yaw (C+0x37C) is then written about once a frame at FC3.dll+0x12A09AC, whose caller is the one that calls the on-foot listener's update (return address +0x16EEA6E): the mounted weapon's update. On foot that code never writes B. Other writers while off foot, not read: +0x138D83F, +0x1A07CD9, +0x19E509A.
+- Fix (`dunia_engine.cpp`, in the normal builds too): the mounted weapon's update is hooked and the gyro's turn goes into B's angles right before it. 1.03 and Blood Dragon: by the function's start (one match in each of the four DLLs). Current Steam build: by the instructions that store the angles (+0x12A0985), then the nearest vtable entry before them whose code runs up to there and pops 8 bytes (`dunia_code.cpp`). If that fails, the log says `mounted weapon update not found` and the rest works as before.
+- Checked without the game: the real module on the four DLLs mapped without running them: hooked, the turn reaches A on foot and B on the weapon, nothing is applied in between, on a reset or once the input object is gone; also with the Steam build's instructions planted in 1.03's function. Not checked: the game, the Steam build's own DLL (not available here: that its update also reads B back is taken from 1.03) and whether its DX11 DLL has the same instructions.
+- The diagnostic build also logs the code around that store, and now searches in states without a known listener (none of them were searched in the Steam build).
+- Diagnostic build, 1.03 only: the game closed on loading a game (access violation at FC3_d3d11.dll+0x6C5691). Our seat reader took a call's relative offset with `mem::rdp`, which gives 0 for a value that isn't a plausible pointer, so it called the address after the call. Read as an `int32_t` now. The normal build has no seat reader; on the current Steam build its pattern has no match, so it never ran there.
+- In game, 1.03 (DX11, DualSense): the gyro turns a vehicle's mounted gun. The log shows `gunner, mounted weapon` with `CMountedWeaponInputListener` running, the target `mounted weapon` and the turn applied. The seat reader works there (type 2) and loading a game no longer closes it.
+
+### 2026-12-15 Far Cry 3 1.03: no gyro in the drug trip of Mushrooms in the Deep (fixed)
+
+- The on-foot integrator runs there and the stick turns A, but input+0x1F8 is 0, so our cutscene gate held the gyro off. That byte alone isn't a cutscene flag.
+- In the same session's cutscenes (11 logged states) C+0x184 bit 0 (free look) is set and no look rate arrives; in the trip and in short scripted stretches before it the bit is clear and look rates arrive. The gate is now both: input+0x1F8 = 0 and C+0x184 bit 0 set. In game (1.03, DX11, DualSense) the gyro turns the view in the trip.
+
+### 2026-12-15 Far Cry 3 1.03: shooting as a passenger
+
+- In game (DX11, DualSense; the car escape of Island Port Hotel): the seat reads passenger (type 3), the on-foot integrator runs and the gyro turns the view through it, with no code of its own. The free-look flag is set there but input+0x1F8 is 1, so the cutscene gate stays open.
+
+## 2026-12-15 Far Cry 3 saves of the Orbit emulator
+
+- A `.sav` is `CC DD EE FF`, then Blowfish ECB (whole 8-byte blocks, the rest of the tail plain) keyed by the emulator's user name (`UserName=` in `orbit_api.ini`; `ReLOADeD` by default in RLD wrappers); the plain text has `fc3_main` at +0x18. A save made under another name isn't listed; decrypted and encrypted again with the local name, it is listed. The plain text doesn't hold the name.
+
+## 2026-12-15 Trigger damping: presses between two frames (GyroLib fork)
+
+- A trigger pressed and released between two updates never dampened, in any mode. Two causes: `gl_submit_trigger_input` kept only the last report, and the in-process SDL reader (`sdl.cpp`) read each trigger once per poll. Now each endpoint queues its changes until the next `gl_update` (`trigger_samples`, like `flick_samples`), and the SDL event watch collects the trigger axis events between polls. The sensor worker already sent every change.
+- Our legacy Steam Input reader (`submit_triggers`) polls Steam once per frame, so it can still miss such a press.
+- A travel of exactly 3% didn't count because of float rounding; the comparison has a 1e-6 tolerance now.
+- Regression tests in `advanced_tests.cpp` (30 FPS, 3 modes, both triggers) and `sdl_tests.cpp` (virtual pad); both failed before the fix. GyroLib x64: 57 of 57. Not tested in game. Pinned in `tools/gyrolib-sdk.sh` (`1389fc4`).
+
+## 2026-12-15 Cronos under Steam Input: false "DualSense ignored" notice
+
+- Cronos supports the DualSense natively, but with Steam Input on it opens the physical pad every 0.5 s, its handles report 0-byte input reports and it never reads one. After 30 s `dualsense_closed_unread()` took that as "only knows the DualShock 4": the notice, and `DualSenseAsDualShock4=1` and `Learned=1` in the profile.
+- Fix: once Steam Input had the selected controller (`nativepad::steam_input_seen`), that check stays false for the session. It also keeps `learned_ds4_rejected()` from taking back a correct learned value. Not tested in game yet.
+
 
 ## 2026-12-11 Cyberpunk 2077: the on-foot weapon state (entSlotComponent +0x07C)
 
