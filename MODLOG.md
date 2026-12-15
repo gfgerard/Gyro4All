@@ -65,7 +65,9 @@ or gyro to stick.
   The player used a Steam Controller (2026) connected wirelessly with Steam Input enabled.
   `SimulationSettingsUI.EnsureFieldOfViewLoaded` uses a default vertical FOV of 70 degrees.
   `PlayerCameraSystem.ApplyHoldZoom` updates the same camera's `fieldOfView`. The profile uses 70 as its
-  zoom compensation reference. Live zoom and custom FOV settings were not tested.
+  zoom compensation reference. The installed profile reported 60 degrees and gyro scale 0.825 while
+  holding LB (the game's `Secondary` action), then 70 degrees and scale 1.000 after release.
+  GyroLib's Adapt to Zoom was enabled at 100% strength. Custom FOV settings were not tested.
 
 - 2026-12-15 **1.16.0** (MSVC 14.51; `Gyro4All-v1.16.0.zip`). Since 1.15.0: new engine modules and games: Red Dead
   Redemption (RAGE), God of War (2018), Metal Gear Solid 4 (Master Collection), Ratchet & Clank: Rift Apart, Far Cry 5,
