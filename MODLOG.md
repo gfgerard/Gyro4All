@@ -7107,3 +7107,15 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
 ## 2026-12-15 Far Cry 3 saves of the Orbit emulator
 
 - A `.sav` is `CC DD EE FF`, then Blowfish ECB (whole 8-byte blocks, the rest of the tail plain) keyed by the emulator's user name (`UserName=` in `orbit_api.ini`; `ReLOADeD` by default in RLD wrappers); the plain text has `fc3_main` at +0x18. A save made under another name isn't listed; decrypted and encrypted again with the local name, it is listed. The plain text doesn't hold the name.
+
+## 2026-12-15 Trigger damping: presses between two frames (GyroLib fork)
+
+- A trigger pressed and released between two updates never dampened, in any mode. Two causes: `gl_submit_trigger_input` kept only the last report, and the in-process SDL reader (`sdl.cpp`) read each trigger once per poll. Now each endpoint queues its changes until the next `gl_update` (`trigger_samples`, like `flick_samples`), and the SDL event watch collects the trigger axis events between polls. The sensor worker already sent every change.
+- Our legacy Steam Input reader (`submit_triggers`) polls Steam once per frame, so it can still miss such a press.
+- A travel of exactly 3% didn't count because of float rounding; the comparison has a 1e-6 tolerance now.
+- Regression tests in `advanced_tests.cpp` (30 FPS, 3 modes, both triggers) and `sdl_tests.cpp` (virtual pad); both failed before the fix. GyroLib x64: 57 of 57. Not tested in game; `tools/gyrolib-sdk.sh` doesn't pin it yet.
+
+## 2026-12-15 Cronos under Steam Input: false "DualSense ignored" notice
+
+- Cronos supports the DualSense natively, but with Steam Input on it opens the physical pad every 0.5 s, its handles report 0-byte input reports and it never reads one. After 30 s `dualsense_closed_unread()` took that as "only knows the DualShock 4": the notice, and `DualSenseAsDualShock4=1` and `Learned=1` in the profile.
+- Fix: once Steam Input had the selected controller (`nativepad::steam_input_seen`), that check stays false for the session. It also keeps `learned_ds4_rejected()` from taking back a correct learned value. Not tested in game yet.
