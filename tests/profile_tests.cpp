@@ -81,6 +81,11 @@ void test_nms_camera() {
     std::printf("No Man's Sky: camera gate, local yaw axis and pitch limits\n");
     using namespace gyro4all::nms;
     using View = gyro4all::nms::View;
+    const auto fallback = stick_fallback_frame(false);
+    CHECK(fallback.in_game && fallback.view_id == 1 && fallback.no_camera);
+    CHECK(!fallback.no_camera_for_now && !fallback.cursor);
+    CHECK(stick_fallback_frame(true).cursor);
+
     CHECK(on_foot_view(16, 1) == View::FirstPerson);
     CHECK(on_foot_view(16, 0) == View::None);
     CHECK(on_foot_view(16, 2) == View::None);
@@ -115,6 +120,20 @@ void test_nms_camera() {
     CHECK(look_down.pitch == -1.0f);
     const auto exocraft_look = advance_cockpit_look({}, 5.0f, -10.0f, 20, 20);
     CHECK(exocraft_look.yaw == -0.5f && exocraft_look.pitch == 0.25f);
+    CockpitFrame cockpit;
+    const gyro4all::nms::Camera exocraft_camera{1, View::ExocraftCockpit, 2};
+    cockpit.update(exocraft_camera, false);
+    cockpit.offset = exocraft_look;
+    cockpit.update(exocraft_camera, true);
+    CHECK(!cockpit.accepts_gyro && cockpit.offset.yaw == exocraft_look.yaw);
+    cockpit.update(exocraft_camera, false);
+    CHECK(cockpit.accepts_gyro && cockpit.offset.pitch == exocraft_look.pitch);
+    cockpit.update({3, View::ShipFreeLook, 2}, false);
+    CHECK(cockpit.offset.yaw == 0 && cockpit.offset.pitch == 0);
+    cockpit.offset = exocraft_look;
+    cockpit.update({}, false);
+    CHECK(!cockpit.accepts_gyro && cockpit.offset.yaw == 0 && cockpit.offset.pitch == 0);
+
     const auto held_look = advance_cockpit_look(exocraft_look, 0.0f, 0.0f, 20, 20);
     CHECK(held_look.yaw == exocraft_look.yaw && held_look.pitch == exocraft_look.pitch);
     const auto exocraft_limit = advance_cockpit_look(exocraft_look, 30.0f, -30.0f, 20, 20);

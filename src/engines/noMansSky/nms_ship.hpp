@@ -26,6 +26,19 @@ struct ShipAxes {
     float pitch = 0;
 };
 
+struct CockpitFrame {
+    Camera camera{};
+    ShipAxes offset{};
+    bool accepts_gyro = false;
+
+    void update(Camera current, bool cursor) {
+        // A slow frame must not discard the current cockpit's absolute look target.
+        if (camera != current) offset = {};
+        camera = current;
+        accepts_gyro = current.owner && !cursor;
+    }
+};
+
 inline ShipAxes add_ship_input(ShipAxes native, ShipAxes gyro) {
     const auto mix = [](float input, float turn) {
         return std::abs(input) <= 1 && std::isfinite(turn) && turn != 0

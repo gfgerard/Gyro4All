@@ -71,6 +71,10 @@ or gyro to stick.
 
 - 2026-12-13 **No Man's Sky (Steam build `27085133`, exe `187408`): x64 gyro camera support.**
   `src/engines/noMansSky/` checks the PE layout, both camera stores and the runtime vtables before turning a view.
+  The first gyro frame checks the two instructions and the mapped image bounds after startup. A changed
+  timestamp or entry point alone is allowed. An unknown layout reports view 1 with `no_camera` for stick
+  fallback. The game thread publishes the active cockpit under a lock. Its target survives frame stalls
+  and resets when the active cockpit changes. The simulation callback reads this state without querying focus.
   The root at `exe+0x6F76958` owns `cGcPlayer` at `+0x72CE90` and `cGcCameraManager` at `+0x92CE40`.
   The first-person mask is `0x10` at manager `+0x128`. The real look inputs are `cGcPlayer+0x3480`
   (direction about local up at `+0x6000`) and `+0x3494` (pitch). The manager matrices at `+0x130`,
@@ -95,9 +99,14 @@ or gyro to stick.
   the game's existing spring and limits, including the 20-degree range seen on the type 1 exocraft.
   For the optional Start + Back panel shortcut, the game maps `pause_menu` and `inventory` on
   Steam Input. The core checks both on the same controller and rearms once both are released.
-  In solo Steam Input testing on the development build, both on-foot views, starship head movement,
+  Solo tests used a Steam Controller (2026) through its wireless receiver with Steam Input enabled.
+  On the development build, both on-foot views, starship head movement,
   Minotaur and Roamer exterior look, and smooth exocraft cockpit look with angle retention worked.
   F10 and Start + Back both opened the panel. Other exocraft exterior types share the checked route.
+  In the 2026-12-15 review build (1.16.0, GyroLib 1.4.2), the first frame recognized the layout and
+  installed the cockpit hook. The live log recorded turns on both axes in the exocraft cockpit, exterior
+  exocraft view and on-foot third person. The first Start + Back opening closed immediately during panel
+  initialization. Two subsequent open/close cycles returned capture to zero and gyro turns resumed.
   Game FOV/zoom compensation and a live confirmation of the corrected starship pitch are still open.
 
 - 2026-12-13 **Proton hidraw launch options: both are needed.** `PROTON_ENABLE_HIDRAW` alone isn't enough:

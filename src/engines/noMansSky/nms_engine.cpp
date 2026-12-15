@@ -49,13 +49,6 @@ constexpr uintptr_t kUpdateCockpit = 0x1453310;
 constexpr uintptr_t kCockpitReturn = 0x14534E8;
 constexpr uintptr_t kVehicleCockpitReturn = 0x6946D9;
 
-struct Camera {
-    uintptr_t owner = 0;
-    View view = View::None;
-    uintptr_t manager = 0;
-    bool operator==(const Camera&) const = default;
-};
-
 struct ComponentLayout {
     uintptr_t type;
     uintptr_t vtable;
@@ -93,7 +86,7 @@ bool cockpit_look(View view) {
     return view == View::ShipFreeLook || view == View::ExocraftCockpit;
 }
 
-bool matches_build(uintptr_t image) {
+bool matches_camera_layout(uintptr_t image) {
     IMAGE_DOS_HEADER dos{};
     IMAGE_NT_HEADERS64 nt{};
     // cGcPlayer's writes to the horizontal view direction and the pitch accumulator.
@@ -103,9 +96,9 @@ bool matches_build(uintptr_t image) {
     std::array<uint8_t, pitch_store.size()> pitch{};
     return image && mem::rd(image, dos) && dos.e_magic == IMAGE_DOS_SIGNATURE && dos.e_lfanew > 0 &&
            dos.e_lfanew < 0x1000 && mem::rd(image + dos.e_lfanew, nt) && nt.Signature == IMAGE_NT_SIGNATURE &&
-           nt.FileHeader.Machine == IMAGE_FILE_MACHINE_AMD64 && nt.FileHeader.TimeDateStamp == 0x6B0DAD3A &&
-           nt.OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC && nt.OptionalHeader.SizeOfImage == 0x7825000 &&
-           nt.OptionalHeader.AddressOfEntryPoint == 0x77EB310 && mem::rd(image + 0x14ACC43, yaw) && yaw == yaw_store &&
+           nt.FileHeader.Machine == IMAGE_FILE_MACHINE_AMD64 && nt.OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC &&
+           nt.OptionalHeader.SizeOfImage >= kGame + sizeof(uintptr_t) &&
+           mem::rd(image + 0x14ACC43, yaw) && yaw == yaw_store &&
            mem::rd(image + 0x14ACCAD, pitch) && pitch == pitch_store;
 }
 
@@ -125,16 +118,7 @@ public:
         return _wcsicmp(path.c_str() + basename, L"NMS.exe") == 0;
     }
 
-    void configure() override {
-        const auto image = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-        if (matches_build(image)) {
-            image_ = image;
-            vehicle_cockpit_verified_ = calls_function(image, kVehicleCockpitReturn, kUpdateCockpit);
-            log("nms: camera layout verified for Steam build 27085133 (187408)");
-        } else {
-            log("nms: unsupported executable build; camera writes disabled");
-        }
-    }
+    void configure() override {}
 
     std::vector<ViewInfo> views() const override {
         return {{uint32_t(View::FirstPerson), "First person"},
@@ -149,12 +133,27 @@ public:
     SteamMenuActions steam_menu_actions() const override { return {"pause_menu", "inventory"}; }
 
     EngineFrame read_frame() override {
-        EngineFrame frame{};
-        if (image_ && !tried_cockpit_hook_) install_cockpit_hook();
-        camera_ = active_camera();
+        // Wait until the game has unpacked its code before checking the camera instructions.
+        if (!checked_layout_) {
+            checked_layout_ = true;
+            const auto image = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+            if (matches_camera_layout(image)) {
+                image_ = image;
+                vehicle_cockpit_verified_ = calls_function(image, kVehicleCockpitReturn, kUpdateCockpit);
+                log("nms: camera layout verified");
+                install_cockpit_hook();
+            } else {
+                log("nms: unknown camera layout, requesting stick fallback");
+            }
+        }
 
         CURSORINFO cursor{sizeof cursor};
-        frame.cursor = camera_.owner && GetCursorInfo(&cursor) && (cursor.flags & CURSOR_SHOWING);
+        const bool visible = GetCursorInfo(&cursor) && (cursor.flags & CURSOR_SHOWING);
+        if (!image_) return stick_fallback_frame(visible);
+
+        camera_ = active_camera();
+        EngineFrame frame{};
+        frame.cursor = camera_.owner && visible;
         update_cockpit_frame(frame.cursor);
         if (!camera_.owner) return frame;
         frame.in_game = true;
@@ -211,6 +210,7 @@ public:
     }
 
     std::string status_scene() const override {
+        if (!image_) return "view=unknown camera layout";
         switch (camera_.view) {
             case View::FirstPerson: return "view=First person (cGcPlayer)";
             case View::ThirdPerson: return "view=Third person (cGcCameraBehaviourPlayerThirdPerson)";
@@ -225,15 +225,8 @@ public:
 
 private:
     using ComputeInput = float* (*)(uintptr_t, float*, float, uint8_t, uint32_t, uint64_t);
-    struct CockpitFrame {
-        Camera camera{};
-        ShipAxes offset{};
-        uint64_t updated = 0;
-        bool accepts_gyro = false;
-    };
 
     void install_cockpit_hook() {
-        tried_cockpit_hook_ = true;
         constexpr auto prologue = std::to_array<uint8_t>({0x4C, 0x8B, 0xDC, 0x45, 0x88, 0x4B, 0x20});
         std::array<uint8_t, prologue.size()> bytes{};
         hook_owner_ = this;
@@ -251,11 +244,7 @@ private:
         const Camera cockpit = cockpit_look(camera_.view) && (!cursor || camera_.view == View::ExocraftCockpit) &&
                                host::game_has_focus() && !host::panel_open() ? camera_ : Camera{};
         std::scoped_lock lock(cockpit_mutex_);
-        const uint64_t now = GetTickCount64();
-        if (cockpit_frame_.camera != cockpit || now - cockpit_frame_.updated > 120) cockpit_frame_ = {};
-        cockpit_frame_.camera = cockpit;
-        cockpit_frame_.updated = now;
-        cockpit_frame_.accepts_gyro = !cursor;
+        cockpit_frame_.update(cockpit, cursor);
     }
 
     bool turn_cockpit(const Camera& camera, double pitch, double yaw) {
@@ -285,7 +274,6 @@ private:
     }
 
     void apply_cockpit_input(uintptr_t input, float* result) {
-        if (!host::game_has_focus()) return;
         const Camera camera = active_camera();
         if (!cockpit_look(camera.view)) return;
         const bool exocraft = camera.view == View::ExocraftCockpit;
@@ -295,7 +283,7 @@ private:
         {
             // The simulation reads after the input pump. The gyro belongs to the pump thread.
             std::scoped_lock lock(cockpit_mutex_);
-            if (camera != cockpit_frame_.camera || GetTickCount64() - cockpit_frame_.updated > 120) return;
+            if (camera != cockpit_frame_.camera) return;
             gyro = cockpit_frame_.offset;
         }
         if (gyro.yaw == 0 && gyro.pitch == 0) return;
@@ -360,7 +348,7 @@ private:
     uintptr_t image_ = 0;
     Camera camera_{};
     bool vehicle_cockpit_verified_ = false;
-    bool tried_cockpit_hook_ = false;
+    bool checked_layout_ = false;
     std::atomic<bool> cockpit_hook_{false};
     std::mutex cockpit_mutex_;
     CockpitFrame cockpit_frame_{};

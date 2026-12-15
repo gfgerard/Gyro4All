@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -20,6 +22,23 @@ struct Look {
 enum class View : uint32_t {
     None, FirstPerson, ThirdPerson, ShipFreeLook = 4, Minotaur, Roamer, Exocraft, ExocraftCockpit
 };
+
+struct Camera {
+    uintptr_t owner = 0;
+    View view = View::None;
+    uintptr_t manager = 0;
+    bool operator==(const Camera&) const = default;
+};
+
+inline EngineFrame stick_fallback_frame(bool cursor) {
+    EngineFrame frame{};
+    frame.in_game = true;
+    frame.view_id = uint32_t(View::FirstPerson);
+    frame.no_camera = true;
+    frame.cursor = cursor;
+    frame.target = "unknown camera layout (gyro as right stick)";
+    return frame;
+}
 
 inline View exocraft_view(uint32_t camera_mask, uint32_t vehicle_type) {
     // cGcVehicleType lists Buggy through Mech in this executable build.
