@@ -75,6 +75,7 @@ bool g_as_ds4_learned = false;         // ...and Gyro4All wrote it to the profil
 // game's profile).
 std::atomic<ULONGLONG> g_dualsense_opened{0};  // the game first opened a DualSense
 std::atomic<bool> g_dualsense_read{false};     // the game read a DualSense
+std::atomic<bool> g_steam_input_seen{false};   // Steam Input had the selected controller this session
 bool g_follow = false;                 // either of them: the game's controller handles are followed
 std::atomic<bool> g_refuse{false};     // XInput=2
 std::atomic<uint32_t> g_pad_ids{0};    // selected controller: vendor << 16 | product
@@ -1395,7 +1396,7 @@ namespace {
 // fell in one hid the translated controller for a frame (a WM_DEVICECHANGE and a notice each time).
 bool dualsense_closed_unread() {
     static std::atomic<bool> verdict{false};
-    if (g_dualsense_read) return false;
+    if (g_dualsense_read || g_steam_input_seen) return false;
     if (verdict.load(std::memory_order_acquire)) return true;
     const ULONGLONG opened = g_dualsense_opened;
     const ULONGLONG wait = xinput::sony_hid_import_only() ? 30000 : 5000;
@@ -1407,6 +1408,8 @@ bool dualsense_closed_unread() {
 }
 
 }  // namespace
+
+void steam_input_seen() { g_steam_input_seen = true; }
 
 bool dualsense_ignored() { return !g_as_ds4 && dualsense_closed_unread(); }
 

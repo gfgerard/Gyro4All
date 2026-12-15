@@ -13,6 +13,9 @@
 // it gives the input object, and the turn is added to A's angles right before the game integrates them, on the game's
 // thread, so the game's own pitch limit still applies.
 //
+// On a mounted weapon the integrator doesn't run: the weapon's input listener reads B's angles, adds the stick and writes
+// them back (MODLOG 2026-12-15), so that update is hooked too and the turn goes into B's angles right before it.
+//
 // Far Cry 4 (FarCry4.exe, the game in FC64.dll): the same integrator in 64-bit code (FC64.dll+0xC88410, MODLOG
 // 2026-12-05), a plain thiscall (rcx = the camera input object, xmm1 = the frame time): C = [input+0x190], A =
 // [C+0x70]+0x600, angles at A+0x8C (pitch, roll, yaw radians). FC64.dll is packed: it resolves its imports itself, so
@@ -32,6 +35,9 @@
 #include "log.hpp"
 #include "mem.hpp"
 #include "rtti.hpp"
+#if defined(_M_IX86)
+#include "dunia_code.hpp"
+#endif
 #if defined(GYRO4ALL_FC3_DIAG)
 #include "dunia_diag.hpp"
 #endif
@@ -55,10 +61,10 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr ULONGLONG kLiveMs = 250;  // the integrator ran this recently: the on-foot camera is in use
 
 // Where the integrator's input object leads to the angles it integrates: [[input+link]+link_camera]+angles holds pitch,
-// roll and yaw (radians; yaw + left, pitch + up); look_enabled: the input object's byte that is 0 in cutscenes (0: none
-// known, the gyro follows the integrator alone).
+// roll and yaw (radians; yaw + left, pitch + up); a cutscene: the input object's byte look_enabled is 0 and
+// bit 0 of [[input+link]+link_camera]+free_look is set (look_enabled 0: none known, the gyro follows the integrator alone).
 struct Layout {
-    uintptr_t link, link_camera, angles, look_enabled;
+    uintptr_t link, link_camera, angles, look_enabled, free_look;
 };
 
 // A game DLL and the prefix of its game modules.
@@ -77,7 +83,9 @@ constexpr const char* kIntegratorPattern =
 // Input object +0xA4 -> its camera link, whose +0x24 is C; A = C+0x4E0, angles at A+0xA4. Input object +0x1F8: a byte,
 // 1 in gameplay, 0 in a cutscene (the integrator still runs there, but the game ignores the stick). +0x0C..0x0E looked
 // like flags (01 01 01 in gameplay, 01 00 00 in a cutscene) but read 01 00 00 in gameplay too (MODLOG 2026-12-03).
-constexpr Layout kLayout{0xA4, 0x24, 0x4E0 + 0xA4, 0x1F8};
+// The +0x1F8 byte is 0 in scripted gameplay too (a drug trip, where the stick turns the view); there C+0x184 bit 0 (free
+// look, the view held by something else) is clear, in cutscenes it is set (MODLOG 2026-12-15).
+constexpr Layout kLayout{0xA4, 0x24, 0x4E0 + 0xA4, 0x1F8, 0x184};
 
 // Zoom (MODLOG 2026-11-29/30): the render-view builder (thiscall, 9 stack arguments) takes the view's FOV object as its
 // first argument; object+0x228 is the horizontal FOV in radians (1.345 unzoomed, 0.359 at the photo camera's full zoom).
@@ -99,6 +107,21 @@ constexpr uintptr_t kViewFov = 0x228;
 // sub esp, 38h; push ebx; cvtpd2ps xmm0, xmm0; comiss xmm0, xmm4; push esi.
 constexpr const char* kIntegratorEdiPattern =
     "55 8B EC 83 E4 F8 A1 ?? ?? ?? ?? F2 0F 10 40 60 0F 57 E4 F3 0F 10 55 08 83 EC 38 53 66 0F 5A C0 0F 2F C4 56";
+
+// The mounted weapon's per-frame update (CMountedWeaponInputListener's vtable slot 3; thiscall, two stack arguments, the
+// second one set: a reset). 1.03 (FC3_d3d11.dll+0x6D1853), its start: push ebx; mov ebx, esp; push ecx; push ecx;
+// and esp, -16; add esp, 4; push ebp; mov ebp, [ebx+4]; mov [esp+4], ebp; mov ebp, esp; sub esp, 118h;
+// cmp byte [ebx+0Ch], 0; push esi; mov esi, ecx; push edi.
+constexpr const char* kWeaponPattern =
+    "53 8B DC 51 51 83 E4 F0 83 C4 04 55 8B 6B 04 89 6C 24 04 8B EC 81 EC 18 01 00 00 80 7B 0C 00 56 8B F1 57";
+// The current Steam build (FC3.dll+0x12A0985): where that update stores B's angles (ebx = C); its start is found from
+// here. movss xmm1, [esp+18h]; movss xmm2, [esp+1Ch]; mov eax, [esp+34h]; mov ecx, [esp+2Ch]; mov edx, [ecx+24h];
+// movss [ebx+374h], xmm0; movss [ebx+378h], xmm1; movss [ebx+37Ch], xmm2; movss [ebx+380h], xmm0;
+// movss [ebx+384h], xmm1.
+constexpr const char* kWeaponStorePattern =
+    "F3 0F 10 4C 24 18 F3 0F 10 54 24 1C 8B 44 24 34 8B 4C 24 2C 8B 51 24 F3 0F 11 83 74 03 00 00 F3 0F 11 8B 78 03 00 "
+    "00 F3 0F 11 93 7C 03 00 00 F3 0F 11 83 80 03 00 00 F3 0F 11 8B 84 03 00 00";
+constexpr uintptr_t kWeaponAngles = 0x2D0 + 0xA4;  // from C: B's angles
 
 void* g_builder_orig = nullptr;
 uintptr_t g_main_return = 0;                     // the return address of the main view's builder call
@@ -180,7 +203,7 @@ constexpr const char* kIntegratorPattern =
     "48 89 78 E0 48 8B F9 48 8B 89 90 01 00 00";
 // C = [input+0x190]; A = [C+0x70]+0x600 (the getter FC64.dll+0xC02A30; B, +0x400, is the integrator's output); the angles
 // at A+0x8C. No cutscene flag known yet.
-constexpr Layout kLayout{0x190, 0x70, 0x600 + 0x8C, 0};
+constexpr Layout kLayout{0x190, 0x70, 0x600 + 0x8C, 0, 0};
 
 // Far Cry 5's camera update (FC_m64.dll+0x1A82050, vtable slot 5): mov [rsp+8], rbx; push rdi; sub rsp, 40h;
 // mov rbx, rcx; movaps [rsp+30h], xmm6; mov rcx, [rcx+8]; movaps xmm6, xmm1; call; mov rdi, rax; test rax, rax; je;
@@ -189,7 +212,7 @@ constexpr const char* kCameraUpdatePattern =
     "48 89 5C 24 08 57 48 83 EC 40 48 8B D9 0F 29 74 24 30 48 8B 49 08 0F 28 F1 E8 ?? ?? ?? ?? 48 8B F8 48 85 C0 74 ?? "
     "0F 28 CE 48 8B C8 E8 ?? ?? ?? ?? 48 8B 87 A4 05 00 00";
 // The angles are in the camera object itself (link 0).
-constexpr Layout kCameraLayout{0, 0, 0x10, 0};
+constexpr Layout kCameraLayout{0, 0, 0x10, 0, 0};
 // Far Cry 5's main view (MODLOG 2026-12-10): [[FC_m64.dll+0x4F715E8]+0x398] is the view's camera data (no vtable):
 // +0x3C near plane (0.1), +0x40 far plane (100000), +0x44 the horizontal FOV in radians at 16:9 (75 degrees unzoomed, 30
 // aimed, 20 through a rifle's scope; +0x48 is 75/30/30 there, not the view's). No code reads the static pointer in a way
@@ -221,6 +244,7 @@ const Layout* g_layout = &kLayout;  // Far Cry 5: kCameraLayout
 std::atomic<ULONGLONG> g_last_run{0};
 std::atomic<uintptr_t> g_input{0};
 std::atomic<bool> g_look_enabled{false};
+std::atomic<ULONGLONG> g_weapon_run{0};  // the mounted weapon's last update (x86)
 
 std::mutex g_pending_mutex;
 double g_pending_yaw = 0, g_pending_pitch = 0;  // radians, the game's signs
@@ -254,8 +278,14 @@ void add_turn(uintptr_t at) {
 void __cdecl before_integrate(uintptr_t input) {
     g_input.store(input, std::memory_order_release);
     g_last_run.store(GetTickCount64(), std::memory_order_release);
-    uint8_t look = 1;
-    const bool enabled = !g_layout->look_enabled || (mem::guarded_copy(&look, input + g_layout->look_enabled, 1) && look != 0);
+    bool enabled = true;
+    if (g_layout->look_enabled) {
+        uint8_t look = 0, free_look = 1;
+        const uintptr_t link = mem::rdp(input + g_layout->link), c = link ? mem::rdp(link + g_layout->link_camera) : 0;
+        mem::guarded_copy(&look, input + g_layout->look_enabled, 1);
+        if (c) mem::guarded_copy(&free_look, c + g_layout->free_look, 1);
+        enabled = look || !(free_look & 1);
+    }
     g_look_enabled.store(enabled, std::memory_order_release);
     add_turn(enabled ? angles_of(input) : 0);
 }
@@ -266,6 +296,21 @@ Integrator g_integrator_orig = nullptr;
 void __fastcall hooked_integrator(void* self, void* edx, float dt) {
     before_integrate(reinterpret_cast<uintptr_t>(self));
     g_integrator_orig(self, edx, dt);
+}
+
+// Game thread. C comes from the integrator's last input object, the player's own; after a load it may be gone: its link is
+// an object with a vtable of the game's.
+using WeaponUpdate = uintptr_t(__fastcall*)(void* self, void* edx, uintptr_t a, uintptr_t reset);
+WeaponUpdate g_weapon_orig = nullptr;
+uintptr_t __fastcall hooked_weapon(void* self, void* edx, uintptr_t a, uintptr_t reset) {
+    const uintptr_t input = g_input.load(std::memory_order_acquire);
+    const uintptr_t link = input && !uint8_t(reset) ? mem::rdp(input + kLayout.link) : 0;
+    if (const uintptr_t vtable = link ? mem::rdp(link) : 0; vtable && mem::in_module(vtable))
+        if (const uintptr_t c = mem::rdp(link + kLayout.link_camera)) {
+            g_weapon_run.store(GetTickCount64(), std::memory_order_release);
+            add_turn(c + kWeaponAngles);
+        }
+    return g_weapon_orig(self, edx, a, reset);
 }
 
 // The edi variant: every register and the stack as the game left them when the original runs.
@@ -371,9 +416,9 @@ public:
         if (live()) {
             f.in_game = true;
             f.view_id = 1;
-            f.target = "on-foot camera";
+            f.target = on_foot() ? "on-foot camera" : "mounted weapon";
 #if defined(GYRO4ALL_FC3_DIAG)
-            f.target = diag::turning();
+            if (!on_foot() && !on_weapon()) f.target = "free look";
 #endif
             if (auto z = zoom_fov()) f.zoom_fov = *z;
         } else if (cutscene()) {
@@ -400,7 +445,10 @@ public:
 
     std::string status_scene() const override {
         if (state_ != State::Hooked) return "Dunia: no camera integrator hooked";
-        return std::string("Dunia: ") + (live() ? "on-foot camera, input " : "no on-foot camera, last input ") +
+        return std::string("Dunia: ") +
+               (on_foot()     ? "on-foot camera, input "
+                : on_weapon() ? "mounted weapon, last input "
+                              : "no on-foot camera, last input ") +
                mem::module_offset(g_input.load(std::memory_order_acquire));
     }
 
@@ -545,6 +593,34 @@ private:
         return site;
     }
 
+    // The mounted weapon's update: 1.03's by its start, else the current build's from where it stores the angles; no gyro
+    // on mounted weapons without it.
+    void install_weapon(HMODULE game) {
+        const auto code = mem::code_sections(reinterpret_cast<uintptr_t>(game));
+        const auto find = [&](const char* pattern) {
+            std::vector<uint8_t> bytes, mask;
+            mem::parse_pattern(pattern, bytes, mask);
+            return mem::find_pattern(code, bytes.data(), mask.data(), bytes.size());
+        };
+        const auto starts = find(kWeaponPattern);
+        const auto stores = starts.empty() ? find(kWeaponStorePattern) : std::vector<uintptr_t>{};
+        uintptr_t update = starts.size() == 1 ? starts[0] : 0;
+        if (stores.size() == 1) update = virtual_function_at(reinterpret_cast<uintptr_t>(game), stores[0], 8);
+#if defined(GYRO4ALL_FC3_DIAG)
+        if (stores.size() == 1) diag::log_code(stores[0] - 0x600, stores[0] + 0x180);
+#endif
+        if (!update) {
+            log("dunia: mounted weapon update not found (%zu starts, %zu stores%s%s): no gyro on mounted weapons",
+                starts.size(), stores.size(), stores.size() == 1 ? ", no virtual function around " : "",
+                stores.size() == 1 ? mem::module_offset(stores[0]).c_str() : "");
+            return;
+        }
+        const bool hooked = hooks::hook_function(reinterpret_cast<void*>(update), reinterpret_cast<void*>(&hooked_weapon),
+                                                 reinterpret_cast<void**>(&g_weapon_orig));
+        log("dunia: mounted weapon update %s%s", mem::module_offset(update).c_str(),
+            hooked ? " hooked" : ": hook failed: no gyro on mounted weapons");
+    }
+
     // The main view's FOV: 1.03's builder and its main call site, else the current build's projection function and its
     // player camera call site; no zoom compensation without them (the turn still works).
     void install_zoom(HMODULE game) {
@@ -594,11 +670,13 @@ private:
 #endif
 
     static bool ran() { return GetTickCount64() - g_last_run.load(std::memory_order_acquire) < kLiveMs; }
+    static bool on_foot() { return ran() && g_look_enabled.load(std::memory_order_acquire); }
+    static bool on_weapon() { return GetTickCount64() - g_weapon_run.load(std::memory_order_acquire) < kLiveMs; }
     static bool live() {
 #if defined(GYRO4ALL_FC3_DIAG)
-        if (!ran()) return diag::off_foot();
+        if (!ran() && diag::free_look()) return true;
 #endif
-        return ran() && g_look_enabled.load(std::memory_order_acquire);
+        return on_foot() || on_weapon();
     }
     static bool cutscene() { return ran() && !g_look_enabled.load(std::memory_order_acquire); }
 
@@ -646,12 +724,13 @@ private:
         }
         log("dunia: camera integrator %s hooked", mem::module_offset(hits[0]).c_str());
         state_ = State::Hooked;
+        install_weapon(game);
         install_zoom(game);
 #if defined(GYRO4ALL_FC3_DIAG)
         diag::start(reinterpret_cast<uintptr_t>(game),
                     {[] { return g_input.load(std::memory_order_acquire); },
                      [] { return (g_projection_orig ? g_camera : g_last_view).load(std::memory_order_relaxed); },
-                     [] { return ran(); }, &add_turn});
+                     [] { return ran(); }, [] { return on_weapon(); }, &add_turn});
 #endif
 #else
         const uintptr_t slot = update_slot(game, find(kUpdatePattern), hits[0]);
