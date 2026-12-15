@@ -2496,6 +2496,14 @@ void test_illusion_camera() {
     for (uint32_t mode : {1u, 3u, 5u, 7u, 9u, 10u, 11u, 12u}) CHECK(is_aim_mode(mode));
     for (uint32_t mode : {0u, 2u, 4u, 6u, 8u, 13u, 14u, 15u, 0xFFFFFFFFu}) CHECK(!is_aim_mode(mode));
     CHECK(is_reference_mode(0) && is_reference_mode(2) && !is_reference_mode(8) && !is_reference_mode(9));
+    const auto item = [](const char* text) {
+        char raw[32] = {};
+        memcpy(raw, text, std::min(strlen(text), sizeof raw));
+        return item_name(raw);
+    };
+    CHECK(is_weapon(item("Remington 870")) && !is_weapon(item("Prazdne ruce")) && !is_weapon(item("")));
+    CHECK(item("Colt 1911") == "Colt 1911" && item("\x01junk").empty());
+    CHECK(item("0123456789abcdef0123456789abcdefXX") == "0123456789abcdef0123456789abcdef");  // no terminator: 32 bytes
     CHECK(wrap_pi(1.0f) == 1.0f && wrap_pi(-3.0f) == -3.0f);
     CHECK(std::fabs(wrap_pi(3.2f) - (3.2f - 6.2831853f)) < 1e-5f);
     CHECK(std::fabs(wrap_pi(-3.2f) - (6.2831853f - 3.2f)) < 1e-5f);
