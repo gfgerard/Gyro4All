@@ -22,8 +22,10 @@
 
 namespace gyro4all::writewatch {
 
-// DllMain (host_configure), when WriteWatch is set: starts the watcher thread.
-void start();
+// DllMain (host_configure), when WriteWatch is set: starts the watcher thread. module: an engine's diagnostic build starts
+// it itself: its requests are served without WriteWatch=on, and the stack scan looks for that module's code (a game
+// whose code is in a DLL) instead of the exe's.
+void start(uintptr_t module = 0);
 
 // An engine's named address for WriteWatch (e.g. "cam"), any thread, before or after start(). fn runs on the watcher
 // thread and returns the object's current address, 0 = none now. Up to 4 names.

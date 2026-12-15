@@ -19,9 +19,14 @@ if [ -f "$GYROLIB_SDK_X86/bin/gyrolib.dll" ] && [ -z "${REBUILD:-}" ]; then
     echo "have $GYROLIB_NAME Win32 SDK"; exit 0
 fi
 
-# A build folder is reused across GyroLib and SDL versions: drop it when its CMake cache belongs to another source.
+# A build folder is reused across GyroLib and SDL versions: drop it when its CMake cache belongs to another source, or
+# to a compiler that is gone (a Visual Studio update replaces the MSVC folder the cache names).
 fresh_build_dir() {  # build dir, source dir
-    grep -qxF "CMAKE_HOME_DIRECTORY:INTERNAL=$(cygpath -m "$2")" "$1/CMakeCache.txt" 2>/dev/null || rm -rf "$1"
+    grep -qxF "CMAKE_HOME_DIRECTORY:INTERNAL=$(cygpath -m "$2")" "$1/CMakeCache.txt" 2>/dev/null || { rm -rf "$1"; return; }
+    # The Visual Studio generator keeps the compiler's path in CMakeFiles/<cmake version>/CMakeCCompiler.cmake.
+    local cc
+    cc="$(sed -n 's/^set(CMAKE_C_COMPILER "\(.*\)")$/\1/p' "$1"/CMakeFiles/*/CMakeCCompiler.cmake 2>/dev/null | head -1)"
+    [ -z "$cc" ] || [ -f "$cc" ] || rm -rf "$1"
 }
 
 fetch_gyrolib_src

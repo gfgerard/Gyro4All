@@ -826,8 +826,8 @@ bool adopt_presented(IDXGISwapChain* sc) {
     ID3D10Device* d3d10 = nullptr;
     const char* api = nullptr;
     if (SUCCEEDED(sc->GetDesc(&desc)) && desc.OutputWindow)
-        api = SUCCEEDED(sc->GetDevice(IID_PPV_ARGS(&d3d11))) ? "D3D11"
-              : SUCCEEDED(sc->GetDevice(IID_PPV_ARGS(&d3d10))) ? "D3D10"
+        api = SUCCEEDED(sc->GetDevice(IID_PPV_ARGS(&d3d10))) ? "D3D10"  // first: see panel_main.cpp
+              : SUCCEEDED(sc->GetDevice(IID_PPV_ARGS(&d3d11))) ? "D3D11"
                                                                : nullptr;
     if (d3d11) d3d11->Release();
     if (d3d10) d3d10->Release();
@@ -846,8 +846,8 @@ void on_other_swapchain(IUnknown* created, HWND hwnd) {
     if (!created || FAILED(created->QueryInterface(IID_PPV_ARGS(&sc)))) return;
     ID3D11Device* d3d11 = nullptr;
     ID3D10Device* d3d10 = nullptr;
-    const char* api = SUCCEEDED(sc->GetDevice(IID_PPV_ARGS(&d3d11))) ? "D3D11"
-                      : SUCCEEDED(sc->GetDevice(IID_PPV_ARGS(&d3d10))) ? "D3D10"
+    const char* api = SUCCEEDED(sc->GetDevice(IID_PPV_ARGS(&d3d10))) ? "D3D10"  // first: see panel_main.cpp
+                      : SUCCEEDED(sc->GetDevice(IID_PPV_ARGS(&d3d11))) ? "D3D11"
                                                                        : nullptr;
     if (d3d11) d3d11->Release();
     if (d3d10) d3d10->Release();
@@ -1712,6 +1712,7 @@ void install_legacy(bool native) {
 // Direct3DCreate9; Postal 2's OpenGLDrv.dll gets gdi32's SwapBuffers through Core.dll. The game modules' GetProcAddress hands out the same hooks the import tables get.
 using GetProcAddress_t = FARPROC(WINAPI*)(HMODULE, LPCSTR);
 GetProcAddress_t g_get_proc = nullptr;
+bool g_get_proc_d3d9_only = false;  // the DXGI factory comes from the system vtable hook: only D3D9's lookups are ours
 
 struct RuntimeExport {
     const char* dll;
@@ -1751,6 +1752,7 @@ FARPROC WINAPI hk_get_proc_address(HMODULE module, LPCSTR name) {
     if (!real || !module || IS_INTRESOURCE(name)) return real;
     for (RuntimeExport& e : g_runtime_exports) {
         if (std::strcmp(name, e.function) != 0 || module != GetModuleHandleA(e.dll)) continue;
+        if (g_get_proc_d3d9_only && std::strcmp(e.dll, "d3d9.dll") != 0) continue;
         void* hook = e.hook;
         if (hook) {
             if (!*e.original) *e.original = reinterpret_cast<void*>(real);
@@ -1798,6 +1800,13 @@ bool loads_graphics_api_itself() {
     return true;
 }
 
+void hook_get_proc_address(bool after_startup) {
+    void* hook = reinterpret_cast<void*>(&hk_get_proc_address);
+    void** original = reinterpret_cast<void**>(&g_get_proc);
+    if (after_startup) hooks::add_after_startup("kernel32.dll", "GetProcAddress", hook, original);
+    else hooks::add("kernel32.dll", "GetProcAddress", hook, original);
+}
+
 }  // namespace
 
 void install(const std::wstring& settings_path, bool late, bool get_proc_after_startup) {
@@ -1840,6 +1849,11 @@ void install(const std::wstring& settings_path, bool late, bool get_proc_after_s
             system_factory ? "OverlayFactory=system"
             : loads_api    ? "the game imports no graphics API (it loads DXGI itself)"
                            : "protected exe");
+        // The D3D DLL such a game loads may be d3d9.dll (Call of Juarez: Gunslinger): its Direct3DCreate9 lookup.
+        if (loads_api) {
+            g_get_proc_d3d9_only = true;
+            hook_get_proc_address(get_proc_after_startup);
+        }
         return;
     }
     // Registered for every game module; in modular builds the RHI module loads later and is patched then.
@@ -1854,14 +1868,9 @@ void install(const std::wstring& settings_path, bool late, bool get_proc_after_s
     // function's address in it: with our hook already there it found nothing and BepInEx never started (Tainted Grail).
     // Ours then goes in after the loader's, in front of it; the game's run-time lookups come later (Firewatch and Outer
     // Wilds get D3D11CreateDevice that way, and the panel with it).
-    if (get_proc_after_startup) {
-        hooks::add_after_startup("kernel32.dll", "GetProcAddress", reinterpret_cast<void*>(&hk_get_proc_address),
-                                 reinterpret_cast<void**>(&g_get_proc));
+    hook_get_proc_address(get_proc_after_startup);
+    if (get_proc_after_startup)
         log("overlay: a mod loader next to the game takes GetProcAddress at start: our hook on it goes in after start-up");
-    } else {
-        hooks::add("kernel32.dll", "GetProcAddress", reinterpret_cast<void*>(&hk_get_proc_address),
-                   reinterpret_cast<void**>(&g_get_proc));
-    }
     if (no_streamline) g_sl_mode = -1;
     else if (!watch_streamline()) log("overlay: cannot watch DLL loads: Streamline's factory not available to the panel");
     log("overlay: enabled (%s); DXGI factory hooks registered%s", why.c_str(),

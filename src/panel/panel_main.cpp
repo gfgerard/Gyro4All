@@ -450,8 +450,10 @@ int32_t api_dxgi_present(void* swapchain, uint32_t color_space) {
         IUnknown* device = nullptr;
         api = -1;
         if (SUCCEEDED(sc->QueryInterface(__uuidof(IDXGISwapChain), reinterpret_cast<void**>(&dxgi)))) {
-            if (SUCCEEDED(dxgi->GetDevice(__uuidof(ID3D11Device), reinterpret_cast<void**>(&device)))) api = 11;
-            else if (SUCCEEDED(dxgi->GetDevice(__uuidof(ID3D10Device), reinterpret_cast<void**>(&device)))) api = 10;
+            // D3D10 first: Windows' D3D10 devices answer for ID3D11Device too, and a panel drawn that way doesn't show
+            // (Call of Juarez DX10); D3D11 devices don't answer for ID3D10Device.
+            if (SUCCEEDED(dxgi->GetDevice(__uuidof(ID3D10Device), reinterpret_cast<void**>(&device)))) api = 10;
+            else if (SUCCEEDED(dxgi->GetDevice(__uuidof(ID3D11Device), reinterpret_cast<void**>(&device)))) api = 11;
             if (device) device->Release();
             dxgi->Release();
         }

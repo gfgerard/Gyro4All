@@ -80,6 +80,20 @@ Per view, under the panel's **Smoothing** expander (shown with Smoothing Off too
 | Small movement stabilization | `context.<id>.gyro.tightening_dps` | 0-10 deg/s, 0 = off | Scales motion below that speed down. Works with Smoothing Off since GyroLib 1.4.0. |
 | Gyro speed deadzone | `context.<id>.gyro.speed_deadzone_dps` | 0-10 deg/s, 0 = off | Stops the camera at or below that speed, like Steam Input's Gyro Speed Deadzone (GyroLib 1.4.0). |
 
+### Trigger damping
+
+Pulling a trigger to shoot jolts the controller, and the gyro turns that jolt into aim. Per view, under the panel's **Smoothing**
+expander, shown while the controller reports its triggers:
+
+| Panel name | `gyrolib.ini` key | Values | Meaning |
+|---|---|---|---|
+| Trigger damping | `context.<id>.gyro.trigger_damping` | 0 off (default), 1 left, 2 right, 3 either | The trigger that slows the gyro. |
+| Damping timing | `context.<id>.gyro.trigger_damping_mode` | 0 while the trigger moves (default), 1 light press, 2 full press | 0 slows the gyro only while you press or release the trigger, so full-auto fire and aiming with a held trigger keep full speed. 1 and 2 work like Steam Input's Trigger Press Mouse Dampening: while the trigger is past 10% or 95%. |
+| Damping amount | `context.<id>.gyro.trigger_damping_percent` | 0-100%, default 50 | How much the gyro slows. 100% stops it. |
+
+In every mode the damping stays full for 60 ms after the last trigger movement or release, then fades out over 100 ms.
+It doesn't change Steam Input's own mouse output (the "Steam Input mouse" row): Steam has its own trigger dampening for that.
+
 ### Settings panel (F10)
 
 - **GyroLib's panel** (`F10` by default): sensitivity, activation button or trigger, invert axes, smoothing and more,
@@ -245,6 +259,13 @@ per-view **"Steam Input mouse"** row, shown while the selected controller is und
   mouse emulation (DS4Windows, AutoHotkey) is blocked too.
 - A game that reads Steam's gyro through its own Steam Input actions (Days Gone) gets no mouse to block: turn the gyro
   off in its Steam layout instead.
+- **Under Wine / Proton (SteamOS, Steam Deck, Linux):** Steam Input's mouse is a Linux device there, and Wine hands it to
+  the game as ordinary hardware motion from its single mouse device, the same one a physical mouse comes through. So
+  while Block or Convert acts, **every** relative mouse motion counts as Steam's: a physical mouse doesn't move the
+  game (Block) or turns the camera like Steam's (Convert). Buttons and the wheel still pass. It acts only while the game
+  is in front (Alt+Tab or minimizing lets the mouse go) and never while a panel is open, so a physical mouse and the
+  trackpad move the panel's cursor. To play with a physical mouse and a controller under Steam Input, choose Pass
+  through. The log says `blocked (Block; Wine: every relative mouse motion)`.
 
 ### Zoom compensation
 
@@ -1112,6 +1133,9 @@ Find the line you see (or the symptom) in the group it belongs to:
 | `gyro: automatic calibration N, during play residual limit R deg/s, time constant T s, manual reference limit M deg/s` | At start: GyroLib's automatic calibration mode (0 off, 1 menus only, 2 any time) and its limits (see [Automatic calibration](#automatic-calibration)). A drift that comes back while playing with a worn controller: raise Active drift limit (see TROUBLESHOOTING). |
 | `gyro: the reopened controller has no calibration (bias 0 0 0): gyrolib.ini loaded again for its saved one (result N)` | The controller was reopened (another USB port, a Bluetooth drop) and GyroLib gave it no bias, so the camera would drift at the sensor's own offset. Gyro4All loads `gyrolib.ini` again for the saved manual calibration. |
 | `gyro: calibration restored after the reopen: bias=(...)` / `calibration still missing after the reopen` (with a notice) | Whether that brought the calibration back. If it didn't, recalibrate with the controller lying still. `kept its calibration`: nothing to do. |
+| `gyro: Wine: PROTON_ENABLE_HIDRAW=... \| SDL_GAMECONTROLLER_IGNORE_DEVICES=... \| SteamVirtualGamepadInfo=... \| SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD=...` | Under Wine/Proton, the launch environment that decides which controllers reach the game (`unset`, `empty` or the value). |
+| `gyro: Wine: Steam's virtual pad joined with the Steam Deck's own controller (one controller in the panel)` or `... with the Steam Controller itself ...` / `... with the classic Steam Controller itself ...` | Under Wine/Proton, with the real controller reaching the game through `PROTON_ENABLE_HIDRAW` (the Deck's `0x28DE/0x1205`; a Steam Controller's own ID, e.g. `0x28DE/0x1303` over Bluetooth), Gyro4All joins it with Steam's virtual pad for it: one controller, with its gyro and the Steam Input mouse row. |
+| `xinput: Wine: slots 0x... (bit per slot) hidden from the game ...` | Under Wine/Proton with `PROTON_ENABLE_HIDRAW`, the real Valve controller is also a second XInput controller next to Steam's virtual pad; the game is told that slot isn't connected, so it gets each press once, through Steam's layout. |
 | `gyro: Steam Input reader started (the game's steam_api64.dll)` | The game uses Steam: GyroLib also reads the controller's gyro through the game's own Steam Input (it borrows the game's Steam service and changes nothing in it). This is how the gyro works when Steam Input hides the controller and the game reads Steam Input itself (Monster Hunter Wilds). `Steam Input reader: unavailable` is normal while Steam Input has no controller. |
 | `settings: SensorPacing=1 (...): motion played back in sensor time, delay automatic` (or `delay N ms`, `SensorPacing=0`) | [Sensor-time pacing](#sensor-time-pacing)'s settings, at start and when `Gyro4All.ini` or the profile is saved with a change. |
 | `status: sensor pacing: delay D ms (automatic), N frames paced, P% past the last report (extrapolated), B left to GyroLib's burst delivery, S stalls` | Every 30 s while the gyro turns. D: how far behind each frame the motion is played. P: the frames whose time came after the last report read (its rate carried forward). B: frames turned as GyroLib gave them, while it spreads a Bluetooth controller's bursts itself. S: game stalls (a frame over 100 ms), whose turn goes out at once. |
@@ -1168,7 +1192,7 @@ Find the line you see (or the symptom) in the group it belongs to:
 | The panel doesn't open | Look for `overlay:` lines (DX11/DX10/DX9 games: also `panel:` lines, e.g. `panel: captured D3D11 swapchain ...`, `panel: D3D11 renderer ready ...`, `panel: no frame presented for N ms: panel closed`). Try from the game's pause menu. As a fallback, edit `gyrolib.ini` directly. |
 | `overlay: Present chain (call N): called from <module>; slot 8 ...; our original <module> (starts with a jump to ...)` | D3D10/D3D11 games: who presents through the panel's hook, logged three times per session. A jump at the start of the original is another overlay's inline hook (RivaTuner's on `dxgi.dll`'s Present), which runs after the panel; a slot that no longer holds our hook was rewritten by another module. Useful when another overlay misbehaves with Gyro4All. |
 | Double motion | Steam Input or another tool also turns the gyro into mouse. In the F10 panel, set "Steam Input mouse" to Block (or Convert movement): see [Steam Input mouse](#steam-input-mouse-block--convert-movement). |
-| `steam mouse: blocked (Block) (view N)` / `converted (Convert movement)` / `passes through (<why>)` | What happens to Steam Input's mouse, per the panel's "Steam Input mouse" row for view N (DX12 games included). |
+| `steam mouse: blocked (Block) (view N)` / `converted (Convert movement)` / `passes through (<why>)` | What happens to Steam Input's mouse, per the panel's "Steam Input mouse" row for view N (DX12 games included). Under Wine/Proton it adds `Wine: every relative mouse motion` (a physical mouse's too), and `passes through (Wine: a panel has the mouse)` while a panel is open. |
 | `steam mouse: in the last 10 s, N injected mouse motions blocked, M injected Raw Input packets emptied` | Every 10 s while Block or Convert acts: N motions stopped before they moved the cursor, M Raw Input packets emptied before the game read them. |
 | `steam mouse: in the last 10 s, N injected WM_INPUT messages kept from the game` | Every 10 s while Block or Convert acts: N Raw Input messages with only Steam's motion taken from the game's message queue (the game pumps with PeekMessage). |
 | `steam mouse: Raw Input reads hooked (... GetRawInputData ok/failed, ... GetRawInputBuffer ok/failed)` | `failed` on either: Block still stops the cursor, but a game that reads Raw Input or DirectInput still gets Steam's motion. |
@@ -1210,6 +1234,7 @@ Find the line you see (or the symptom) in the group it belongs to:
 | Line | Meaning |
 |---|---|
 | `xinput trace: ...` | `XInputTrace=1`: every module that calls XInput, and whether the game loads Windows.Gaming.Input, GameInput or DirectInput. |
+| `trigger trace: R2 held 1.84 s; after the first 200 ms 0.951-0.972 (range 2.1%), 0 moves of 3% or more` | `TriggerTrace=1`: one line per trigger hold (past 10%, until under 7.5%). After the pull (first 200 ms), how far the held trigger moved on its own (adaptive trigger effects, vibration, the finger). Moves of 3% or more restart GyroLib's trigger damping in its "while the trigger moves" mode, so with 0 moves a held trigger stops dampening after 160 ms. |
 | `motion-trace.csv` (`MotionTrace=1`) | A per-frame trace next to the log. `F` lines: GyroLib's raw yaw/pitch, the last two the paced turn. `B` lines: GyroLib's bias, 10 times a second. `M` lines mark each press of F9 (a notice confirms it). `K,x,y,yaw,pitch,used` lines: the stick fallback's deflection, the camera's turn, and which axes the learner took (with `StickFallbackTest=1` the trace starts with the fallback). For a drift report, set `MotionTrace=` to a long session in seconds (about 170 MB per hour), press F9 when the view slides, then run `tools/motion_trace_drift.py` on the file. |
 | `dinputpad: the game reads controller VID:PID with GetDeviceState (N bytes, ...) into 0x... (...), called from <module>+0x... (thread ...)` | Each place the game reads a DirectInput controller from, once: the call site in the game's code, the buffer (static, heap or `on the caller's stack`) and its data format. The last `GetDeviceState` buffer is WriteWatch's `di` address (below). |
 | `writewatch: armed on 0x... in N threads`, `writewatch: writer <module>+0x... (thread ...)` | WriteWatch, for finding the source of a camera value (off by default; details below). |

@@ -15,6 +15,8 @@ case "${ARCH:-x64}" in
   x86) SDK="$GYROLIB_SDK_X86"; BUILD="$ROOT/build/Gyro4All-x86"; SUFFIX="-x86" ;;
   *) echo "ARCH=${ARCH}: x64 or x86"; exit 1 ;;
 esac
+# Far Cry 3's diagnostic build (tools/build-gyro4all.sh): its own zip name, SHA256SUMS.txt left to the releases.
+if [ "${FC3_DIAG:-0}" = 1 ]; then BUILD="$BUILD-fc3diag"; RELEASE_NAME="${RELEASE_NAME:-Gyro4All-FC3-diagnostic}"; fi
 VERSION="$(sed -nE 's/^project\(Gyro4All VERSION ([0-9.]+).*/\1/p' "$ROOT/src/CMakeLists.txt")"
 [ -n "$VERSION" ] || { echo "no version in project() of src/CMakeLists.txt"; exit 1; }
 
@@ -57,6 +59,11 @@ with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             z.write(p, os.path.relpath(p, src).replace(os.sep, "/"))
 EOF
 rm -rf "$STAGE"
+if [ "${FC3_DIAG:-0}" = 1 ]; then
+    echo "diagnostic: build/release/$NAME.zip"
+    sha256sum "$OUT/$NAME.zip" | cut -d' ' -f1
+    exit 0
+fi
 # The checksum users compare with Get-FileHash or sha256sum -c (sha256sum's format: hash, two spaces, file name).
 # One line per zip of this name (x64 and x86): this zip's line replaces its old one, other names' lines are dropped.
 python -I - "$(cygpath -w "$OUT/$NAME.zip")" "$(cygpath -w "$OUT/SHA256SUMS.txt")" "$BASE" <<'EOF'
