@@ -1,0 +1,20 @@
+# Builds every pull request to main, and every new push to one, with build.yml: x64 and x86, unit tests and packaging.
+# Publishes nothing; the zips are the run's artifact "gyro4all-release".
+# Keep the trigger "pull_request", not "pull_request_target": that one would give a fork's code this repository's secrets.
+name: PR
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to the same pull request cancels the build of the previous one.
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml

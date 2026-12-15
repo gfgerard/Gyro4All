@@ -205,8 +205,9 @@ Key rules:
 - To update GyroLib: bump `GYROLIB_VERSION` and `GYROLIB_COMMIT` (and `GYROLIB_REPO` if it moves) in
   `tools/gyrolib-sdk.sh`, run `tools/fetch-deps.sh`, rebuild, and redeploy (users keep their `gyrolib.ini`).
 - CI (`.github/workflows/`): `build.yml` (reusable: fetch-deps, build, unit tests, package on `windows-2025`),
-  `release.yml` (manual) and `nightly.yml` (03:00 UTC, rolling `nightly` prerelease, skipped when the default branch
-  hasn't changed). The runners build with their own Visual Studio, not the one on the dev PC.
+  `pr.yml` (every pull request to `main` and each push to one; publishes nothing), `release.yml` (manual) and
+  `nightly.yml` (03:00 UTC, rolling `nightly` prerelease, skipped when the default branch hasn't changed). The runners
+  build with their own Visual Studio, not the one on the dev PC.
 
 ## Releases
 
