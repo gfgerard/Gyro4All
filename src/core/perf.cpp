@@ -5,7 +5,9 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <mutex>
+#include <string>
 #include <vector>
 
 namespace gyro4all::perf {
@@ -43,22 +45,23 @@ void report() {
         std::lock_guard lock(g_mutex);
         for (int c = 0; c < Count; ++c) windows[c].swap(g_samples[c]);
     }
-    char line[768];
-    int n = 0;
+    std::string line;
     for (int c = 0; c < Count; ++c) {
         auto& v = windows[c];
         if (v.empty()) {
-            n += std::snprintf(line + n, sizeof(line) - n, " %s: -", kNames[c]);
+            line += std::string(" ") + kNames[c] + ": -";
             continue;
         }
         double sum = 0;
         for (float x : v) sum += x;
         std::sort(v.begin(), v.end());
         const float p99 = v[std::min(v.size() - 1, size_t(v.size() * 0.99))];
-        n += std::snprintf(line + n, sizeof(line) - n, " %s: n=%zu avg=%.1fus p99=%.1fus max=%.1fus", kNames[c],
-                           v.size(), sum / v.size(), p99, v.back());
+        char part[256];
+        std::snprintf(part, sizeof(part), " %s: n=%zu avg=%.1fus p99=%.1fus max=%.1fus", kNames[c], v.size(),
+                      sum / v.size(), p99, v.back());
+        line += part;
     }
-    log("perf:%s", line);
+    log("perf:%s", line.c_str());
 }
 
 }  // namespace gyro4all::perf

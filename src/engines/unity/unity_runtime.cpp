@@ -3,6 +3,7 @@
 #include "log.hpp"
 #include "mem.hpp"
 
+#include <cstddef>
 #include <cstring>
 #include <unordered_set>
 
@@ -448,7 +449,7 @@ const wchar_t* Runtime::string_chars(const void* object, int& length) const {
     // MonoString and Il2CppString: the object header, an int32 length, then the characters (mono_string_chars is
     // rcx+0x14 in an x64 game's own runtime; +0x0C on x86).
     constexpr int kChars = kObjectHeader + 4;
-    const char* data = static_cast<const char*>(object);
+    const auto* data = static_cast<const std::byte*>(object);
     std::memcpy(&length, data + kObjectHeader, sizeof(length));
     if (length < 0 || length > 1 << 20) return nullptr;
     return reinterpret_cast<const wchar_t*>(data + kChars);
