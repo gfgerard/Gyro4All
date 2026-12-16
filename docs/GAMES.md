@@ -167,15 +167,4 @@
 
 ## Games and engines to be tested next
 
-Engine versions from [PCGamingWiki](https://www.pcgamingwiki.com/). Not supported yet. A game moves up to [Supported games](#supported-games) once it is confirmed working.
-
-Apart from the list below, games with [open requests](https://github.com/gfgerard/Gyro4All/issues) will be also addressed:
-
-| Game | Engine | Arch | Year | Notes |
-|---|---|---|---|---|
-| Halo: Campaign Evolved | Unreal Engine 5 | x64 | 2026 |
-| Borderlands 3 | Unreal Engine 4 | x64 | 2019 |
-| Kingdom come deliverance II | CryEngine V | x64 | 2025 |
-| SOMA | HPL Engine | x64 | 2015 | |
-| Far Cry 6 | Dunia 2 | x64 | 2021 | |
-| Resident Evil Revelations / Revelations 2 | MT Framework | x86 | 2012 / 2015 | |
+Games requested in [open requests](https://github.com/gfgerard/Gyro4All/issues) will be addressed next.
