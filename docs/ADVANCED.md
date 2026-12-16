@@ -105,7 +105,8 @@ It doesn't change Steam Input's own mouse output (the "Steam Input mouse" row): 
   it folds, so only one of them follows the controller.
   - It edits live: the XInput emulation mode, native flick stick, stick camera and the zoom-compensation FOV. They are
     saved to `Gyro4All.ini`; a setting that needs a restart or a save says so.
-  - It follows the language picked in GyroLib's panel (English, French, German, Spanish, Italian or Portuguese).
+  - It follows the language picked in GyroLib's panel (English, French, German, Spanish, Italian, Portuguese, Russian
+    or Simplified Chinese).
   - The same window appears in the panel of non-DX12 games.
 
 **What Gyro4All adds to GyroLib's features.** Some GyroLib features need the mod to hook the game in a specific way.

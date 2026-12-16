@@ -741,12 +741,21 @@ void log_wine_environment() {
 // The panel language matching Windows' display language, for a first start (no gyrolib.ini yet): GyroLib's languages
 // only, English for any other. A saved gyrolib.ini keeps the player's own choice (its ui.language overrides this).
 const char* windows_language() {
-    switch (PRIMARYLANGID(GetUserDefaultUILanguage())) {
+    const LANGID language = GetUserDefaultUILanguage();
+    switch (PRIMARYLANGID(language)) {
     case LANG_FRENCH: return "fr";
     case LANG_GERMAN: return "de";
     case LANG_SPANISH: return "es";
     case LANG_ITALIAN: return "it";
     case LANG_PORTUGUESE: return "pt";
+    case LANG_RUSSIAN: return "ru";
+    case LANG_CHINESE:  // Simplified only: GyroLib has no Traditional Chinese
+        switch (SUBLANGID(language)) {
+        case SUBLANG_NEUTRAL:
+        case SUBLANG_CHINESE_SIMPLIFIED:
+        case SUBLANG_CHINESE_SINGAPORE: return "zh-CN";
+        default: return "en";
+        }
     default: return "en";
     }
 }

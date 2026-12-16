@@ -233,9 +233,9 @@ int32_t api_create(gl_context* ctx, void* hwnd, g4a_log_fn log_fn, const g4a_set
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;  // no imgui.ini in the game folder (nor reading another ImGui user's)
     io.LogFilename = nullptr;
-    // As GyroLib's demo integrates this panel: its scalable default font, keyboard and gamepad navigation, and the
+    // As GyroLib's demo integrates this panel: its fonts (Latin, Cyrillic, Chinese), keyboard and gamepad navigation, and the
     // game owns the OS cursor.
-    io.Fonts->AddFontDefaultVector();
+    gl_panel_add_fonts();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad |
                       ImGuiConfigFlags_NoMouseCursorChange;
     ImGui::StyleColorsDark();

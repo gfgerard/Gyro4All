@@ -3,6 +3,26 @@
 Goal: DualSense gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-16: Russian and Simplified Chinese (GyroLib fork and Gyro4All)
+
+- GyroLib, branch `translations-zh-ru`: `localization/ru.json` and `zh-CN.json`, language codes `ru` and `zh-CN`.
+- ImGui's embedded vector font (ProggyForever, minimal) has Latin only. New `gl_panel_add_fonts()` (`panel.h`,
+  `src/detail/panel_fonts.hpp`) merges `consola.ttf` (Cyrillic, scale 1.06) and `msyh.ttc` (Chinese, scale 1.18) from the
+  Windows font folder, mapped read-only instead of loaded (msyh.ttc is 19 MB); fallbacks `cour.ttf`/`arial.ttf` and
+  `msyh.ttf`/`simhei.ttf`/`simsun.ttc`. Segoe UI looked too small next to the embedded font. The language list hides a
+  language whose glyphs the font lacks. GyroLib's DX12 overlay and `gyro4all.dll` both use it.
+- Gyro4All: both languages in `settings_text.hpp` and `notice_text.hpp` (eight columns). Windows' display language picks
+  them on a first start; Traditional Chinese keeps English. Chinese notices use `Microsoft YaHei UI`, because Windows'
+  font substitution for Segoe UI may give Japanese glyphs.
+- `gyro4all.dll` calls `gl_panel_add_fonts()`, so Gyro4All needs at least GyroLib `ece2eab` (pinned in
+  `tools/gyrolib-sdk.sh`).
+- `tools/generate_localization.ps1` needs PowerShell 7; the catalog was generated with a script that reproduces its
+  output byte for byte for the six older languages.
+- Checked: GyroLib tests x64 57 of 57 and x86 49 of 49 (they include the glyphs of every text), Gyro4All built and its
+  tests passed on x64 and x86 against that GyroLib, both windows rendered offscreen. Not tested in game, nor under
+  Wine/Proton (which fonts it has there decides whether the languages are offered). The translations have had no native
+  review.
+
 ## 2026-12-16: Sunset Overdrive (Steam), a fourth layout of the Insomniac module
 
 - **Works in game** on foot and on rails (DualSense, 64-byte input reports as over USB, Steam Input off, `winmm.dll`): 99% of
