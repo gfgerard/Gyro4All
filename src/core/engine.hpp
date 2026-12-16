@@ -178,6 +178,9 @@ public:
     // up, yaw right; any zero), and which camera they belong to (any value that changes with it). For the stick fallback
     // (stick_fallback.hpp): false = this view can't be read, no fallback for it.
     virtual bool view_angles(double& /*pitch*/, double& /*yaw*/, uintptr_t& /*camera*/) { return false; }
+    // The yaw (degrees, right) in those angles that the game turned the view by itself since the last frame (its own
+    // camera steering), where the engine can read it: without it, steering against the gyro looks like undone writes.
+    virtual double game_yaw_turn() const { return 0; }
     // The engine reports menus and pauses (EngineFrame in_game/paused/cursor/view_id). False: GyroLib's "menus only"
     // automatic calibration would never run, so the core makes it "any time".
     virtual bool sees_menus() const { return true; }

@@ -289,6 +289,7 @@ Missing or invalid values bypass compensation for that update.) Where the FOV co
 | Glacier (007 First Light) | None: its orbit and transition cameras have no known FOV source, so its view declares no zoom support. |
 | Illusion (Mafia II: Definitive Edition) | The player camera state's current FOV (and the cover camera state's in cover), converted from horizontal with the game window's client aspect. Without `ZoomReferenceFOV=`, the unzoomed reference is the last settled FOV of a camera mode that neither aims nor sprints. |
 | Fusion (Mafia: Definitive Edition) | The camera's on-screen FOV, converted from horizontal with the game window's client aspect. Without `ZoomReferenceFOV=`, the unzoomed reference is the last FOV that stood still on foot without aiming. |
+| Insomniac (Ratchet & Clank: Rift Apart, Sunset Overdrive) | The view's FOV, converted from horizontal with the game window's client aspect. Without `ZoomReferenceFOV=`, the unzoomed reference is the widest FOV held for 2 seconds; in Sunset Overdrive, the game's own on-foot FOV (a wider view counts as unzoomed). |
 
 Other engine modules report the FOV where they found the game's own. Where nothing is reported, [manual
 zoom](#manual-zoom-games-whose-fov-gyro4all-cant-read) describes the game's zoom instead.

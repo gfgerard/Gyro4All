@@ -3,6 +3,40 @@
 Goal: DualSense gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-16: Sunset Overdrive (Steam), a fourth layout of the Insomniac module
+
+- **Works in game** on foot and on rails (DualSense, 64-byte input reports as over USB, Steam Input off, `winmm.dll`): 99% of
+  90-94 camera updates/s turned, no stick fallback in a 25-minute session. Aiming zoom and the turret camera are untested.
+- `Sunset.exe`, build 3373500: x64, D3D11, timestamp `0x5C096926`, image size `0x4D3D400`, entry point `0x23147E8`. Its code
+  is encrypted on disk (.text entropy 7.96) and still is in `DllMain`, so the module checks the code bytes on the first
+  frame. RTTI is readable. The protector wasn't identified: only data is read and written, no debugger and no code hooks.
+- Views: an older flat `CameraSystem` (`exe+0x37ABED0`), no node tree: records at `+0x8` (stride `0x120`), count `+0x18`.
+  Record: camera actor handle `+0`, 4x4 transform `+0xA8`, horizontal FOV `+0x108` (radians). Actor pool `exe+0x4278FD0`,
+  count `exe+0x4278FEC`, stride `0xA0`, generation `+0x10`.
+- Mover: `Camera2::StrafeCameraMover` (vtable `exe+0x24E3380`): yaw `+0x260`, pitch `+0x264` (radians, down positive), turn
+  speed `+0x268`/`+0x26C`, pitch limits `+0x270`/`+0x274`. `TurretCameraMover` is `exe+0x24E3298`.
+- A camera actor's components are in a hash table (`+0x80`, size `+0x88`) in some runs and only in the flat list (`+0x68`,
+  count `+0x70`) in others. The list has each component once, under its own class: looking for `LookCameraMover` there found
+  nothing (`view=none` for a whole session), so the mover is recognized by its vtable.
+- Game time `exe+0x427CE88` (double, stops in pause), frame time `exe+0x427CEA8` (double), frame counter `exe+0x427CEB0`.
+- Zoom: `FieldOfViewStand` `exe+0x3B42718` (69 degrees, 0 until a level loads) is the reference. Grinding and bouncing
+  widen the view to `FieldOfViewTraversal` `exe+0x3B42780` (77): a view wider than on foot counts as unzoomed.
+- Weapon wheel: HUD `*(exe+0x420F1C8)`, its quickSelectManager at `+0x1528` (starts with a pointer back to the HUD), open
+  byte at `+0xC` of it. Set by the function that calls `OpenQuickselect`, cleared by the `CloseQuickselect` one.
+- False stick fallbacks: the game keeps the writes, but adds its own turn (`+0x268` x frame time, measured within a few
+  thousandths of a degree), which against a slow gyro turn looked like undone writes. New `Engine::game_yaw_turn()`, which
+  the detector subtracts; only this layout reports it. Angles are read from the mover, because the view adds shakes.
+- Automatic turns, stopped by the stick (mover input `+0x224`/`+0x228`) but not by direct writes:
+  - `FollowModifierFollower` (vtable `exe+0x24E23B8`): back behind the player 0.5 s (`+0xCC`) after the last input. It waits
+    until the game time at `+0x10C`.
+  - `FollowModifierTargetFacing` (vtable `exe+0x24E20F8`): added while grinding, it follows the rail at full weight and the
+    follower doesn't run. The follower derives from it, so its entry hides this one in the hash table: only the flat list has it.
+    Start delay `+0x98`, start time `+0x9C`, turn speed `+0x7C`/`+0x80`, `+0xC1` = input cancels it, `+0xC2` = it goes on
+    during input.
+  - The module holds both for 0.5 s after each gyro turn through those times, and leaves alone a TargetFacing the stick
+    couldn't stop. Holding the follower alone changed nothing on rails.
+  - `FollowModifierTargetSettle` and `FollowModifierPitchSettle` exist too; not seen on the player's camera, not handled.
+
 ## 2026-12-15: RDR wagon Gatling gun
 
 - Its camera isn't an orbit camera: object named `Gatling_Camera` (name at `+0x150`, vtable `exe+0x1c58d18`), yaw

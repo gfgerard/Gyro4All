@@ -227,6 +227,100 @@ void test_insomniac_camera(const insomniac::CameraLayout& layout, const insomnia
     CHECK(!insomniac::active_camera(image, layout, read).mover);
 }
 
+// Sunset Overdrive: one record per view in a flat array, its camera actor's handle first.
+void test_insomniac_view_array() {
+    constexpr insomniac::CameraLayout layout = insomniac::kSunsetOverdriveCamera;
+    constexpr uintptr_t image = 0x140000000, views = image + 0x37ABED0;
+    constexpr uintptr_t record = 0x30000, pool = 0x40000, mover = 0x50000, components = 0x60000;
+    constexpr uintptr_t actor = pool + 0xA0 * 2;
+    std::unordered_map<uintptr_t, uint64_t> memory{
+        {views + 8, record}, {views + 0x18, 1}, {record, 0x00300002}, {image + 0x4278FD0, pool}, {image + 0x4278FEC, 3},
+        {actor + 0x10, 3}, {actor + 0x88, 0}, {actor + 0x68, components}, {actor + 0x70, 1},
+        {components, image + 0x3C8DD30}, {components + 8, mover}, {mover, image + 0x24E3380},
+    };
+    const auto read = [&memory](uintptr_t address, auto& out) {
+        const auto it = memory.find(address);
+        if (it == memory.end()) return false;
+        std::memcpy(&out, &it->second, sizeof out);
+        return true;
+    };
+    const auto camera = insomniac::active_camera(image, layout, read);
+    CHECK(camera.mover == mover);
+    CHECK(camera.node == record);
+    CHECK(camera.actor_handle == 0x00300002);
+    CHECK(camera.actor == actor);
+    memory[components] = image + 0x3C8DB10;  // the list has StrafeCameraMover under its own class, not LookCameraMover's
+    CHECK(insomniac::active_camera(image, layout, read).mover == mover);
+    memory[mover] = image + 0x24E1170;  // another component
+    CHECK(!insomniac::active_camera(image, layout, read).mover);
+    memory[mover] = image + 0x24E3380;
+    memory[views + 0x18] = 2;  // split views
+    CHECK(!insomniac::active_camera(image, layout, read).mover);
+    memory[views + 0x18] = 1;
+    memory[record] = 0;  // title screen: no camera actor
+    CHECK(!insomniac::active_camera(image, layout, read).mover);
+
+    constexpr uintptr_t hud = 0x70000;
+    CHECK(!insomniac::weapon_wheel_open(image, layout, read));  // no HUD yet
+    memory[image + 0x420F1C8] = hud;
+    memory[hud + 0x1528] = hud;
+    memory[hud + 0x1534] = 0;
+    CHECK(!insomniac::weapon_wheel_open(image, layout, read));
+    memory[hud + 0x1534] = 1;
+    CHECK(insomniac::weapon_wheel_open(image, layout, read));
+    CHECK(!insomniac::weapon_wheel_open(image, insomniac::kRiftApartCamera, read));
+    memory[hud + 0x1528] = 0;  // not that control
+    CHECK(!insomniac::weapon_wheel_open(image, layout, read));
+}
+
+void test_insomniac_recentring() {
+    constexpr insomniac::CameraLayout layout = insomniac::kSunsetOverdriveCamera;
+    constexpr uintptr_t image = 0x140000000, actor = 0x30000, list = 0x40000, follower = 0x50000, facing = 0x60000;
+    std::unordered_map<uintptr_t, uint8_t> memory;
+    const auto write = [&memory](uintptr_t address, const auto& value) {
+        for (size_t i = 0; i < sizeof value; ++i) memory[address + i] = reinterpret_cast<const uint8_t*>(&value)[i];
+        return true;
+    };
+    const auto read = [&memory](uintptr_t address, auto& out) {
+        for (size_t i = 0; i < sizeof out; ++i) {
+            const auto it = memory.find(address + i);
+            if (it == memory.end()) return false;
+            reinterpret_cast<uint8_t*>(&out)[i] = it->second;
+        }
+        return true;
+    };
+    const auto number = [&read](uintptr_t address) {
+        float value = NAN;
+        read(address, value);
+        return value;
+    };
+    write(actor + 0x68, list);
+    write(actor + 0x70, uint16_t{2});
+    write(list + 8, follower);
+    write(list + 24, facing);
+    write(image + 0x427CE88, 100.0);
+    write(follower, image + 0x24E23B8);
+    write(follower + 0x10C, 20.0f);
+    write(facing, image + 0x24E20F8);
+    write(facing + 0x7C, 1.5f);
+    write(facing + 0x80, 0.5f);
+    write(facing + 0x98, 0.0f);
+    write(facing + 0x9C, 90.0f);
+    write(facing + 0xC1, uint8_t{0});
+    write(facing + 0xC2, uint8_t{1});
+    CHECK(insomniac::hold_recentring(image, layout, actor, read, write) == 0);  // the stick wouldn't stop it
+    CHECK(number(facing + 0x9C) == 90 && number(facing + 0x7C) == 1.5f);
+    CHECK(std::abs(number(follower + 0x10C) - 100.05f) < 0.001f);
+    write(follower + 0x10C, 103.0f);  // the game's own longer wait
+    write(facing + 0xC1, uint8_t{1});
+    CHECK(insomniac::hold_recentring(image, layout, actor, read, write) == facing);
+    CHECK(number(follower + 0x10C) == 103);
+    CHECK(number(facing + 0x98) == 0.5f && number(facing + 0x9C) == 100 && number(facing + 0x7C) == 0 && number(facing + 0x80) == 0);
+    write(facing + 0x98, 2.0f);
+    CHECK(insomniac::hold_recentring(image, layout, actor, read, write) == facing && number(facing + 0x98) == 2);
+    CHECK(insomniac::hold_recentring(image, insomniac::kRiftApartCamera, actor, read, write) == 0);
+}
+
 void test_insomniac() {
     std::printf("Insomniac: the primary player view must own a live FollowCameraMover\n");
     constexpr insomniac::CameraLayout remastered{0x60444D0, 0x7A44380, 0x7A4439C, 0x6D04170, 0x3CF3730, {0x3871FD8}};
@@ -234,6 +328,15 @@ void test_insomniac() {
     test_insomniac_camera(insomniac::kRemasteredCamera, remastered, insomniac::kMilesMoralesCamera);
     test_insomniac_camera(insomniac::kMilesMoralesCamera, miles, insomniac::kRemasteredCamera);
     test_insomniac_camera(insomniac::kRiftApartCamera, insomniac::kRiftApartCamera, insomniac::kRemasteredCamera);
+
+    test_insomniac_view_array();
+    test_insomniac_recentring();
+
+    CHECK(insomniac::unzoomed_fov(0, 69, 77, 77) == 77);   // traversal: not zoomed
+    CHECK(insomniac::unzoomed_fov(0, 69, 69, 77) == 69);   // on foot, after a traversal
+    CHECK(insomniac::unzoomed_fov(0, 69, 50, 77) == 69);   // aiming
+    CHECK(insomniac::unzoomed_fov(0, 0, 50, 77) == 77);    // no on-foot FOV: the widest held
+    CHECK(insomniac::unzoomed_fov(80, 69, 77, 77) == 80);  // ZoomReferenceFOV=
 
     const auto turned = insomniac::turn({0, 0}, 5, 6);
     CHECK(std::abs(turned.yaw + 0.10472f) < 0.00001f);
@@ -1266,6 +1369,25 @@ void test_stick_fallback_starts_the_right_way() {
     const double yaw = s.yaw, pitch = s.pitch;
     for (int i = 0; i < 60; ++i) s.frame(0.2, 0.5);
     CHECK(s.yaw - yaw > 10 && s.pitch - pitch > 3);
+}
+
+// The game steers the camera against a slow gyro turn by about as much (Sunset Overdrive: 0.1 degrees a frame each).
+void test_stick_fallback_game_steering() {
+    const auto starts = [](bool keeps_writes, bool told) {
+        StickFallback fb;
+        double yaw = 0;
+        uint64_t t = 1;
+        for (int i = 0; i < 60; ++i) {
+            t += 6'000'000;
+            fb.frame(true, 0, yaw, 1, false, t, told ? 0.11 : 0);
+            fb.turn(0, -0.12, true);
+            yaw += 0.11 + (keeps_writes ? -0.12 : 0);
+        }
+        return fb.active();
+    };
+    CHECK(starts(true, false));   // unknown steering passes for undone writes
+    CHECK(!starts(true, true));
+    CHECK(starts(false, true));   // writes really undone
 }
 
 void test_stick_fallback_ends_when_writes_last_again() {
@@ -2617,6 +2739,7 @@ int main() {
     test_stick_fallback_not_when_writes_last();
     test_stick_fallback_not_at_pitch_limit();
     test_stick_fallback_starts_the_right_way();
+    test_stick_fallback_game_steering();
     test_stick_fallback_ends_when_writes_last_again();
     test_stick_fallback_ends_on_another_camera();
     test_stick_fallback_gives_up_without_effect();

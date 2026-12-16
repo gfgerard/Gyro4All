@@ -2264,7 +2264,8 @@ void frame() {
                 notify::show(phase == 0 ? notice::text<notice::Id::FallbackTestStick>() : notice::text<notice::Id::FallbackTestDirect>(), 4);
             }
         }
-        g_stick_fallback.frame(known, view_pitch, view_yaw, camera, player_stick, now_ns);
+        g_stick_fallback.frame(known, view_pitch, view_yaw, camera, player_stick, now_ns,
+                                known ? g_engine->game_yaw_turn() : 0);
     }
     // The stick camera's turn goes with the gyro's (one write; the engine's follow check sees both); the stick fallback
     // judges and owes the gyro's share only.
