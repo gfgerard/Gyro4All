@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // RE Engine cameras: each game family keeps its player camera in its own classes, so the module has one camera model
 // per family (RE7's app.PlayerCamera, RE2/RE3's camera.CameraSystem and RE4's chainsaw.CameraSystem twirler angles, RE Requiem's and Pragmata's app.CameraSystem, MH Wilds' and Onimusha's app.CameraManager). Most

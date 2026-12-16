@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // The x86 build's APlayerController::UpdateRotation shape (ue_update_rotation_match.hpp has the x64 one): the same rule,
 // two reads of RotationInput before any call, jump or return, on 32-bit code. `this` comes in ecx (__thiscall), and 32-bit

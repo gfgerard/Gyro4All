@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Risen (2009; the 2023 x64 release, Steam; MODLOG 2026-11-25). <root>\bin\Risen.exe with the engine in DLLs of its own
 // (Engine.dll, Game.dll, GUI2.dll, SharedBase.dll...), data in <root>\data\compiled. D3D9; the controller through XInput
 // 1.4 (XInputGetState by ordinal, from Engine.dll); SharedBase.dll imports VERSION.dll: Gyro4All goes into bin as

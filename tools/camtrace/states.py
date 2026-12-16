@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # states.py: find a game's flag for a state (pause menu, weapon wheel, map, inventory) from a few sound-cued switches,
 # read-only, no debugger, nothing saved to disk. The user plays (gameplay) and, at each high beep, goes into the state
 # (opens the pause menu, holds the wheel button) and stays there; at two low beeps, back to gameplay. The exe's static

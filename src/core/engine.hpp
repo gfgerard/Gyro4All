@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // The interface between the engine-neutral core and an engine module (engines/<engine>/). The core owns the loader,
 // hooks, GyroLib, the controller (XInput, native pad), the overlay and notices; an engine module finds the game's

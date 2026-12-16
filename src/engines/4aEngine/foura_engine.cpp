@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // 4A Engine (4A Games): Metro 2033 Redux (Steam) and Metro: Last Light Redux (Epic), Next-Gen Update, metro.exe 1.0.0.4. The
 // game is detected by its 4A VFS archives next to the exe (content.vfx and content*.vfs0). metro.exe is SteamStub-
 // protected (.bind section) but its import directory is the real one, resolved by the loader: the core's import-table

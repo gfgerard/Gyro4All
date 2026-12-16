@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Packs the installable release zip from the current build (tools/package-gyro4all.sh builds first):
 # build/release/Gyro4All-v<version>.zip (version from project() in src/CMakeLists.txt), and build/release/SHA256SUMS.txt
 # with its SHA256 (sha256sum format), published beside it. Extract the zip into the game's <Project>/Binaries/Win64 folder:
@@ -42,6 +46,8 @@ done
 cp "$SDK/share/doc/GyroLib/licenses/"* "$STAGE/Gyro4All/licenses/"
 cp "$SDK/share/doc/GyroLib/sdl-changes/README-GyroLib.md" "$STAGE/Gyro4All/licenses/SDL-CHANGES.md"
 cp "$ROOT/LICENSE.txt" "$STAGE/Gyro4All/licenses/Gyro4All-LICENSE.txt"
+cp "$ROOT/COPYING.md" "$STAGE/Gyro4All/licenses/Gyro4All-COPYING.md"
+cp "$ROOT/licenses/Gyro4All-MIT.txt" "$STAGE/Gyro4All/licenses/Gyro4All-MIT.txt"
 cp "$ROOT/third_party/minhook-1.3.4/LICENSE.txt" "$STAGE/Gyro4All/licenses/MinHook-LICENSE.txt"  # linked into winmm.dll
 # Same layout as the repository (README.md beside docs/), so the links between them keep working.
 mkdir -p "$STAGE/Gyro4All/readme/docs"

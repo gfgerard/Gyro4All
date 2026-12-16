@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // The game's own unzoomed FOV for zoom compensation (ZoomReference=), with no game access (unit-tested): which axis it is in,
 // told by comparing it with the camera's (Camera.fieldOfView, always vertical), and which of the scripts' floats the camera

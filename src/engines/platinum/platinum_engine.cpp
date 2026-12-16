@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // PlatinumGames' engine: NieR:Automata (games/NieRAutomata/MODDING_PLAN.md; MODLOG 2026-11-15, found in the July 2021
 // Steam exe with camtrace). Native x64, D3D11, data in data\*.cpk. The exe's code is plain on disk (SteamStub only
 // wraps its .bind section). The controller reaches the game through the core's XInput translation (XInput=1).

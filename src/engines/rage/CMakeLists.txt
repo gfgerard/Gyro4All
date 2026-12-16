@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # RAGE module (Rockstar). x64: Red Dead Redemption 2 (the camera's stored front), GTA V Enhanced (the cameras' updates
 # hooked through their vtables),
 # Red Dead Redemption (the on-foot orbit camera's update hooked through its vtable).

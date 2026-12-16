@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // RAGE, 32-bit: Grand Theft Auto IV: The Complete Edition (MODLOG 2026-12-06). GTAIV.exe sits next to the game's `pc`
 // and `common` folders. Single player only.
 //

@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Monster Hunter Wilds (TDB 81; classes from the TDB, offline with tools/reEngine/tdbdump.py; checked live in the demo).
 // app.CameraManager (a static singleton) keeps the player's camera in _MasterPlCamera, an app.PlayerCameraController.
 // The free-look rotation lives in its BaseCamParam (an ace.cCameraParam): <EyeAttachSetting>k__BackingField

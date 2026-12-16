@@ -1,6 +1,9 @@
 # Gyro4All: credits and third-party licenses
 
-Gyro4All is released under the [MIT License](../LICENSE.txt).
+Gyro4All is released under the [GNU General Public License, version 3 or later](https://github.com/gfgerard/Gyro4All/blob/main/LICENSE.txt), with
+[additional permissions](https://github.com/gfgerard/Gyro4All/blob/main/COPYING.md) for the games it is loaded into and for Microsoft's libraries. Versions up to
+and including 1.16.0 were released under the [MIT License](https://github.com/gfgerard/Gyro4All/blob/main/licenses/Gyro4All-MIT.txt), which still covers the code
+contributed under it. The components below keep their own licenses.
 
 ## GyroLib
 
@@ -49,7 +52,8 @@ GyroLib SDK (`share/doc/GyroLib/licenses/`) and ship in every Gyro4All release u
 1.92.9b, plus ImGui's Win32, DX9, DX10 and DX11 backends from that release (MIT, the same `ImGui.txt` notice), and uses
 the ProggyForever font (`FONTS-LICENSE.txt`).
 
-Gyro4All's own license is included in the same folder as `Gyro4All-LICENSE.txt`. Gyro4All's proxy DLL (`winmm.dll`) statically links
+Gyro4All's own license is included in the same folder as `Gyro4All-LICENSE.txt` (the GPL), `Gyro4All-COPYING.md` (the
+additional permissions) and `Gyro4All-MIT.txt` (the earlier MIT notice). Gyro4All's proxy DLL (`winmm.dll`) statically links
 [MinHook](https://github.com/TsudaKageyu/minhook) 1.3.4 (BSD-2-Clause, includes Hacker Disassembler Engine by
 Vyacheslav Patkov); its notice ships as `MinHook-LICENSE.txt`.
 
@@ -65,11 +69,27 @@ slots with the data layouts documented by **[REFramework](https://github.com/pra
 (MIT License). No REFramework code or binary is included. Games with Capcom's anti-tamper (see [Games](https://gfgerard.github.io/Gyro4All/GAMES.html)) need REFramework
 installed next to Gyro4All.
 
+## Max Payne 3: code from issue #63
+
+The Max Payne 3 camera (`src/engines/rage/mp3_engine.cpp`) is ported from the notes and MIT-licensed source of the gyro mod
+shared by @JJJJoey1996-bot in [issue #63](https://github.com/gfgerard/Gyro4All/issues/63).
+
+## Glacier 2 reference: ZHMModSDK
+
+The Glacier 2 module uses the data layouts documented by **[ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK)** by Orfeas
+Zafeiris (GPL). No ZHMModSDK binary is included.
+
 ## Frostbite reference: Frosty Tool Suite
 
 The Frostbite module (work in progress) reads the engine's TypeInfo data with the layouts used by the SDK generator of
 **[Frosty Tool Suite](https://github.com/FrostyToolsuite/FrostyToolsuite)** and its Dead Space fork by
 [RichardHafer](https://github.com/RichardHafer/FrostyToolsuite). No Frosty code or binary is included.
+
+## Components inside `Gyro4AllManager.exe`
+
+The manager bundles Microsoft's [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) (WinUI 3), under the
+Microsoft Software License Terms in its NuGet packages, and the [.NET runtime](https://github.com/dotnet/runtime) (MIT,
+Copyright (c) .NET Foundation and Contributors). Both stay under their own licenses, which the GPL doesn't change.
 
 ## Disclaimer
 

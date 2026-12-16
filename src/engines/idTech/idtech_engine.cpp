@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // id Tech (id Software): DOOM (2016), id Tech 6, first. The game is detected by its resource container next to the exe
 // (base\gameresources.resources). Its launcher exe (DOOMx64.exe) relaunches DOOMx64vk.exe for Vulkan, which then owns
 // the session (dllmain.cpp), and the game pumps window messages on a thread of its own (the core adopts it).

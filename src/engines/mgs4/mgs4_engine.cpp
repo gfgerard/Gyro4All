@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Metal Gear Solid 4: Guns of the Patriots, Master Collection (Steam), mgs4.exe, x64 (MODLOG 2026-12-11). Konami's PC port
 // of the PS3 game ("Pela [MPA] x64 BGFX" in version.id); the exe is wrapped in SteamStub, so its code is readable only once
 // the game runs. MGSPatriotFix's Ultimate ASI Loader holds winmm.dll, and a version.dll beside the exe never loads (the game

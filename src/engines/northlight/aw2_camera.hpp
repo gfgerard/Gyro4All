@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // Alan Wake 2's gameplay camera (aw2_camera.cpp): the look direction its camera update turns from each frame, turned by
 // the gyro in a hook on that update.

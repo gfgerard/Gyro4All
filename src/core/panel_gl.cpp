@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // The settings panel in OpenGL games: the game's buffer swaps (import hooks on gdi32's SwapBuffers, which DOOM 2016's
 // OpenGL exe imports, and opengl32's wglSwapBuffers) name the window the game presents to, which becomes the panel's
 // window (panel_host::set_gl_target), and each swap is handed to gyro4all.dll (g4a_api::gl_present) before the

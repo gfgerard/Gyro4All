@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // gyroprobe: headless GyroLib + SDL reader. Prints accumulated gyro yaw/pitch and reader
 // diagnostics, so we can check sensor access while a game holds the same controller.
 // Usage: gyroprobe [seconds=60] | gyroprobe --settings (list GyroLib settings and choices)

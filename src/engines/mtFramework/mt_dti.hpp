@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // MT Framework's own reflection (MtDTI), shared by the module's games: an object's vtable slot 4 is getDTI
 // (`mov eax, <MtDTI>; ret`), and an MtDTI holds its name at +4 and its parent's MtDTI at +0x10 (Resident Evil 5 and 6).

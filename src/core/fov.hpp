@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // Field-of-view values shared by the engine-neutral core and the engine modules. GyroLib's zoom compensation takes
 // vertical FOV in degrees; an engine that only has horizontal FOV converts it with the camera's actual aspect ratio.

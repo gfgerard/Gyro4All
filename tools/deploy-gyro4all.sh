@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Generic Gyro4All installer for any UE4/UE5 game.
 #   bash tools/deploy-gyro4all.sh "<game>/<Project>/Binaries/Win64"          install / update
 #   bash tools/deploy-gyro4all.sh "<game>/<Project>/Binaries/Win64" remove   uninstall
@@ -72,6 +76,8 @@ mkdir -p "$WIN64/Gyro4All/licenses"
 cp "$SDK/share/doc/GyroLib/licenses/"* "$WIN64/Gyro4All/licenses/"
 cp "$SDK/share/doc/GyroLib/sdl-changes/README-GyroLib.md" "$WIN64/Gyro4All/licenses/SDL-CHANGES.md"
 cp "$ROOT/LICENSE.txt" "$WIN64/Gyro4All/licenses/Gyro4All-LICENSE.txt"
+cp "$ROOT/COPYING.md" "$WIN64/Gyro4All/licenses/Gyro4All-COPYING.md"
+cp "$ROOT/licenses/Gyro4All-MIT.txt" "$WIN64/Gyro4All/licenses/Gyro4All-MIT.txt"
 cp "$ROOT/third_party/minhook-1.3.4/LICENSE.txt" "$WIN64/Gyro4All/licenses/MinHook-LICENSE.txt"  # linked into the proxy DLL
 if [ -f "$ROOT/profiles/$STEM.ini" ]; then cp "$ROOT/profiles/$STEM.ini" "$WIN64/Gyro4All/profiles/"; echo "profile: $STEM.ini"
 else echo "profile: none (generic ControlRotation view)"; fi

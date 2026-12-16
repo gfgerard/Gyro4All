@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Generic engine: for games no engine module knows (today: every 32-bit game, while the x86 build has no engine modules
 // of its own). It finds no camera, so it reports the default view with no_camera every frame: the core gives the gyro to
 // the game as right-stick input (the blind stick fallback) through its XInput translation, with the gyro's gate (focus)

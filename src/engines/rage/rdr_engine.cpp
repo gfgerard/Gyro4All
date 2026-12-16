@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // RAGE: Red Dead Redemption (2010; the PC port of 2024, `RDR.exe`, DX12; MODLOG 2026-12-10). Detected by `RDR.exe` with
 // the game's archives in `game\` (`game\camera.rpf`); `PlayRDR.exe` starts it and loads no winmm.dll.
 //

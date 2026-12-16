@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Dunia engine module (Ubisoft): Far Cry 3 (32-bit, 2012; Steam 1.03, MODLOG 2026-11-29) in the x86 build, Far Cry 4
 // (64-bit, 2014; MODLOG 2026-12-05) in the x64 build. Far Cry 3's exe (farcry3_d3d11.exe,
 // farcry3.exe for DX9) is a stub: the game is FC3_d3d11.dll / FC3.dll, loaded later, which pumps messages with

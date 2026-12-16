@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // CryEngine (Crytek): Crysis (2007, CryEngine 2), Crysis Remastered, Crysis 2 Remastered and Kingdom Come: Deliverance
 // (Warhorse's fork), all 64-bit. The gyro goes the same way in all (Kingdom Come's names differ, below):
 // only the local player has a CPlayerInput, whose PreUpdate scales the mouse's delta rotation (+0x64, Ang3) by the

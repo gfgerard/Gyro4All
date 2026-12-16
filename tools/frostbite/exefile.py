@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Offline look at a game exe whose code is plain on disk (no game running): function bounds from the exe's x64 unwind
 # table (.pdata), disassembly, and who refers to an address (direct calls/jumps, rip-relative operands, qwords that
 # hold it). Addresses are RVAs (exe+0x...). Read-only.

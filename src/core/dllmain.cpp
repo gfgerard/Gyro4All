@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Gyro4All entry point. Loaded as winmm.dll (or version.dll, see proxy.cpp) by the game exe (static import, so DllMain runs on the
 // main thread, which in Unreal is the game thread). It picks the engine module for the game (engine.hpp) and patches the
 // game modules' imports of PeekMessageW: the engine pumps Windows messages on the game thread once per frame, and the

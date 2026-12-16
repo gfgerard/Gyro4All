@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // RE Engine runtime reflection: the type database (TDB) in the game's memory and the via.Application module entries.
 // Layouts follow REFramework's SDK (MIT; shared/sdk/RETypeDB.hpp tdb69/tdb70/tdb83, RETypeDefinition.hpp

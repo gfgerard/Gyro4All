@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // The on-screen notices' texts (notify::show) in GyroLib's panel languages, in the column order of the settings window's
 // texts (settings_text.hpp: en, fr, de, es, it, pt). The notices follow the language of GyroLib's panel (host.cpp sets it

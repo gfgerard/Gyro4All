@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // UE3's controller list (MODLOG 2026-10-26, Dishonored): the Windows client keeps a list of joysticks, built when the
 // viewport is created: every XInput slot whose XInputGetState answers becomes an entry, and each frame only the listed
 // slots are polled. The controller Gyro4All shows a moment later is never listed, so the game never asks for it, and

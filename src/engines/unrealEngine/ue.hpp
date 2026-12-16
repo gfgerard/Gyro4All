@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // Minimal, engine-version-tolerant access to Unreal's reflection data (UE 4.25+ / UE5):
 // - GUObjectArray and FNamePool are found by their shape in the exe's writable sections,

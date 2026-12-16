@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Rotates the HybridRotationInputChimeraBehavior transform (+0x90 right, +0xA0 up, +0xB0 forward) about world Y by
 # DEG degrees once, then reads it (and a reference camera matrix copy) back for 2 s.
 import sys, time, struct, ctypes, winsound; sys.path.insert(0, sys.argv[1])

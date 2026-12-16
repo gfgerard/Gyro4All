@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // The C interface between winmm.dll (Gyro4All's proxy, static CRT) and Gyro4All\gyro4all.dll (dynamic CRT): GyroLib's
 // static ImGui settings panel plus Gyro4All's own settings window, drawn into the game's own DX11, DX10, DX9, Vulkan,

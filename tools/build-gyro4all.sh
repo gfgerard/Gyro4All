@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Configures (if needed) and builds Gyro4All (winmm.dll) against the pinned GyroLib SDK.
 # ARCH=x86: the 32-bit build (build/Gyro4All-x86), against the Win32 GyroLib SDK that tools/build-gyrolib-x86.sh builds
 # (run first, once per GyroLib version). FC3_DIAG=1 with ARCH=x86: Far Cry 3's diagnostic build (src/engines/dunia/

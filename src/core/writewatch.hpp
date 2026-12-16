@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // Diagnostics for finding a camera in a new game: which code writes a given address. WriteWatch=<hex address> in
 // Gyro4All.ini (re-read every 500 ms while the game runs, so an address found with an external tool can be set

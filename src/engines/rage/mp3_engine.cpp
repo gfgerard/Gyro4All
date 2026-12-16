@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // RAGE, 32-bit: Max Payne 3 (games/MaxPayne3/MODDING_PLAN.md, MODLOG 2026-11-27). The exe (MaxPayne3.exe) sits in the
 // game's root folder next to its .rpf archives (pc.rpf, common.rpf). Story and Arcade only: never multiplayer.
 //

@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Follows stickscan.py's candidates at ~20 Hz through release/right/release/left/release (3 s each, same beeps) and
 # keeps those that are ~0 when released, positive when right and negative when left in every sample of each phase.
 # Usage: stickfollow.py <tools dir>

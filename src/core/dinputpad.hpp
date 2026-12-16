@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // The game's DirectInput game controllers, in every game (import-table and inline-hook mode):
 // - GyroLib's settings panel: while it has the controller, the game's GetDeviceState gets the state it last read while

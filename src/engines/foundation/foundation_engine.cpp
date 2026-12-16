@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Foundation (Crystal Dynamics / Eidos Montreal, `cdc::` classes): Shadow of the Tomb Raider and Rise of the Tomb Raider
 // (MODLOG 2026-11-19/20). Native
 // x64, MSVC RTTI kept, Z up, DX11/DX12 loaded at run time, data in bigfile.*.tiger next to the exe. Also in the x86 build,

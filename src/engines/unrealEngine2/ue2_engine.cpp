@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Unreal Engine 2 / 2.5, 32-bit: BioShock Remastered first (Irrational's Vengeance fork; Steam, Build\Final\BioshockHD.exe,
 // MODLOG 2026-11-26). A UE2 game keeps its compiled script packages (Core.u, Engine.u, ...) beside the exe (System\ in
 // classic UE2) or, cooked, in BakedScripts\<platform>\ (Vengeance: BakedScripts\pc\Core.U).

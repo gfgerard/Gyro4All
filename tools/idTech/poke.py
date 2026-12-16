@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 """Live write test of a view angle candidate: adds degrees to floats in the running game, one step at a time, and
 prints them (and an optional watched copy) before, right after and 2 s after each write. **Writes game memory**:
 only for testing on your own save, with the game in front; standard library only, Windows.

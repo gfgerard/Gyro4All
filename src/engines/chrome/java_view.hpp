@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Call of Juarez (2006), Chrome Engine 3, x86: the game's logic is Java (code.pak), run by a JVM inside the game. The
 // view is turned through the game's own objects with JNI: LawmanGame.sm_cActiveGameModule.MainPlayer's wanted look
 // direction, set with the game's setter (which applies its limits). Game thread only.

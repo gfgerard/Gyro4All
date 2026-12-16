@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Far Cry 3 diagnostic build (dunia_diag.hpp). What it does, per situation ("state"):
 //
 // 1. Listeners: the game names its input listeners (CPawnInputListener, CVehicleInputListener...). Their vtables are

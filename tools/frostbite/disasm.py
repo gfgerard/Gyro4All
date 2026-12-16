@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Disassembles the running game's code (read-only), with rip-relative operands resolved (float value and module offset).
 # Usage: disasm.py <tools dir> <rva hex> <bytes hex> [mark rva hex]  (with a mark: starts at the first offset from rva
 # whose decoding lands on the mark, then shows <bytes> past it)   (needs: uv run --with numpy --with capstone)

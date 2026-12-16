@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Engine-neutral core. It must not include anything from engines/ (no include path to it here).
 add_library(gyro_core OBJECT dllmain.cpp proxy.cpp host.cpp engine.cpp settings.cpp hooks.cpp overlay.cpp perf.cpp log.cpp
             notify.cpp deps.cpp fov.cpp panel_host.cpp panel_vk.cpp panel_gl.cpp xinput.cpp xinput_wmi.cpp nativepad.cpp dinputpad.cpp stick_fallback.cpp stick_response.cpp stick_camera.cpp sensor_pacer.cpp longpress.cpp steammouse.cpp mem.cpp rtti.cpp

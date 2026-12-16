@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # gyro4all.dll: GyroLib's static ImGui panel drawn into DX11, DX10, DX9, Vulkan and OpenGL games (see gyro4all_panel.h). GyroLib ships
 # that panel (and its ImGui) built against the DLL C++ runtime (/MD), which winmm.dll (/MT) can't link: hence this DLL,
 # loaded by winmm.dll only when a game needs it. ImGui's platform and renderer backends come from the exact ImGui tag

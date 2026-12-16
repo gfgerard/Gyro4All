@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 """Inspect a RUNNING Unreal Engine 2 / 2.5 game (32-bit) for Gyro4All's Unreal2 module (src/engines/unrealEngine2/): its
 reflection (objects, names, properties), the player's scene and camera rotation, and which fields change with a menu.
 Made for BioShock Remastered (Irrational's Vengeance, UE2.5). Nothing is fixed per game: GObjects, the UObject layout, the

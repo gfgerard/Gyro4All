@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Call of Juarez: Gunslinger (GOG), CoJGunslinger.exe, Chrome Engine 5, x86 (MODLOG 2026-12-14). The exe keeps MSVC
 // RTTI. The view's angles are PlayerDI's floats +0x83C (yaw) and +0x840 (pitch), in degrees, in the gyro's senses (tested in game). The
 // player's per-frame update (slot 107 of the vtable of PlayerDI's subobject at +0x18) adds the look input to them and

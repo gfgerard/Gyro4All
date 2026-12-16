@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // hooks::add_after_startup on this exe's own import table: next to a loader that takes an import first by looking for the
 // system function's address (what Unity Doorstop does with GetProcAddress), and with no such loader. Its own file: it
 // patches the test exe's imports, and puts them back. Run by profile_tests.cpp's main.

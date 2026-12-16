@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // The system-DLL proxy's forwarding (src/core/proxy.cpp), on a DLL built from proxy.cpp and proxy.def alone (no
 // Gyro4All start-up): each export must return what the system DLL's own function returns, and on x86 leave the
 // caller's stack where the real function would (__stdcall: the callee pops its arguments, a different count per

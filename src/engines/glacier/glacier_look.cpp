@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // 007 First Light (MODLOG 2026-10-29): the view is the active orbit camera's, and the orbit camera keeps its angles.
 // The camera world ([exe+0x3E9ADA0], laid out like the Gameplay World: [world]+8 a table of component arrays {base,
 // stride} indexed by entity) holds, per orbit camera, an orbit state component (+0x500, stride +0x508): radius, yaw,

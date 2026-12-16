@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 """Summarise PresentMon (--v1_metrics, --qpc_time) captures in a folder: one row per capture.
 If <label>.marks exists (QPC ticks from bench_marker.py), only frames between mark pairs
 (start, stop) are kept; otherwise the whole capture is used."""

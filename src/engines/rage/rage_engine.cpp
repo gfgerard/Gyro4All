@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // RAGE (Rockstar Advanced Game Engine): Red Dead Redemption 2 (games/RedDeadRedemption2/MODDING_PLAN.md). The exe sits
 // in the game's root folder next to its .rpf archives (common_0.rpf, shaders_x64.rpf), which detect the game. The exe's
 // code is encrypted at rest (anti-tamper): no debugger. The game imports XInput, so the controller reaches it through the

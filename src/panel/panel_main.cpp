@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // gyro4all.dll: GyroLib's static ImGui settings panel (the same widgets and settings as its DX12 frontend) drawn into the
 // game's own frames when the game renders with DX11, DX10, DX9, Vulkan or OpenGL. This file is the frame side: the ImGui
 // context, the Win32 platform backend on the game window, gamepad navigation from GyroLib's selected controller, input

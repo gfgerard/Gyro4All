@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Battlefield 4 and Battlefield Hardline (MODLOG 2026-10-21; the same update in both, Hardline's at bfh.exe+0x4388620
 // in build 612926, other registers). The soldier's aim is a small record (no vtable) whose yaw and pitch, radians, sit
 // at +0x14 / +0x18; every tick the game's aim update exe+0xFBA340 (EA app build 179547) reads them and the look input,

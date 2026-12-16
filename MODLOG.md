@@ -7184,3 +7184,14 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
   give the gyro its own activation there, e.g. off for the empty-handed view.
 - **Not verified in game with gyro yet:** the test rig had no pad with motion sensors (a virtual Xbox pad has none), so
   only the view selection and its log lines were checked.
+
+## 2026-12-16 License: MIT to GPL-3.0-or-later
+
+- `LICENSE.txt` is the GPLv3; `COPYING.md` has the notice and two section 7 additional permissions: the games Gyro4All is
+  loaded into, and Microsoft's libraries (the manager bundles the Windows App SDK, whose terms forbid putting it under a
+  license that requires its source). `licenses/Gyro4All-MIT.txt` keeps the earlier notice: versions up to 1.16.0 and the
+  contributions received under it.
+- Version 3, not 2: Vulkan-Headers is Apache-2.0 only, which GPLv2 doesn't accept. GyroLib, ImGui, MinHook, SDL and HIDAPI
+  (its BSD option) are compatible and keep their own licenses.
+- Every source file has an SPDX header; `dx12_composite.hlsl` is GyroLib's shader, so GPL and MIT. The GyroLib patches
+  (`tools/gyrolib-x86/*.patch`) have none: they change MIT code. The zips carry the three files in `Gyro4All/licenses/`.

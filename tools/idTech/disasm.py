@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 """Disassembles the whole function containing an exe offset (from the exe's unwind table, .pdata), e.g. a writer or
 caller that WriteWatch logged (`writewatch: writer NewColossus_x64vk.exe+0x126B004`). Reads a dumpimage.py dump or
 an exe that is readable on disk. Needs capstone:

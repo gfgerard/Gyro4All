@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // Guarded access to the game's memory, for engine modules that read engine data structures at runtime: a bad
 // pointer returns false (or 0) instead of crashing the game. Plus the game modules' writable sections, where

@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // The x86 build's engine modules (src/CMakeLists.txt): the engine modules of src/engine_registry.cpp read 64-bit games'
 // memory layouts, so each one joins this list only once it is ported to and tested in 32-bit games. Until then, every
 // other 32-bit game gets the generic module (the gyro as right-stick input). mtFramework: Resident Evil 5 and 6.

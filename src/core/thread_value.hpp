@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // A per-thread value (a flag or a nesting depth) for code that runs on any of the game's threads, the hooks above all.
 // C++ thread_local in a DLL reads the thread's implicit TLS array (TEB ThreadLocalStoragePointer), which the loader

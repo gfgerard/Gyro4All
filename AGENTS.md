@@ -54,6 +54,9 @@ After finding the camera, remember to search for FOV data for zoom compensation 
   notices (`Gyro4All\licenses\`).
 - Ask before installing Gyro4All or any loader (e.g. UE4SS) into a game folder, editing game or registry
   settings, changing Steam Input settings, or deleting anything. Back up saves first with `um backup create`.
+- Gyro4All is `GPL-3.0-or-later` with the additional permissions in `COPYING.md`. New source files start
+  with the same three-line license header as the others. Only add third-party code whose license is compatible with
+  GPLv3, with its notice in `docs/CREDITS.md`.
 - Single-player / offline games without anti-cheat only (no EAC, BattlEye or kernel anti-cheat).
 - Don't present untested behaviour as working. "Builds" is not "works in game"; verify in game and say
   which pad, connection (USB/BT) and Steam Input state it was tested with.

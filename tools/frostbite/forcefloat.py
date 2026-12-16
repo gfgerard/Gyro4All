@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Write test: keeps a float at an address forced to a value for some seconds (rewriting it as fast as possible, since
 # the game rewrites it every tick), then lets go. Beeps: double low = get ready (5 s); one high beep = forcing starts;
 # long low beep = released.

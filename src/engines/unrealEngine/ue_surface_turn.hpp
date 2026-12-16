@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // SurfaceUp= views (Cronos' gravity boots): a world rotator turned and read relative to a surface's up axis instead of
 // the world's vertical. No game access, so it is unit-tested (tests/profile_tests.cpp); ue.cpp and ue_engine.cpp do the

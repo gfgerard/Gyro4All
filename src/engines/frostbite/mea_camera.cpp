@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Mass Effect: Andromeda (MODLOG 2026-10-26). The camera is a chain of ContactCamera (Cinebot) controllers; the stick
 // reaches it through ContactCamera::InputControllerAxesStrategy, whose per-frame input read (exe+0xbc44e0 in the EA app
 // build) first loads the camera's current yaw / pitch (float degrees, relative to the character, yaw 0..360) into a

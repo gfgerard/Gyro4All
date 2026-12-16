@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Builds the Win32 (x86) GyroLib SDK that 32-bit games need: GyroLib ships its SDK for Windows x64 only.
 # Same GyroLib commit as the x64 SDK (tools/gyrolib-sdk.sh) and the same SDL3 it bundles, built the way GyroLib's own
 # tools/build_sdl.ps1 does (official SDL tarball, SHA256-checked, GyroLib's four SDL patches and two headers), only

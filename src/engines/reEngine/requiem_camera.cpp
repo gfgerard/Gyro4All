@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // RE Requiem (TDB 83): app.CameraSystem (a static singleton) keeps one app.CameraBlender per camera role; the main one
 // (role 0) names the camera controller in use (<BusyCameraController>). The player's own cameras are
 // app.PlayerTPSCameraController and app.PlayerFPSCameraController; each has an ...ActionInterpolation component whose

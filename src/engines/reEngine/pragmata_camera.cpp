@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Pragmata (TDB 83): the same camera system as RE Requiem (app.CameraSystem, a static singleton, keeps one
 // app.CameraBlender per camera role; the main one, role 0, names the controller in use), with other names: the
 // blender's field is _BusyCameraController, and the player has one controller, app.PlayerCameraController, which holds

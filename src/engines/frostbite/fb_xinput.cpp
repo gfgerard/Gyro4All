@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Frostbite's XInput devices (Battlefield 4; MODLOG 2026-10-21): the game creates an XInput device only for a
 // controller that DirectInput lists and that Microsoft's WMI IsXInputDevice sample (DeviceID with "IG_" and the
 // DirectInput product's VID/PID) calls XInput; anything else becomes a DirectInput joystick. The controller Gyro4All

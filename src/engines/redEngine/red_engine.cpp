@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // REDengine 4 (CD Projekt RED): Cyberpunk 2077 (games/Cyberpunk2077/MODDING_PLAN.md). The exe sits in <root>\bin\x64
 // with the packed content in <root>\archive\pc\content and the engine data in <root>\engine. The GOG and Steam
 // builds have no Denuvo and no anti-cheat, and the game is single player. RED4ext (as winmm.dll) and Cyber Engine

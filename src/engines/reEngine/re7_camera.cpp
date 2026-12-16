@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Resident Evil 7 (TDB 70) and Resident Evil Village (RE8, TDB 69): app.PlayerCamera, a component of the player's
 // GameObject in RE7; in RE8 held by the main camera GameObject's app.OnPauseCameraCaller. Free look is the solver's
 // MaximumOperatable controller; the gyro rotates that controller's rotation, which the game turns into the camera every

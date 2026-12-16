@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Glacier 2 (IO Interactive): HITMAN 3 (Epic, HITMAN3.exe 3.280.0.0, MODLOG 2026-10-28). The game is detected by Glacier's
 // thumbs.dat next to the exe (Retail\) and its package list in ..\Runtime\packagedefinition.txt. The exe pumps messages
 // with PeekMessageA on the main thread; Gyro4All's frame runs there, from its hook (a Present-driven frame thread made no

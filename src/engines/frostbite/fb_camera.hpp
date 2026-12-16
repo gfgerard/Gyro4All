@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // Frostbite cameras: each game keeps its player camera in its own runtime classes, so the module has one camera model
 // per game (like reEngine's), found from the reflected types (fb_types.hpp) or the game's code, without addresses of the

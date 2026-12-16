@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // The x86 build's Unreal code shapes (UpdateRotation, ProcessEvent) on hand-assembled 32-bit code. Its own file because
 // hde32.h and hde64.h (profile_tests.cpp's x64 shapes) define the same flag names with different values. Run by
 // profile_tests.cpp's main, on both builds.

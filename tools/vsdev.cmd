@@ -1,4 +1,8 @@
 @echo off
+rem SPDX-License-Identifier: GPL-3.0-or-later
+rem Copyright (C) 2026 gfgerard and the Gyro4All contributors
+rem Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 rem Runs a command inside the latest Visual Studio x64 developer environment (cl, link, INCLUDE, LIB).
 rem Usage: tools\vsdev.cmd cl /nologo foo.cpp
 rem        tools\vsdev.cmd cmake -G Ninja -B build && tools\vsdev.cmd cmake --build build

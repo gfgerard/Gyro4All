@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Every engine module linked into the DLL, in detection order, and the fallback when none detects the game. Adding an engine: its engines/<engine>/ module, add_subdirectory and link in src/CMakeLists.txt,
 // and one line here.
 #include "engine.hpp"

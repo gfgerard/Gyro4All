@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // The Gyro4All settings window's texts in GyroLib's panel languages (gl_set_language / gl_get_language: en, fr, de,
 // es, it, pt). The window follows the language the player picked in GyroLib's panel; settings_ui.cpp reads it once per

@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // The Gyro4All settings window, next to GyroLib's panel (see settings_ui.hpp). One window, two states:
 // folded = a button with a drawn cog icon in the bottom-left of GyroLib's panel footer, on the "Reset all settings"
 // row; expanded = a window the size of GyroLib's panel, exactly over it (its × button folds the window back). It uses

@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 import numpy as np
 d = np.load('heapscan3.npz'); pos, ks, S, P = d['pos'], d['ks'], d['S'].astype(float), d['P']
 def ang(u, v, k):

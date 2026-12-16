@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Dead Space: turn speed per unit of the EIAYaw action level. Forces the level (state+0x52C) to each value for some
 # seconds (rewriting it as fast as possible), sampling the character's camera-derived yaw (state+0x60, radians) and
 # the action's hold time (state+0x7AC), then prints the turn speed in degrees per second over the forcing, in thirds

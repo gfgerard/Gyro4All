@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Capcom's MT Framework, 32-bit: Resident Evil 6 (Steam, BH6.exe; MODLOG 2026-11-26).
 //
 // RE6 keeps the view's yaw and pitch in the gameplay camera itself (RE5 turns the player: mt_engine.cpp). The sBioCamera

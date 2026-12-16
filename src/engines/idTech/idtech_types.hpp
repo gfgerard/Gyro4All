@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // id Tech's type info, read from the running game's exe (the same tables tools/idTech/typeinfo.py reads from the file),
 // static in the exe's .rdata/.data, in one of two layouts (both tried, the one that finds more classes wins):

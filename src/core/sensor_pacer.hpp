@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // Sensor-time pacing (SensorPacing=1, MODLOG 2026-10-29): GyroLib's turn for a frame covers the sensor time of the
 // reports read in that frame, and SDL reads them at gl_update, so a frame gets whatever arrived (8-12 ms of motion in a

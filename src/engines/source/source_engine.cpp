@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Source (Valve; Respawn's branch): Titanfall 2 first. The game is detected by r2\gameinfo.txt and the engine's
 // bin\x64_retail\engine.dll. Its exe is only an EA/Origin OOA stub (encrypted, one import from Core\Activation64.dll)
 // that loads bin\x64_retail\launcher.dll and the engine's DLLs, which import PeekMessageW (engine.dll) themselves: the

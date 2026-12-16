@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Illusion Engine (2K Czech): Mafia II: Definitive Edition, x64, D3D11 (MODLOG 2026-12-06). The exe sits in the game's
 // pc\ folder next to sds\ (the game's archives). No RTTI for the game's classes; their names are in the Lua bindings.
 //

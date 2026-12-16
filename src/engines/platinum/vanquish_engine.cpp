@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // PlatinumGames' engine, 32-bit: Vanquish (2017 PC port, Vanquish.exe, D3D9, data in data\*.cpk; MODLOG 2026-11-28,
 // found with camtrace in the build whose PE timestamp is 0x591EF281). The exe has a fixed image base and plain code.
 // The addresses below are that build's; none is used as is: each is read from the game's code by signature at start

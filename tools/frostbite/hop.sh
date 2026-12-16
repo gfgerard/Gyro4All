@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # One WriteWatch hop: beep, set the address in the ini, wait for the 10 s watch, long beep, print the new log lines.
 # Usage: hop.sh <WriteWatch value: hex address, x:<address>, r:<address> or r:di+8> <Gyro4All folder of the game (where Gyro4All.ini and Gyro4All.log are)>
 ADDR="$1"; I="$2/Gyro4All.ini"; L="$2/Gyro4All.log"

@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 """Global Ctrl+Shift+F9 marker for benchmarks: appends the QPC tick of each press to a file.
 Pairs of marks (start, stop) select the measured window in a PresentMon --qpc_time capture.
 Usage: python bench_marker.py <marks file> <stop flag file>"""

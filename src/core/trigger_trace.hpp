@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // TriggerTrace=1 in Gyro4All.ini: how much a held trigger moves on its own (adaptive trigger effects, vibration, the
 // finger), to check GyroLib's trigger damping "while the trigger moves" mode. Uses that mode's numbers: a hold starts

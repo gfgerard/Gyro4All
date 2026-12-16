@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 """Values of chosen floats in a record.py recording, frame by frame (standard library only):
 
   python -I tools/idTech/series.py <scratchpad>/rec.pkl exe+3db7980:10 exe+3db7980:14 player:fb60 player:fb64

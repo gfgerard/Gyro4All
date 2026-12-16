@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Control's gameplay camera (MODLOG 2026-10-29, found from coregame's exports, the exe's RTTI and camtrace).
 //
 // GamePlayerCameraMovementComponentState (RTTI ".?AVGamePlayerCameraMovementComponentState@@", vtable exe+0xe2b068 in

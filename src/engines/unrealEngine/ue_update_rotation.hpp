@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // Profile views with Property=RotationInput (the stick's look input of the PlayerController): the gyro is added to
 // RotationInput inside the controller's UpdateRotation, the function that turns the camera from it, so the gyro takes the

@@ -202,12 +202,19 @@ features only work if the mod also hooks the game in specific ways (hide the gam
 its button actions, move its camera on request, draw the panel). GyroLib leaves those hooks to the mod, and
 Gyro4All may no implement them yet:
 
-| Feature | In GyroUE | Details |
+| Feature | In Gyro4All | Details |
 |---|---|---|
 | Gyro camera with calibration, smoothing, curves and an activation button | ✅ | The core of the mod. |
 | Separate settings per camera (e.g. on foot / in car) | ✅ | Needs a game profile (shipped for the supported games). |
-| Settings panel (`F10`) | ✅ DirectX 12 and 11; ⚠️ DirectX 10 and 9: new, not verified yet | DX12: GyroLib's own DX12 panel. DX11, DX10 and DX9: the same panel (GyroLib's static ImGui panel) drawn into the game's frames by `Gyro4All\gyro4all.dll`, loaded only in those games. The "Steam Input mouse" option (Pass through / Block / Convert movement) works there too, applied by Gyro4All (tested in DOOM 2016 and Mass Effect 3 LE). If the panel doesn't open, edit `gyrolib.ini`. |
+| Settings panel (`F10`) | ✅ DirectX 12, DirectX 9-11, Vulkan, OpenGL;  | DX12: GyroLib's own DX12 panel. DX11, DX10 and DX9, Vulkan, OpenGL: the same panel (GyroLib's static ImGui panel) drawn into the game's frames by `Gyro4All\gyro4all.dll`, |
 | Flick stick | ✅ In Xinput mode (auto / **XInput=2** to force it), and (⚠️ experimental) in games with their own PlayStation controller support | Needs the game's own right-stick rotation suppressed. Gyro4All can do that for the controller it translates to XInput ([see above](#controllers-the-game-doesnt-support)), and for a DualSense/DualShock 4 the game reads itself through Sony's pad library (`NativeFlickStick=1`, off by default, with `XInput=1`: the game keeps PlayStation icons, haptics and adaptive triggers; applies on save, no restart; the flick options appear once the game reads the controller). Otherwise GyroLib's panel hides the flick options, and the `context.N.flick.*` keys in `gyrolib.ini` are just stored preferences, don't edit them by hand. |
 | Different sensitivity when aiming down sights or scoped | ✅ | 4 different profiles configurable with hold/toggle buttons
 | Gyro button long press | ✅ | A button used to hold or toggle the gyro if pressed for more than 200ms. Do not use a button that has a long press action in-game. |
 | Camera recenter button | ✅ **Off by default**; ⚠️ best effort in games with a custom camera profile | Levels the camera's pitch (up/down) when you press the button you pick in the settings panel's **Recenter** row (`context.N.camera.recenter_button` in `gyrolib.ini`, one per camera); its **+** sets how long it takes (0 = instant). Reliable with the generic camera. With a game profile's custom camera (e.g. a car camera) it may stop a bit above or below level, or not work well: it's optional, just leave it Off there. The button still does its normal action in the game: pick one the game doesn't need. |
+
+## License
+
+Gyro4All is free software under the [GNU GPL, version 3 or later](LICENSE.txt), with
+[additional permissions](COPYING.md) for the games it is loaded into and for Microsoft's libraries: a project that
+distributes Gyro4All's code, modified or not, must publish its source under the same license. 
+Third-party components keep their own: [Credits and licenses](docs/CREDITS.md).

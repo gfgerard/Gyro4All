@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // Optional in-game settings panel, enabled only when gyrolib.ini has a menu key or the gamepad shortcut (otherwise no
 // graphics hooks are installed at all). DX12 games: GyroLib's DX12 overlay inside gyrolib.dll. D3D11, D3D10 and D3D9

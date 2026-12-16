@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Unreal Engine 3: Mass Effect Legendary Edition (BioWare's UE3 fork, 2021) first. A UE3 install: <root>\Binaries\Win64\<exe>
 // and the cooked packages in <root>\<Game>\CookedPC* (CookedPC, CookedPCConsole, CookedPCConsole_<lang>), e.g. Mass Effect
 // LE's Game\ME1\BioGame\CookedPCConsole. UE4/UE5 builds have Content\Paks instead. The Mass Effect LE exes are EA .ooa

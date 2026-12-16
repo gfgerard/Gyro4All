@@ -1,3 +1,7 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
+-- Copyright (C) 2026 gfgerard and the Gyro4All contributors
+-- Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 -- Gyro4All camera finder for RE Engine games (REFramework autorun script; research tool, never shipped).
 -- See tools/reEngine/README.md for how to install and use it.
 --

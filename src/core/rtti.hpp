@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // MSVC RTTI in the game's exe: a class's vtable from its decorated name, an object's class name, and vtable slot
 // patches. For engine modules whose games keep RTTI (Dawn, Foundation). DllMain or game thread; reads the exe image
