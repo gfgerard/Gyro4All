@@ -1,9 +1,8 @@
 # Gyro4All: credits and third-party licenses
 
 Gyro4All is released under the [GNU General Public License, version 3 or later](https://github.com/gfgerard/Gyro4All/blob/main/LICENSE.txt), with
-[additional permissions](https://github.com/gfgerard/Gyro4All/blob/main/COPYING.md) for the games it is loaded into and for Microsoft's libraries. Versions up to
-and including 1.16.0 were released under the [MIT License](https://github.com/gfgerard/Gyro4All/blob/main/licenses/Gyro4All-MIT.txt), which still covers the code
-contributed under it. The components below keep their own licenses.
+[additional permissions](https://github.com/gfgerard/Gyro4All/blob/main/COPYING.md) for the games it is loaded into and for Microsoft's libraries.
+The components below keep their own licenses.
 
 ## GyroLib
 
@@ -52,8 +51,8 @@ GyroLib SDK (`share/doc/GyroLib/licenses/`) and ship in every Gyro4All release u
 1.92.9b, plus ImGui's Win32, DX9, DX10 and DX11 backends from that release (MIT, the same `ImGui.txt` notice), and uses
 the ProggyForever font (`FONTS-LICENSE.txt`).
 
-Gyro4All's own license is included in the same folder as `Gyro4All-LICENSE.txt` (the GPL), `Gyro4All-COPYING.md` (the
-additional permissions) and `Gyro4All-MIT.txt` (the earlier MIT notice). Gyro4All's proxy DLL (`winmm.dll`) statically links
+Gyro4All's own license is included in the same folder as `Gyro4All-LICENSE.txt` (the GPL) and `Gyro4All-COPYING.md` (the
+additional permissions). Gyro4All's proxy DLL (`winmm.dll`) statically links
 [MinHook](https://github.com/TsudaKageyu/minhook) 1.3.4 (BSD-2-Clause, includes Hacker Disassembler Engine by
 Vyacheslav Patkov); its notice ships as `MinHook-LICENSE.txt`.
 

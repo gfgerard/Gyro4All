@@ -77,7 +77,6 @@ cp "$SDK/share/doc/GyroLib/licenses/"* "$WIN64/Gyro4All/licenses/"
 cp "$SDK/share/doc/GyroLib/sdl-changes/README-GyroLib.md" "$WIN64/Gyro4All/licenses/SDL-CHANGES.md"
 cp "$ROOT/LICENSE.txt" "$WIN64/Gyro4All/licenses/Gyro4All-LICENSE.txt"
 cp "$ROOT/COPYING.md" "$WIN64/Gyro4All/licenses/Gyro4All-COPYING.md"
-cp "$ROOT/licenses/Gyro4All-MIT.txt" "$WIN64/Gyro4All/licenses/Gyro4All-MIT.txt"
 cp "$ROOT/third_party/minhook-1.3.4/LICENSE.txt" "$WIN64/Gyro4All/licenses/MinHook-LICENSE.txt"  # linked into the proxy DLL
 if [ -f "$ROOT/profiles/$STEM.ini" ]; then cp "$ROOT/profiles/$STEM.ini" "$WIN64/Gyro4All/profiles/"; echo "profile: $STEM.ini"
 else echo "profile: none (generic ControlRotation view)"; fi

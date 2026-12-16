@@ -47,7 +47,6 @@ cp "$SDK/share/doc/GyroLib/licenses/"* "$STAGE/Gyro4All/licenses/"
 cp "$SDK/share/doc/GyroLib/sdl-changes/README-GyroLib.md" "$STAGE/Gyro4All/licenses/SDL-CHANGES.md"
 cp "$ROOT/LICENSE.txt" "$STAGE/Gyro4All/licenses/Gyro4All-LICENSE.txt"
 cp "$ROOT/COPYING.md" "$STAGE/Gyro4All/licenses/Gyro4All-COPYING.md"
-cp "$ROOT/licenses/Gyro4All-MIT.txt" "$STAGE/Gyro4All/licenses/Gyro4All-MIT.txt"
 cp "$ROOT/third_party/minhook-1.3.4/LICENSE.txt" "$STAGE/Gyro4All/licenses/MinHook-LICENSE.txt"  # linked into winmm.dll
 # Same layout as the repository (README.md beside docs/), so the links between them keep working.
 mkdir -p "$STAGE/Gyro4All/readme/docs"
