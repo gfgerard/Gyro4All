@@ -94,7 +94,7 @@ cameras, cutscenes, DLC, other stores.
   them on a first start; Traditional Chinese keeps English. Chinese notices use `Microsoft YaHei UI`, because Windows'
   font substitution for Segoe UI may give Japanese glyphs.
 - `gyro4all.dll` calls `gl_panel_add_fonts()`, so Gyro4All needs at least GyroLib `ece2eab`. Pinned:
-  `82b38d0`, which draws the panel in English when its font lacks the selected language (`gl_set_text_language()`), tries
+  `4ab5587` (GyroLib 1.5.0, `main`), which draws the panel in English when its font lacks the selected language (`gl_set_text_language()`), tries
   the next system font when one is unusable, and loads the rest of `gyrolib.ini` when `ui.language` is unknown.
   The static panel gives the host's own `gl_set_text_language()` override back after drawing (Gyro4All sets none).
 - The Gyro4All settings window does the same: English when the font can't draw its title in the selected language

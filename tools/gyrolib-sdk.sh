@@ -4,9 +4,9 @@
 
 # Sourced by the dependency, build and deploy scripts: the GyroLib this project builds and ships with. Its source at a
 # pinned commit, built by tools/build-gyrolib-x64.sh and tools/build-gyrolib-x86.sh.
-GYROLIB_VERSION=1.4.2
+GYROLIB_VERSION=1.5.0
 GYROLIB_REPO=https://github.com/gfgerard/GyroLib
-GYROLIB_COMMIT=82b38d0fc8eff8cb379739788602dbd42e638d75
+GYROLIB_COMMIT=4ab558723b359bc5b3e1a2cdae1a44c5b811d7b5
 GYROLIB_NAME="GyroLib-$GYROLIB_VERSION-${GYROLIB_COMMIT:0:7}"
 GYROLIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/third_party/$GYROLIB_NAME"
 GYROLIB_SRC="$GYROLIB_DIR/src"
