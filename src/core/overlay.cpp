@@ -1488,7 +1488,7 @@ bool g_enabled = false;
 // the loader lock is released (no LoadLibrary/COM in DllMain) and well before the engine creates its RHI.
 // lazy (non-null): hooked for D3D10/D3D11 under a wrapper (ensure_native_factory), not as the DX12 path.
 bool g_late = false;  // install's late: Gyro4All was loaded after the game started
-void hook_existing_swapchain();
+void hook_existing_swapchain(const char* why);
 
 DWORD WINAPI hook_system_factory(void* lazy) {
     // A dxgi.dll wrapper next to the exe (ReShade) is loaded first, so it keeps its place: System32's loaded by full
@@ -1520,7 +1520,7 @@ DWORD WINAPI hook_system_factory(void* lazy) {
     log("overlay: system DXGI factory vtable hooked%s (CreateSwapChain %s, CreateSwapChainForHwnd %s)",
         lazy ? " for D3D10/D3D11 under any wrapper" : "", g_create_swapchain ? "ok" : "failed",
         g_create_swapchain_hwnd ? "ok" : "failed");
-    if (!lazy && g_late) hook_existing_swapchain();
+    if (!lazy && g_late) hook_existing_swapchain("loaded late");
     return 0;
 }
 
@@ -1529,7 +1529,7 @@ DWORD WINAPI hook_system_factory(void* lazy) {
 // swapchain vtable (on_other_swapchain), which the game's swapchain uses too. The panel's target is then that swapchain,
 // gone once released, so the game's first Present moves the panel to the game's own (adopt_presented, after kAdoptIdleMs).
 // D3D12 swapchains are captured only when created (on_swapchain): a late load doesn't get the DX12 panel.
-void hook_existing_swapchain() {
+void hook_existing_swapchain(const char* why) {
     wchar_t path[MAX_PATH];
     const UINT n = GetSystemDirectoryW(path, MAX_PATH);
     lstrcpynW(path + n, L"\\d3d11.dll", MAX_PATH - int(n));
@@ -1563,10 +1563,10 @@ void hook_existing_swapchain() {
         hr = factory->CreateSwapChain(device, &desc, &sc);  // hooked: swapchain_created
     }
     if (SUCCEEDED(hr) && sc && !panel_host::is_dxgi_target(sc)) on_other_swapchain(sc, hwnd);  // not through the hook
-    log("overlay: loaded late: throwaway D3D11 swapchain %s (0x%08lx)%s", SUCCEEDED(hr) ? "made" : "not made",
+    log("overlay: %s: throwaway D3D11 swapchain %s (0x%08lx)%s", why, SUCCEEDED(hr) ? "made" : "not made",
         static_cast<unsigned long>(hr),
         SUCCEEDED(hr) ? "; dxgi's swapchain Present hooked, the panel moves to the game's swapchain when it presents"
-                      : "; no panel and no Present-timed frames for a swapchain made before Gyro4All loaded");
+                      : "; no panel and no Present-timed frames for a swapchain the hooks didn't see");
     if (sc) sc->Release();
     if (factory) factory->Release();
     if (adapter) adapter->Release();
@@ -1574,6 +1574,28 @@ void hook_existing_swapchain() {
     if (device) device->Release();
     if (hwnd) DestroyWindow(hwnd);
     if (d3d11) FreeLibrary(d3d11);  // the game's own reference keeps it loaded
+}
+
+// An overlay took the game's D3D1x CreateDeviceAndSwapChain import back before the game called it (The Evil Within: Epic's
+// EOSOVH-Win64-Shipping.dll), and the game makes its swapchain there, with no factory import of its own: the hooks never
+// see it. Found the same way as after a late load, once. Called every frame until then.
+DWORD WINAPI hook_missed_swapchain(void*) {
+    hook_existing_swapchain("another module took the game's D3D swapchain import");
+    return 0;
+}
+
+void find_missed_swapchain() {
+    static bool done = false;
+    static ULONGLONG next = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (done || now < next || hooks::inline_mode() || g_import_factory_seen || panel_host::target()) return;
+    next = now + 1000;
+    if (!hooks::taken(reinterpret_cast<void*>(&hk_d3d11_create_sc)) &&
+        !hooks::taken(reinterpret_cast<void*>(&hk_d3d10_create_sc)) &&
+        !hooks::taken(reinterpret_cast<void*>(&hk_d3d10_create_sc1)))
+        return;
+    done = true;
+    if (HANDLE thread = CreateThread(nullptr, 0, &hook_missed_swapchain, nullptr, 0, nullptr)) CloseHandle(thread);
 }
 
 // Default (import-table) mode only: the game makes a D3D10/D3D11 device or swapchain. Synchronous, on the game's thread,
@@ -1932,6 +1954,7 @@ bool attach(gl_context* ctx) {
         return true;
     }
     if (!g_overlay.load()) {  // no DX12 swapchain: a D3D10/D3D11/D3D9 game's panel, once it has a target
+        find_missed_swapchain();
         // A D3D10/D3D11 swapchain the game doesn't present to (Alan Wake 2 makes a D3D11 one ~2 s before its D3D12 one,
         // MODLOG 2026-10-30) gets no panel yet: one frontend per context, so it would keep it from the DX12 swapchain.
         if (panel_host::target() && (!panel_host::target_has_presented() || panel_host::target_idle_ms() >= kAdoptIdleMs))

@@ -3,6 +3,85 @@
 Goal: DualSense gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-17: The Evil Within 2, support in the idTech module
+
+Read from the Epic build's `TEW2.exe` (x64, D3D11, timestamp `0x649894da`, ASLR, not packed, no Denuvo strings, no anti-cheat
+files), except where measured. In game (DualSense, 64-byte reports, no Steam Input): the gyro turns the view (98-99% of camera
+updates), the F10 panel opens, view = command + delta holds.
+
+- Same engine family as the first game: `.pkr` data in `base\`, RTTI names, `idUsercmdGenLocal`, `idPresentablePlayer`.
+  Imports: `WINMM`, `XINPUT9_1_0`, `DINPUT8`, only `D3D11CreateDeviceAndSwapChain` from d3d11, `PeekMessageA`.
+- It ships `msvcp140.dll` 14.31.31103.0, too old for GyroLib: it must be renamed.
+- **Type info has the player's fields** (the first game's has none), in a third layout: variables with stride `0x40`
+  (`type, ops, name, u32 offset, u32 size, ...`). `idtech_types.cpp` and `typeinfo.py` only read strides `0x48` and `0x58`.
+- `idUsercmdGenLocal` (vtable `exe+0x16F1B48`) is static at `exe+0x3727880`, input angles at `+0x10` as in the other id Tech 5
+  games: its pointer at `+0x5E8` points to its own `+0xC` (plus `0x164` per local player) and the angles are at `+4` there
+  (`exe+0x327B88`, `exe+0x327E71`).
+- The player is an `idPlayer_Sebastian` (vtable `exe+0x17DCE98`, size `0xE390`), derived from `idPlayer` (`exe+0x17E16F0`).
+- `idPresentablePlayer` (vtable `exe+0x17EBD48`, size `0x56D0`): `physicsObj` (embedded) `+0x47F0`, `view` (`idView`) `+0x228`,
+  `lastFov` `+0x4DFC`, `zoomFov` (`idInterpolate<float>`) `+0x4E00`, `isTurretControl` `+0x4EC1`, `wasPaused` `+0x517C`.
+- `idPhysics_Player`: `current` `+0xF8` (`deltaViewAngles` `+0x24` in it), `command` `+0x188` (`short[3]` angles `+0x14`),
+  `viewAngles` `+0x208`.
+- `idEntity.presentable` `+0x208` points to the player's `idPresentablePlayer`.
+- `idPresentablePlayer.ucmdTracker1` `+0x4BEC` (`idUCmdTracker`: `prevcmd` `+0`, `usercmd` `+0x40`, `viewAngles` `+0x80`): the two
+  trackers are the first game's two player states (`+0x4FDC`, `+0x5078`). So: command angles `+0x4C40`, view angles `+0x4C6C`,
+  `deltaViewAngles` `+0x490C`.
+- FOV, measured: `fov_x` `+0x250`, `fov_y` `+0x254` on the presentable (not `idView+0x34`, the first game's place). The unzoomed
+  FOV changes with the player's state (65 to 90, 90 running) and `lastFov` follows it. While aiming, `lastFov` stays in
+  some places (75 or 80 -> 50) and follows the zoom in others (90 -> 70, `lastFov` 70 too: no compensation). So the
+  reference is `lastFov`, held from the aim's start (`idPlayer_Sebastian` `+0xD324` `playerInputParameters_t`, `isAim`
+  `+0x80`) until the FOV stops rising back. Measured: `isAim` follows the aim button. In game: 43.0 of 58.7 vertical (70 of 90), gyro x0.700.
+  Aiming out of a sprint (100) holds the sprint's FOV as the reference.
+- Pause: the first game's signal (the interpolators) has gaps of up to 480 ms in play here, so the gyro dropped out for
+  5-60 ms at a time. `ucmdTracker1.usercmd.serverGameTime` (`+0x4C30`) changes every frame in play (5.8 ms, 8.7 ms at
+  most over 40 s) and freezes in menus, together with the clock at `idGameLocal+0x80378` (`idGameLocal*` at `exe+0x3F4AC00`).
+  `clientGameFrame` (`+0x4C2C`) never changes; `wasPaused` stays 0. The gate now uses it: in game, no
+  false pause (every freeze over 0.9 s), and the gyro stays on while aiming, which the old signal took for a pause.
+- Not tested: turrets, cutscenes, first-person mode, other stores.
+- Change (idTech): detection by `base\common.pkr` and `virtualtextures\`, a set of offsets and the player classes
+  (`idPlayer_Sebastian`, then `idPlayer` and `idDlcBoxmanPlayer`); the rest is the first game's path.
+
+## 2026-12-17: The Evil Within (2014), id Tech 5: view found in the exe
+
+**Gyro works on foot and the pause is detected** (Epic build, DualSense without Steam Input; log: 99% of camera updates turned).
+Offsets read from the code of `EvilWithin.exe` (x64, D3D11, timestamp `0x64669184`, not packed). Not tested: target
+cameras, cutscenes, DLC, other stores.
+
+- Tango's id Tech 5, in third person. Detection marker: `base\common.tangoresource`. Type info: 4301 classes (id Tech 6/7
+  table layout), no player fields, like the other id Tech 5 games. RTTI: `idUsercmdGenLocal` `exe+0x156A468`, `idPlayer`
+  `exe+0x16B1C98`, `idPresentablePlayer` `exe+0x16B2ED8`, `idPhysics_Player` `exe+0x17B0698`, `idGameLocal` `exe+0x16AD418`.
+- `idUsercmdGenLocal` is one static object (`exe+0x28CEF20`) with the input angles at `+0x10`, as in The New Order and RAGE
+  (float pitch, yaw, roll per local player, stride `0x168`). `exe+0x95720` turns them into the command's shorts.
+  Command (`usercmd_t`, `0x40` bytes): short angles at `+0xC`.
+- `idPlayer+0x2A8` points to its `idPresentablePlayer`, which embeds `idPhysics_Player` at `+0x4BF0`. Two player states there,
+  `+0x4FDC` and `+0x5078`: previous command at `+0`, new command at `+0x40`, view angles at `+0x80`. So for the first one:
+  command angles `+0x5028`, view angles `+0x505C`. `deltaViewAngles` is at `+0x4CFC`.
+- View = SHORT2ANGLE(command) + delta (`exe+0x8463C0`). `exe+0x8EB1F0` clamps it every tick (limits `+0x1680`..`+0x1690`) and
+  rewrites the delta (`exe+0x847CD0`), so input past the limit isn't kept. The third-person view (`exe+0x8E6350`) is built from
+  these angles plus recoil offsets (`+0x51BC` pitch, `+0x51F0` yaw).
+- `idTargetCamera` (vtable slot 143, `exe+0x9AFDE0`) turns by the change of the command's angles: the input angles drive it too.
+- Game time: `idGameLocal+0x803B0` (microseconds). On the player: the interpolators at `+0x5198` (FOV) and `+0x51C0` (yaw) keep
+  the time they were last evaluated at; the pause gate uses those, because a command repeats while nobody touches the pad.
+- FOV (horizontal degrees at 16:9): `+0x5194` current, interpolator `+0x5198` (from `+0x51A0`, to `+0x51A4`, value `+0x51AC`).
+  Render view at `+0x240`: base `+0x8`, `fov_x` `+0x34`, `fov_y` `+0x38`. Measured: 65/39.4 on foot, 48/28.1
+  aiming a normal weapon, 20/11.3 and 7/3.9 through the rifle's two scope levels. The interpolator is only used between the
+  scope levels, so its ends don't give the unzoomed FOV. Zoom compensation: `fov_y` against the widest seen with this
+  player (the code RAGE uses). Works in game.
+- DLC players: `idDlcKidPlayer` (its view object is an `idPresentableDlcKidPlayer`) and `idDlcBoxman2Player`, both derived from
+  `idPlayer`. The heap scan looks for the three classes in turn.
+- The game ships `msvcp140.dll` 14.31.31103.0, too old for GyroLib: it must be renamed.
+- **F10 panel didn't open:** the exe imports only `D3D11CreateDeviceAndSwapChain`, and Epic's `EOSOVH-Win64-Shipping.dll` took
+  that import back, so the swapchain was never seen. Change (core): when another module holds that import and no swapchain
+  was seen, a throwaway D3D11 swapchain hooks dxgi's shared `Present`, as after a late load. The panel opens with it.
+- **Gyro off for ~7 s after a load:** the command and the input angles both start at yaw 0, which the id Tech 5 check took for a
+  wrong address; it also left a `.data` search running after the check passed. Change (idTech): an address that comes from
+  `idUsercmdGenLocal`'s vtable is accepted at 0 and never searched. The check now passes at yaw 0 after a load.
+- **Gyro still a few seconds late after a load:** the heap scan took one of the three player classes per second, the result was
+  read up to 1 s later, and a new player waited 2 s (Doom Eternal's rule). Change (idTech): the main class is scanned every
+  time, the result is taken on the next frame, and the wait is 300 ms here. GyroLib's own 1 s to enable stays. Not run in game
+  yet.
+- Change (idTech): detection, a set of offsets for this game and the DLC classes. The New Order's and RAGE's paths are unchanged.
+
 ## 2026-12-16: Russian and Simplified Chinese (GyroLib fork and Gyro4All)
 
 - GyroLib, branch `translations-zh-ru`: `localization/ru.json` and `zh-CN.json`, language codes `ru` and `zh-CN`.

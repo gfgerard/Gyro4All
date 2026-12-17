@@ -15,6 +15,7 @@
 // id Tech 5 (Wolfenstein: The New Order) has type info without the player's fields: the offsets are fixed (found with
 // WriteWatch in the Game Pass build 1.14.1.0) and checked against the game's own equation on every new player; the input
 // generator's angles, at an exe address in that build, are searched for by value in any other.
+// The Evil Within (Tango's id Tech 5) has the same input path in third person, with its own offsets (MODLOG 2026-12-17).
 // MachineGames' id Tech 6 (Wolfenstein II) likewise: no idPlayer or player physics in its type info, a Havok player
 // physics (idHavokPhysics_Player, RTTI) embedded in idPlayer, and, as in id Tech 5, the input generator's angles in the
 // exe as the view's source (found by turn recordings in the Game Pass build 1.5.0.0; the generator is found by its
@@ -87,6 +88,7 @@ struct Layout {
     int64_t delta_angles = -1;    // playerPState_t.deltaViewAngles (idAngles)
     int64_t game_time = -1;       // <physics>.currentGameTime (int64; id Tech 7 only: the gate's pause/load signal)
     int64_t cmd = -1;             // <physics>'s current input command (id Tech 5: 0x4c bytes, new every game tick)
+    size_t cmd_bytes = 0x4c;      // id Tech 5: how much of it game_tick reads
     int64_t cmd_angles = -1;      // <physics>.current's input angles (id Tech 5: short[3], SHORT2ANGLE)
     int64_t zoom_fov = -1;        // idPlayer.zoomFov (idInterpolate<float>; DOOM 2016 and DOOM Eternal)
     uint32_t zoom_ends = 0;       // zoomFov's interpolation ends (from, to: two floats) and current value, by its size
@@ -131,6 +133,9 @@ Image g_image;
 TypeTable g_types;
 Layout g_layout;
 uintptr_t g_game_vtable = 0, g_player_vtable = 0, g_physics_vtable = 0;
+// The Evil Within's and its sequel's other player classes (0 = none) and the view object of The Assignment's and The
+// Consequences' player.
+uintptr_t g_dlc_player_vtables[2] = {}, g_dlc_physics_vtable = 0;
 uintptr_t g_cmdgen_vtable = 0;  // MachineGames id Tech 7: idUsercmdGenLocal's vtable (the stand-in player's check)
 // id Tech 5 and MachineGames: exe offset of the input generator's angles (float pitch, yaw, roll), -1 = unknown. Found
 // by the scan thread (id Tech 5: again whenever the game thread's check rejects it), read by the game thread.
@@ -142,6 +147,8 @@ int64_t g_mg6_physics = 0xeb68;
 std::atomic<bool> g_ready{false};
 std::atomic<bool> g_scan_started{false};
 bool g_tech5_rage = false;   // detect(): RAGE (2011), id Tech 5 with its own offsets
+bool g_tech5_tew = false;    // detect(): The Evil Within, Tango's id Tech 5 with its own offsets
+bool g_tech5_tew2 = false;   // detect(): The Evil Within 2, the same engine with other offsets (g_tech5_tew is set too)
 bool g_tech5_files = false;  // detect(): the install has id Tech 5's resource files (set before the scan thread starts)
 // Found by the scan thread, any time after g_ready.
 std::atomic<uintptr_t> g_game_local{0};
@@ -245,19 +252,33 @@ bool mg6_physics(uintptr_t player) {
     return true;
 }
 
+bool has_physics(uintptr_t player) {
+    if (g_layout.mg6) return mg6_physics(player);
+    const uintptr_t vtable = mem::rdp(physics_of(player));
+    return vtable && (vtable == g_physics_vtable || vtable == g_dlc_physics_vtable);
+}
+
 void find_heap_player() {
     if (!g_player_vtable || !g_physics_vtable || (g_layout.physics < 0 && !g_layout.mg6)) return;
     uintptr_t hits[64];
     uint64_t bytes = 0;
     const ULONGLONG start = GetTickCount64();
-    const size_t n = heap_find(g_player_vtable, hits, 64, &bytes);
-    size_t valid = 0;
+    size_t n = 0, valid = 0;
     uintptr_t player = 0;
-    for (size_t i = 0; i < n; ++i)
-        if (g_layout.mg6 ? mg6_physics(hits[i]) : mem::rdp(physics_of(hits[i])) == g_physics_vtable) {
-            if (!player) player = hits[i];
-            ++valid;
-        }
+    const auto scan = [&](uintptr_t vtable) {
+        n = heap_find(vtable, hits, 64, &bytes);
+        for (size_t i = 0; i < n; ++i)
+            if (has_physics(hits[i])) {
+                if (!player) player = hits[i];
+                ++valid;
+            }
+    };
+    scan(g_player_vtable);
+    // The Evil Within's DLC players: one of the two classes per call, only while the main game's isn't there (each scan
+    // reads the whole heap).
+    static unsigned turn = 0;
+    if (!player)
+        if (const uintptr_t dlc = g_dlc_player_vtables[turn++ % 2]) scan(dlc);
     static size_t last_valid = size_t(-1);
     if (valid != last_valid) {
         last_valid = valid;
@@ -332,6 +353,7 @@ DWORD WINAPI scan_thread(void*) {
                    !rtti_vtable(g_image, ".?AVidPlayer@@") && rtti_vtable(g_image, ".?AVidUsercmdGenLocal@@");
     const char* physics_class = g_layout.generation == 8               ? "idPlayerPhysicsInfo"
                                 : g_layout.generation == 7 || g_layout.mg6 ? "idHavokPhysics_Player"
+                                : g_tech5_tew                              ? "idPresentablePlayer"
                                                                            : "idPhysics_Player";
     const char* physics_field = g_layout.generation == 8   ? "idPlayerPhysicsInfo"
                                 : g_layout.generation == 7 ? "physicsObjHavok"
@@ -369,6 +391,42 @@ DWORD WINAPI scan_thread(void*) {
             g_layout.cmd_angles = 0x60;
             log("idtech: RAGE offsets: physics at idPlayer+0x340, viewAngles +0x3120, command angles +0x30a6, "
                 "command +0x30a0 (deltaViewAngles unknown, taken as 0)");
+        } else if (g_tech5_tew2) {
+            // The Evil Within 2 (MODLOG 2026-12-17, the Epic build's type info): idEntity.presentable +0x208 points to the
+            // player's idPresentablePlayer. There: ucmdTracker1 (idUCmdTracker, +0x4bec) has the input command's short
+            // angles at +0x54 and the view angles at +0x80; physicsObj (+0x47f0).current (+0xf8).deltaViewAngles (+0x24).
+            // The tick signal is ucmdTracker1.usercmd.serverGameTime (+0x4c30): new every frame in play, frozen in the pause
+            // menu (the first game's interpolators aren't evaluated every tick here). The player is an idPlayer_Sebastian.
+            g_layout.physics = 0x208;
+            g_layout.view_angles = 0x4c6c;
+            g_layout.cmd = 0x4c30;
+            g_layout.cmd_bytes = 4;
+            g_layout.current = 0x490c;
+            g_layout.delta_angles = 0;
+            g_layout.cmd_angles = 0x4c40 - 0x490c;
+            g_dlc_player_vtables[0] = rtti_vtable(g_image, ".?AVidPlayer@@");
+            g_dlc_player_vtables[1] = rtti_vtable(g_image, ".?AVidDlcBoxmanPlayer@@");
+            log("idtech: The Evil Within 2 offsets: idPresentablePlayer at idPlayer+0x208, viewAngles +0x4c6c, "
+                "deltaViewAngles +0x490c, command angles +0x4c40, game time +0x4c30");
+        } else if (g_tech5_tew) {
+            // The Evil Within (MODLOG 2026-12-17, the Epic build's code): idPlayer+0x2a8 points to its
+            // idPresentablePlayer, which holds everything here (its idPhysics_Player is embedded at +0x4bf0): the input
+            // command's short angles at +0x5028, the view angles at +0x505c and deltaViewAngles at +0x4cfc. The game
+            // clamps the view itself and puts the difference in deltaViewAngles, so the input angles never run away
+            // from the view. Its other cameras (idTargetCamera) turn by the command's change. The tick signal isn't the
+            // command, which a player standing still repeats, but the view's interpolators at +0x5198 (FOV) and +0x51c0
+            // (yaw): evaluating them each tick stores the game's time in them.
+            g_layout.physics = 0x2a8;
+            g_layout.view_angles = 0x505c;
+            g_layout.cmd = 0x5198;
+            g_layout.current = 0x4cfc;
+            g_layout.delta_angles = 0;
+            g_layout.cmd_angles = 0x5028 - 0x4cfc;
+            g_dlc_player_vtables[0] = rtti_vtable(g_image, ".?AVidDlcKidPlayer@@");
+            g_dlc_player_vtables[1] = rtti_vtable(g_image, ".?AVidDlcBoxman2Player@@");
+            g_dlc_physics_vtable = rtti_vtable(g_image, ".?AVidPresentableDlcKidPlayer@@");
+            log("idtech: The Evil Within offsets: idPresentablePlayer at idPlayer+0x2a8, viewAngles +0x505c, "
+                "deltaViewAngles +0x4cfc, command angles +0x5028, game time +0x5198");
         } else {
         g_layout.physics = 0x310;
         g_layout.view_angles = 0x488;
@@ -445,7 +503,7 @@ DWORD WINAPI scan_thread(void*) {
 
     // id Tech 5: no playerList to tell its 4 idGameLocal instances apart, and the gate doesn't need it.
     g_game_vtable = g_layout.tech5 || g_layout.mg6 || g_layout.mg7 ? 0 : rtti_vtable(g_image, ".?AVidGameLocal@@");
-    g_player_vtable = rtti_vtable(g_image, ".?AVidPlayer@@");
+    g_player_vtable = rtti_vtable(g_image, g_tech5_tew2 ? ".?AVidPlayer_Sebastian@@" : ".?AVidPlayer@@");
     g_physics_vtable = rtti_vtable(g_image, (std::string(".?AV") + physics_class + "@@").c_str());
     log("idtech: RTTI vtables: idGameLocal %s, idPlayer %s, %s %s (%llu ms)", mem::module_offset(g_game_vtable).c_str(),
         mem::module_offset(g_player_vtable).c_str(), physics_class, mem::module_offset(g_physics_vtable).c_str(),
@@ -502,6 +560,12 @@ public:
         // and the virtualtextures folder.
         g_tech5_rage = g_tech5_files = has(L"\\base\\streamed.resources") && has(L"\\virtualtextures");
         if (g_tech5_files) return true;
+        // The Evil Within (Tango's id Tech 5): base\*.tangoresource.
+        g_tech5_tew = g_tech5_files = has(L"\\base\\common.tangoresource");
+        if (g_tech5_files) return true;
+        // The Evil Within 2: base\*.pkr.
+        g_tech5_tew2 = g_tech5_tew = g_tech5_files = has(L"\\base\\common.pkr") && has(L"\\virtualtextures");
+        if (g_tech5_files) return true;
         for (const wchar_t* marker :
              {L"\\base\\gameresources.resources", L"\\base\\common.resources", L"\\base\\gameresources_pc.resources"})
             if (has(marker)) return true;
@@ -520,9 +584,9 @@ public:
         return _wcsicmp(file.c_str(), L"idTechLauncher.exe") == 0;
     }
 
-    // RAGE (rage_zoom_fov) and DOOM 2016 and Eternal (zoom_fov) report their FOV: GyroLib's Adapt to Zoom is shown for
+    // RAGE and The Evil Within (render_view_zoom_fov) and DOOM 2016 and Eternal (zoom_fov) report their FOV: GyroLib's Adapt to Zoom is shown for
     // their view. DOOM's field is known only once the scan thread has read the type info: views_changed then.
-    std::vector<ViewInfo> views() const override { return {{1, "default", 0, g_tech5_rage || doom_zoom()}}; }
+    std::vector<ViewInfo> views() const override { return {{1, "default", 0, g_tech5_rage || g_tech5_tew || doom_zoom()}}; }
     bool views_changed() override {
         if (zoom_view_sent_ || !doom_zoom()) return false;
         zoom_view_sent_ = true;
@@ -668,8 +732,7 @@ private:
         }
         if (!g_need_player.exchange(true)) SetEvent(g_wake);
         const ULONGLONG now = GetTickCount64();
-        if (!g_layout.complete() || now < next_player_try_) return;
-        next_player_try_ = now + 1000;
+        if (!g_layout.complete()) return;
         if (const uintptr_t heap = g_heap_player.exchange(0); heap && is_player(heap)) {
             player_ = heap;
             log("idtech: player %s (%s, heap scan)", mem::module_offset(player_).c_str(),
@@ -677,6 +740,8 @@ private:
             g_need_player = false;
             return;
         }
+        if (now < next_player_try_) return;
+        next_player_try_ = now + 1000;
         if (!g_game_local) return;
         const uintptr_t list = g_game_local + uintptr_t(g_layout.player_list);
         uint64_t q[4] = {};
@@ -710,9 +775,10 @@ private:
         if (!physics) return false;
         if (g_layout.tech5) {
             uint8_t cmd[0x4c];
-            if (!mem::guarded_copy(cmd, physics + uintptr_t(g_layout.cmd), sizeof cmd)) return false;
+            const size_t n = std::min(g_layout.cmd_bytes, sizeof cmd);
+            if (!mem::guarded_copy(cmd, physics + uintptr_t(g_layout.cmd), n)) return false;
             uint64_t h = 1469598103934665603ull;  // FNV-1a
-            for (uint8_t b : cmd) h = (h ^ b) * 1099511628211ull;
+            for (size_t i = 0; i < n; ++i) h = (h ^ cmd[i]) * 1099511628211ull;
             t = int64_t(h);
             return true;
         }
@@ -736,13 +802,16 @@ private:
         const float command = angles[1] * kShort;
         const bool view_ok = std::isfinite(view.yaw) && std::fabs(std::remainder(command + delta.yaw - view.yaw, 360.0f)) < 0.05f;
         // A tick may pass between the reads (the stick or mouse turning): a few degrees of slack. A yaw of 0 on both
-        // sides proves nothing (any zeroed memory): checked again once the player has turned.
+        // sides proves nothing (any zeroed memory): checked again once the player has turned. Unless the address comes from
+        // the input generator's own vtable: a loaded game starts with both at 0, and nothing has to be searched then.
         float input[2] = {};
         const uintptr_t at = input_at();
+        const bool known = at && g_cmdgen_vtable && mem::rdp(at - 0x10) == g_cmdgen_vtable;
         const bool input_ok = at && mem::guarded_copy(input, at, sizeof input) && std::isfinite(input[1]) &&
                               std::fabs(std::remainder(input[1] - command, 360.0f)) < 3.0f &&
-                              (std::fabs(command) >= 1.0f || input[1] != 0.0f);
-        if (view_ok && !input_ok && !g_need_input.exchange(true)) SetEvent(g_wake);
+                              (known || std::fabs(command) >= 1.0f || input[1] != 0.0f);
+        if (input_ok) g_need_input = false;
+        else if (view_ok && !known && !g_need_input.exchange(true)) SetEvent(g_wake);
         const bool ok = view_ok && input_ok;
         const int state_now = ok ? 1 : view_ok ? 2 : 0;
         if (state_now == last_check_) return ok;  // logged on each change only (retried every second while it fails)
@@ -750,6 +819,7 @@ private:
         log("idtech: id Tech 5 check, view yaw %.3f = command %.3f + delta %.3f, input angles yaw %.3f at %s: %s",
             view.yaw, command, delta.yaw, input[1], at ? mem::module_offset(at).c_str() : "-",
             ok        ? "ok"
+            : view_ok && known ? "the command doesn't follow the input angles yet"
             : view_ok ? "input angles not there (another build or store?): searching .data for them"
                       : "MISMATCH (another build? the gyro stays off)");
         return ok;
@@ -813,7 +883,8 @@ private:
                 log("idtech: game time %s", frozen ? "frozen (paused or loading)" : "advancing");
             }
             if (frozen) f.paused = true;
-            if (!player_since_ || now - player_since_ < 2000) why = "player just spawned";
+            // The Evil Within: the gyro adds to the input angles, which a spawn doesn't rewrite: a short wait is enough.
+            if (!player_since_ || now - player_since_ < (g_tech5_tew ? 300u : 2000u)) why = "player just spawned";
             // RAGE's vehicles: the player's command angles freeze while the vehicle camera keeps resetting the input
             // angles (MODLOG 2026-11-11). On foot the command follows the input angles within a tick.
             if (!why && !frozen && g_tech5_rage && !rage_follows(now)) why = "vehicle (the player's command doesn't follow the input angles)";
@@ -832,7 +903,8 @@ private:
         if (!why && watch("deathCam", v) && v) why = "death camera";
         f.view_id = why ? 0 : 1;
         f.target = why ? why : g_layout.mg7 ? "idUsercmdGenLocal" : "idPlayer";
-        if (g_tech5_rage && !why && !f.paused) f.zoom_fov = rage_zoom_fov();
+        if (g_tech5_rage && !why && !f.paused) f.zoom_fov = render_view_zoom_fov("RAGE", rage_render_fov());
+        if (g_tech5_tew && !why && !f.paused) f.zoom_fov = render_view_zoom_fov(g_tech5_tew2 ? "The Evil Within 2" : "The Evil Within", tew_render_fov(), tew2_unzoomed_fov());
         if (doom_zoom() && !why && !f.paused) f.zoom_fov = doom_zoom_fov();
         return f;
     }
@@ -866,32 +938,74 @@ private:
         return z;
     }
 
-    // RAGE's zoom: the player's render view (fov_x, fov_y at +0x18; pointer at exe+0x29b59e0 in the one PC build, Steam
-    // and other stores alike, MODLOG 2026-12-02) follows the scope with its ramp (85.4/50.5 -> 27.4/14.2 degrees). Unzoomed
-    // reference: ZoomReferenceFOV= (horizontal), else the widest fov_y seen on foot. Both values
-    // checked against each other (the same aspect zoomed or not), so another build's memory there is ignored.
-    std::optional<ZoomFov> rage_zoom_fov() {
-        constexpr uintptr_t kRenderView = 0x29b59e0;
+    // RAGE's fov_x, fov_y: in the player's render view at +0x18 (pointer at exe+0x29b59e0 in the one PC build, Steam and
+    // other stores alike, MODLOG 2026-12-02). 85.4/50.5 degrees -> 27.4/14.2 through the scope.
+    static uintptr_t rage_render_fov() {
+        const uintptr_t view = mem::rdp(g_image.base + 0x29b59e0);
+        return view ? view + 0x18 : 0;
+    }
+
+    // The Evil Within's: in the render view inside the player's idPresentablePlayer (MODLOG 2026-12-17). 65/39.4 degrees
+    // -> 48/28.1 aiming, 20/11.3 and 7/3.9 through the rifle's scope. The sequel's: 80/50.5 -> 50/29.4 aiming.
+    uintptr_t tew_render_fov() const {
+        const uintptr_t presentable = physics_of(player_);
+        return presentable ? presentable + (g_tech5_tew2 ? 0x250 : 0x274) : 0;
+    }
+
+    // The Evil Within 2's FOV without the weapon's zoom (horizontal, 0 = unknown). idPresentablePlayer.lastFov changes with
+    // the player's state (65 to 100 degrees), so the widest FOV seen isn't the reference there. While aiming it either
+    // stays or follows the zoom down (90 -> 70), so it is held from the aim's start until the FOV stops rising back.
+    float tew2_unzoomed_fov() {
+        float fov = 0;
+        const uintptr_t presentable = g_tech5_tew2 ? physics_of(player_) : 0;
+        if (!presentable || !mem::rd(presentable + 0x4dfc, fov) || !fov::is_valid(fov)) return 0;
+        // idPlayer_Sebastian: playerInputParameters_t (+0xd324) isAim. Other player classes don't have it.
+        uint8_t aim = 0;
+        const bool aiming = mem::rdp(player_) == g_player_vtable && mem::rd(player_ + 0xd3a4, aim) && aim == 1;
+        const ULONGLONG now = GetTickCount64();
+        if (aim_player_ != player_) {
+            aim_player_ = player_;
+            aim_held_ = false;
+        }
+        if (aiming || fov > aim_last_fov_) aim_rising_ms_ = now;
+        aim_last_fov_ = fov;
+        if (aiming) aim_held_ = true;
+        else if (fov >= unzoomed_fov_ || now - aim_rising_ms_ > 150) aim_held_ = false;
+        if (!aim_held_ || !fov::is_valid(unzoomed_fov_) || fov > unzoomed_fov_) unzoomed_fov_ = fov;
+        return unzoomed_fov_;
+    }
+
+    // The zoom of a game whose render view (fov_x, fov_y at `at`) follows it with its ramp. Unzoomed reference:
+    // ZoomReferenceFOV= (horizontal), else the game's own unzoomed FOV (horizontal, 0 = unknown), else the widest fov_y
+    // seen with this player. Both values checked against each
+    // other (the same aspect zoomed or not), so another build's memory there is ignored.
+    std::optional<ZoomFov> render_view_zoom_fov(const char* game, uintptr_t at, float unzoomed = 0) {
         float xy[2];
-        const uintptr_t view = mem::rdp(g_image.base + kRenderView);
-        if (!view || !mem::guarded_copy(xy, view + 0x18, sizeof xy) || !fov::is_valid(xy[0]) || !fov::is_valid(xy[1]) ||
+        if (!at || !mem::guarded_copy(xy, at, sizeof xy) || !fov::is_valid(xy[0]) || !fov::is_valid(xy[1]) ||
             xy[1] >= xy[0])
             return std::nullopt;
         const double aspect = std::tan(xy[0] * std::numbers::pi / 360) / std::tan(xy[1] * std::numbers::pi / 360);
         if (!(aspect > 1.0 && aspect < 4.0)) return std::nullopt;
         if (zoom_reference_ < 0) zoom_reference_ = fov::reference_setting();
+        if (widest_player_ != player_) {
+            widest_player_ = player_;
+            widest_fov_ = 0;
+        }
         if (xy[1] > widest_fov_) {
+            const bool first = widest_fov_ == 0;
             widest_fov_ = xy[1];
-            log("idtech: RAGE: widest FOV seen %.1f degrees vertical (%.1f horizontal)", xy[1], xy[0]);
+            if (first) log("idtech: %s: first FOV seen %.1f degrees vertical (%.1f horizontal)", game, xy[1], xy[0]);
         }
         ZoomFov z;
         z.current_vertical = xy[1];
-        z.reference_vertical = zoom_reference_ > 0 ? fov::vertical_from_horizontal(zoom_reference_, aspect) : widest_fov_;
+        z.reference_vertical = zoom_reference_ > 0 ? fov::vertical_from_horizontal(zoom_reference_, aspect)
+                               : unzoomed > 0      ? fov::vertical_from_horizontal(unzoomed, aspect)
+                                                   : widest_fov_;
         if (!fov::is_valid(z.reference_vertical)) return std::nullopt;
         if (std::fabs(xy[1] - logged_fov_) > 1 && fov_logs_ < 50) {
             ++fov_logs_;
             logged_fov_ = xy[1];
-            log("idtech: RAGE: FOV %.1f degrees vertical (unzoomed %.1f)", z.current_vertical, z.reference_vertical);
+            log("idtech: %s: FOV %.1f degrees vertical (unzoomed %.1f)", game, z.current_vertical, z.reference_vertical);
         }
         return z;
     }
@@ -951,7 +1065,12 @@ private:
     int stuck_dir_ = 0;
     uintptr_t player_ = 0;
     bool zoom_view_sent_ = false;     // DOOM: views_changed reported its zoom-capable view
-    double zoom_reference_ = -1;      // RAGE, DOOM: ZoomReferenceFOV= (horizontal degrees), read on first use; 0 = unset
+    double zoom_reference_ = -1;      // ZoomReferenceFOV= (horizontal degrees), read on first use; 0 = unset
+    uintptr_t aim_player_ = 0;        // tew2_unzoomed_fov's state: the player it is for, the reference, held by an aim
+    float unzoomed_fov_ = 0, aim_last_fov_ = 0;
+    bool aim_held_ = false;
+    ULONGLONG aim_rising_ms_ = 0;
+    uintptr_t widest_player_ = 0;     // the player widest_fov_ was seen with
     float widest_fov_ = 0, logged_fov_ = 0;
     int fov_logs_ = 0;
     ULONGLONG apart_since_ = 0;       // RAGE: when the command's angles last left the input angles (0 = together)

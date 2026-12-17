@@ -44,7 +44,10 @@ bool add_with_pad_library(const char* dll, const char* function, void* replaceme
 // patched again; the first time for each slot is logged. Returns how many were fixed. Any thread.
 int verify();
 
-// Same in one module that isn't a game module (Gyro4All's own dependencies: gyrolib.dll, its SDL3.dll), regular and
+// Whether something else now holds an import slot this module had pointed at replacement (as verify() logs). Any thread.
+bool taken(const void* replacement);
+
+// Same as add() in one module that isn't a game module (Gyro4All's own dependencies: gyrolib.dll, its SDL3.dll), regular and
 // delay-load tables. Returns true if a slot now points to replacement.
 bool add_in_module(HMODULE module, const char* dll, const char* function, void* replacement, void** original);
 

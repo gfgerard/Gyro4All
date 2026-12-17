@@ -489,6 +489,13 @@ int verify() {
     return fixed;
 }
 
+bool taken(const void* replacement) {
+    std::lock_guard lock(g_mutex);
+    for (const Patched& p : g_patched)
+        if (p.replacement == replacement && *p.slot != reinterpret_cast<ULONG_PTR>(replacement)) return true;
+    return false;
+}
+
 int redirect_slots(const char* dll, std::span<const Redirect> redirects) {
     if (redirects.empty()) return 0;
     const std::vector<HMODULE> modules = loaded_game_modules();
