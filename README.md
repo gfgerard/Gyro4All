@@ -101,9 +101,10 @@ In Steam: *Game → Properties → Launch Options*:
 
 > [!NOTE]
 > **Nothing happens?** Another mod may already use a `winmm.dll`, or another program (e.g. RivaTuner) makes the
-> game load the Windows one first (.log and .ini files should appear inside the **Gyro4All** folder).
-> Rename Gyro4All's `winmm.dll` to **`version.dll`** (it works under both names) and try again.
-> It also works with an ASI loader like [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader/). Put the ASI loader in the same folder and rename to gyro4all.asi
+> game load the Windows one first (.log and .ini files should appear inside the **Gyro4All** folder).<br/>
+> Rename Gyro4All's `winmm.dll` to **`version.dll`** (it works under both names) and try again.<br/>
+> It also works with an ASI loader like [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader/).<br/> 
+> Put the ASI loader in the same folder and rename to `gyro4all.asi` (or put `Gyro4All` folder + `gyro4all.asi` inside the `plugins` folder)
 
 #### Update
 
