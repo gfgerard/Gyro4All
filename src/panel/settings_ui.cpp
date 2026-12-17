@@ -43,10 +43,21 @@ bool g_focus_pending = false;    // a chord just unfolded the window: move gamep
 bool g_restore_pending = false;  // the window just folded: return nav focus to GyroLib's panel
 float g_dpi = 1.0f;
 float g_s = 1.0f;  // the current UI scale, for helpers that draw next to widgets
-int g_language = 0;  // settings_text column: GyroLib's language, refreshed each draw()
+int g_language = 0;  // settings_text column: GyroLib's language or, when the font lacks it, English; refreshed each draw()
 
 using settings_text::Text;
 const char* tr(Text id) { return settings_text::text(id, g_language); }
+
+// Whether the font has the language's script, judged by the window's title. Cyrillic and Chinese come from Windows'
+// fonts (gl_panel_add_fonts), which may be missing, e.g. under Wine.
+bool drawable(int language) {
+    for (const char* t = settings_text::text(Text::Title, language); *t;) {
+        unsigned int c = 0;
+        t += ImTextCharFromUtf8(&c, t, nullptr);
+        if (!ImGui::GetFont()->IsGlyphInFont(ImWchar(c))) return false;
+    }
+    return true;
+}
 
 // "<shown text>###<id>": the widget keeps one ImGui ID in every language (an edit in progress survives a language
 // switch, and two texts translated alike never collide).
@@ -709,7 +720,9 @@ void draw(float dpi_scale, bool gyrolib_open) {
     if (!g_settings || (!g_expanded && !gyrolib_open)) return;  // the folded button belongs to GyroLib's panel
     g_dpi = dpi_scale;
     // GyroLib's language (its panel's combo, saved in gyrolib.ini): a switch there shows here on the next frame.
+    // English while the font can't draw it, like GyroLib's panel.
     g_language = settings_text::language_index(g_ctx ? gl_get_language(g_ctx) : nullptr);
+    if (!drawable(g_language)) g_language = 0;
     const PanelBox panel = panel_box(ImGui::GetMainViewport());
     g_s = panel.scale;  // helpers that draw next to widgets (the reset arrow) use this
     focus_pending();

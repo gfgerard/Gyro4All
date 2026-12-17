@@ -93,8 +93,13 @@ cameras, cutscenes, DLC, other stores.
 - Gyro4All: both languages in `settings_text.hpp` and `notice_text.hpp` (eight columns). Windows' display language picks
   them on a first start; Traditional Chinese keeps English. Chinese notices use `Microsoft YaHei UI`, because Windows'
   font substitution for Segoe UI may give Japanese glyphs.
-- `gyro4all.dll` calls `gl_panel_add_fonts()`, so Gyro4All needs at least GyroLib `ece2eab` (pinned in
-  `tools/gyrolib-sdk.sh`).
+- `gyro4all.dll` calls `gl_panel_add_fonts()`, so Gyro4All needs at least GyroLib `ece2eab`. Pinned:
+  `82b38d0`, which draws the panel in English when its font lacks the selected language (`gl_set_text_language()`), tries
+  the next system font when one is unusable, and loads the rest of `gyrolib.ini` when `ui.language` is unknown.
+  The static panel gives the host's own `gl_set_text_language()` override back after drawing (Gyro4All sets none).
+- The Gyro4All settings window does the same: English when the font can't draw its title in the selected language
+  (`drawable`, `settings_ui.cpp`). Checked offscreen with only the embedded font. The sensitivity profiles' tabs, written
+  by `host.cpp` into GyroLib's panel, don't: `winmm.dll` can't see the panel's font.
 - `tools/generate_localization.ps1` needs PowerShell 7; the catalog was generated with a script that reproduces its
   output byte for byte for the six older languages.
 - Checked: GyroLib tests x64 57 of 57 and x86 49 of 49 (they include the glyphs of every text), Gyro4All built and its
