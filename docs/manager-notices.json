@@ -1,18 +1,8 @@
 [
   {
-    "id": "2026-12-18-released",
-    "title": "Gyro4All release 18 is here",
-    "text": "Install, update and set up Gyro4All .\n\n- Note 1\n- Note 2.\n **bold message**",
-    "url": "https://gfgerard.github.io/Gyro4All/GAMES.html",
-    "date": "2026-12-17"
-  },
-  {
-    "id": "2026-12-15-test",
-    "title": "Update if you use 1.16.0",
-    "text": "Version 1.16.0 can lose your settings in some games. Update to the latest version.",
-    "date": "2026-12-20",
-    "until": "2027-01-31",
-    "min_version": "1.16.0",
-    "max_version": "1.17.0"
+    "id": "welcome",
+    "title": "Welcome to Gyro4All Manager",
+    "text": "The easiest way to install, remove and keep Gyro4All up to date:\n\n\n- At start, the manager checks for new versions and can update itself if you want. Then press **Update all** to update your games.\n- Select a game from the list and press **Install**. If a game is missing, add it (or a folder) with **+**.\n- Set up one game, then use **Save as preset...** to reuse its settings in other games.\n\n\nIf a game doesn't respond, see **Not working?** on its page for help and reporting.\nThis message stays in the bell at the top.",
+    "url": "https://github.com/gfgerard/Gyro4All#readme"
   }
 ]
