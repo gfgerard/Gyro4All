@@ -7334,3 +7334,18 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
   give the gyro its own activation there, e.g. off for the empty-handed view.
 - **Not verified in game with gyro yet:** the test rig had no pad with motion sensors (a virtual Xbox pad has none), so
   only the view selection and its log lines were checked.
+
+## 2026-12-18 Unity probe: Saleblazers (Cinemachine brain, 89000 scripts); failed test turns left in place
+
+Probe log from Gyro4All 1.16.0 (Mono). Main camera `PF_CutsceneBrain < PF_HRGameManager (1) < GameStuff`, perspective; a second,
+orthographic `PassiveSnapshotCaptureCamera` (not main). Every run ended with "no camera" (nothing turned it / no Transform the scripts
+hold turns the yaw).
+- The camera is placed in world space each frame (Cinemachine brain, by its name): yaw tests on its parents `GameStuff` and
+  `PF_HRGameManager (1)` and on `BasePlayerRig.CharacterRef` moved it 0.0.
+- **Bug, fixed:** a failed Transform test (`xform_step`, `body_step`) was never undone, on the assumption that the game had undone it.
+  Here it stayed: `GameStuff` went 0 -> 3 -> 6 -> 9 degrees and `PF_HRGameManager (1)` 24 -> 27 -> 30 -> 33 local over the runs.
+  Now `undo_failed_turn` puts back the rotation held before the turn when the Transform still holds what was written.
+- **Scan cap:** 89000-91000 active scripts, only ~1400 scanned before the 30000 floats ran out (NPC classes: `HRMineableComponent`,
+  `BaseWeapon`, `FlexNetworkTransform`, `HeroPlayerCharacter`, ...). No camera or Cinemachine script appears in the log. The scan now
+  takes the camera/look/player-named classes (`camera_class_name`) first.
+- Not verified in game: whether the camera's controller is reached now, and which value it turns. Next: a new probe log from the user.

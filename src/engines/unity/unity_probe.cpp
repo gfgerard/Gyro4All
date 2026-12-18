@@ -697,10 +697,24 @@ void scan_scripts(Runtime& rt) {
     const std::unordered_set<void*> rig = camera_rig(rt);
     void* array = rt.find_objects_of_type(rt.find_class("UnityEngine", "MonoBehaviour"));
     const size_t count = rt.array_length(array);
-    for (size_t i = 0; i < count && g.slots.size() < kMaxSlots; ++i) {
+    // Camera, look and player scripts first: the floats run out long before the scripts do in a big scene (Saleblazers: 89000
+    // scripts, its NPCs' filled all 30000 places and no camera script was reached).
+    std::unordered_map<void*, bool> camera_named;
+    std::vector<void*> order, rest;
+    order.reserve(count);
+    for (size_t i = 0; i < count; ++i) {
         void** element = static_cast<void**>(rt.array_element(array, i));
         void* object = element ? *element : nullptr;
         void* klass = object ? rt.object_class(object) : nullptr;
+        if (!klass) continue;
+        auto [named, added] = camera_named.try_emplace(klass, false);
+        if (added) named->second = camera_class_name(rt.class_full_name(klass));
+        (named->second ? order : rest).push_back(object);
+    }
+    order.insert(order.end(), rest.begin(), rest.end());
+    for (size_t i = 0; i < order.size() && g.slots.size() < kMaxSlots; ++i) {
+        void* object = order[i];
+        void* klass = rt.object_class(object);
         if (!klass || skipped_namespace(rt.class_namespace(klass)) || !rt.alive(object)) continue;
         if (++instances[klass] > kMaxInstancesPerClass) continue;
         g.owners.push_back({object, rt.new_handle(object, false), rt.class_full_name(klass)});
@@ -1630,9 +1644,16 @@ void nudge_step(Runtime& rt, ULONGLONG now) {
 
 // --- A Transform's turn tested live ---
 
+// The last test turn: what the Transform held before it and what was written.
+struct TurnMark {
+    void* transform = nullptr;
+    NativeQuaternion before{}, written{};
+} g_turn;
+
 bool turn_transform(Runtime& rt, void* transform, double pitch_up, double yaw_right) {
     NativeQuaternion native{};
     if (!transform || !g_api.set_rotation || !rt.returned(rt.invoke(g_api.get_rotation, transform), native)) return false;
+    g_turn = {transform, native, {}};
     // The yaw around the up the engine turns a YawParent or YawObject body around: its parent's (when the body leans from it
     // by a pitch alone), or its own.
     const Quaternion rotated = add_turn(from_native(native), pitch_up, 0);
@@ -1647,7 +1668,23 @@ bool turn_transform(Runtime& rt, void* transform, double pitch_up, double yaw_ri
     NativeQuaternion value = to_native(turned);
     void* arguments[] = {&value};
     rt.invoke(g_api.set_rotation, transform, arguments);
+    g_turn.written = value;
     return !rt.threw();
+}
+
+// A failed test turn: the camera didn't follow, but the game may still have left the Transform as written. A camera Unity
+// places on its own each frame (Saleblazers' Cinemachine brain) ignores its parents, and the turn stayed in them: each test
+// left the game's manager 3 degrees further round. Put back what it held when nothing has touched it since.
+void undo_failed_turn(Runtime& rt) {
+    NativeQuaternion now{};
+    if (!g_turn.transform || !rt.alive(g_turn.transform) ||
+        !rt.returned(rt.invoke(g_api.get_rotation, g_turn.transform), now))
+        return;
+    const Quaternion a = from_native(now), b = from_native(g_turn.written);
+    if (std::abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w) < 0.999999) return;  // the game rewrote it
+    NativeQuaternion value = g_turn.before;
+    void* arguments[] = {&value};
+    rt.invoke(g_api.set_rotation, g_turn.transform, arguments);
 }
 
 bool start_body(Runtime& rt, ULONGLONG now, bool need_pitch) {
@@ -1742,7 +1779,8 @@ void body_step(Runtime& rt, ULONGLONG now) {
             probe_log("probe: test %s: asked %.1f, the camera moved %.1f (other axis %.1f): %s",
                       b.pitch_stage ? "pitch on the camera's Transform" : std::format("yaw on parent {}", b.parent).c_str(), b.asked, moved,
                       other, b.passed ? "kept" : "failed");
-            if (b.passed) turn(-b.asked);  // one the game undid has nothing to undo
+            if (b.passed) turn(-b.asked);
+            else undo_failed_turn(rt);
             b.stage = BodyTest::Back;
             b.at = now;
         }
@@ -1898,7 +1936,8 @@ void xform_step(Runtime& rt, ULONGLONG now) {
         if (x.passed || now - x.at >= 1000) {
             probe_log("probe: test %s on Transform %s: asked %.1f, the camera moved %.1f (other axis %.1f): %s",
                       x.pitch_stage ? "pitch" : "yaw", xform_name(index).c_str(), x.asked, moved, other, x.passed ? "kept" : "failed");
-            if (x.passed) xform_undo(rt);  // one the game undid has nothing to undo
+            if (x.passed) xform_undo(rt);
+            else undo_failed_turn(rt);
             x.stage = XformTest::Back;
             x.at = now;
         }
