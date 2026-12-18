@@ -173,7 +173,8 @@ Key rules:
   x64 exe for Windows and Wine/Proton (no WinUI 3, WinRT or icon fonts: they don't work there; `Core/Wine.cs` holds the differences); not part of the CMake build or of `winmm.dll`, never loaded by a game. Its version is read from `src/CMakeLists.txt`.
   - `Core/`: no window, unit-tested (`tests/manager/`, xunit). `Stores.cs` (finds the games), `ExeFinder.cs` (which exe, so
     which folder), `Catalog.cs` (GAMES.md's table and `games.json`), `Installer.cs`, `Online.cs` (notices, self-update),
-    `Report.cs`, `ManagerSettings.cs`, `Presets.cs` (named copies of a game's settings), `GameSettings.cs` (the Gyro4All.ini form's settings and the menu key).
+    `Report.cs`, `ManagerSettings.cs`, `Presets.cs` (named copies of a game's settings), `GameSettings.cs` (the Gyro4All.ini form's settings and the menu key),
+    `OldRuntime.cs` (a game's old `msvcp140*.dll`: same rule as `src/core/deps.cpp`, change both).
   - **A setting added to the in-game window (`src/panel/settings_ui.cpp`) goes into `GameSettings.All` too**: a test compares
     the keys, limits and defaults.
   - `texts.json`: its texts in the in-game panel's languages, by the English text (`{0}` for each value). In the code a text

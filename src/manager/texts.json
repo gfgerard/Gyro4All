@@ -2788,5 +2788,104 @@
     "pt": "Faltam:",
     "ru": "Отсутствуют:",
     "zh-CN": "缺少："
+  },
+  "Old Visual C++ runtime": {
+    "fr": "Ancien runtime Visual C++",
+    "de": "Alte Visual-C++-Laufzeit",
+    "es": "Runtime de Visual C++ antiguo",
+    "it": "Vecchio runtime Visual C++",
+    "pt": "Runtime Visual C++ antigo",
+    "ru": "Старая среда выполнения Visual C++",
+    "zh-CN": "旧版 Visual C++ 运行库"
+  },
+  "The gyro stays off in this game until its old files are renamed.": {
+    "fr": "Le gyroscope reste désactivé dans ce jeu tant que ses anciens fichiers ne sont pas renommés.",
+    "de": "Das Gyro bleibt in diesem Spiel aus, bis seine alten Dateien umbenannt sind.",
+    "es": "El giroscopio seguirá apagado en este juego hasta que se renombren sus archivos antiguos.",
+    "it": "Il giroscopio resta spento in questo gioco finché i suoi vecchi file non vengono rinominati.",
+    "pt": "O giroscópio fica desligado neste jogo até que os arquivos antigos sejam renomeados.",
+    "ru": "Гироскоп в этой игре не заработает, пока её старые файлы не переименованы.",
+    "zh-CN": "在重命名此游戏的旧文件之前，陀螺仪会一直关闭。"
+  },
+  "The gyro stays off until you install Microsoft's latest one.": {
+    "fr": "Le gyroscope reste désactivé tant que vous n'installez pas le dernier de Microsoft.",
+    "de": "Das Gyro bleibt aus, bis du die neueste von Microsoft installierst.",
+    "es": "El giroscopio seguirá apagado hasta que instales el último de Microsoft.",
+    "it": "Il giroscopio resta spento finché non installi l'ultimo di Microsoft.",
+    "pt": "O giroscópio fica desligado até você instalar o mais recente da Microsoft.",
+    "ru": "Гироскоп не заработает, пока вы не установите последнюю версию от Microsoft.",
+    "zh-CN": "在安装 Microsoft 的最新版本之前，陀螺仪会一直关闭。"
+  },
+  "Fix it...": {
+    "fr": "Corriger...",
+    "de": "Beheben...",
+    "es": "Solucionarlo...",
+    "it": "Risolvi...",
+    "pt": "Corrigir...",
+    "ru": "Исправить...",
+    "zh-CN": "修复..."
+  },
+  "Renamed. The game now uses Windows' own Visual C++ runtime.": {
+    "fr": "Renommés. Le jeu utilise maintenant le runtime Visual C++ de Windows.",
+    "de": "Umbenannt. Das Spiel verwendet jetzt die Visual-C++-Laufzeit von Windows.",
+    "es": "Renombrados. El juego usa ahora el runtime de Visual C++ de Windows.",
+    "it": "Rinominati. Il gioco ora usa il runtime Visual C++ di Windows.",
+    "pt": "Renomeados. O jogo agora usa o runtime Visual C++ do Windows.",
+    "ru": "Переименовано. Теперь игра использует среду выполнения Visual C++ из Windows.",
+    "zh-CN": "已重命名。游戏现在使用 Windows 自带的 Visual C++ 运行库。"
+  },
+  "This game brings an old Visual C++ runtime ({0}). With it, Gyro4All turns the gyro off.": {
+    "fr": "Ce jeu fournit un ancien runtime Visual C++ ({0}). Avec lui, Gyro4All désactive le gyroscope.",
+    "de": "Dieses Spiel bringt eine alte Visual-C++-Laufzeit mit ({0}). Damit schaltet Gyro4All das Gyro aus.",
+    "es": "Este juego trae un runtime de Visual C++ antiguo ({0}). Con él, Gyro4All apaga el giroscopio.",
+    "it": "Questo gioco include un vecchio runtime Visual C++ ({0}). Con esso Gyro4All spegne il giroscopio.",
+    "pt": "Este jogo traz um runtime Visual C++ antigo ({0}). Com ele, o Gyro4All desliga o giroscópio.",
+    "ru": "Вместе с игрой поставляется старая среда выполнения Visual C++ ({0}). С ней Gyro4All отключает гироскоп.",
+    "zh-CN": "此游戏自带旧版 Visual C++ 运行库（{0}）。使用它时，Gyro4All 会关闭陀螺仪。"
+  },
+  "The manager can rename these files (adding {0}), so the game uses Windows' newer ones. Removing Gyro4All gives them back. Close the game first if it is running.": {
+    "fr": "Le gestionnaire peut renommer ces fichiers (en ajoutant {0}) pour que le jeu utilise ceux de Windows, plus récents. Ils sont rétablis quand vous retirez Gyro4All. Fermez d'abord le jeu s'il est lancé.",
+    "de": "Der Manager kann diese Dateien umbenennen (mit dem Zusatz {0}), damit das Spiel die neueren von Windows verwendet. Beim Entfernen von Gyro4All werden sie wiederhergestellt. Schließe das Spiel zuerst, falls es läuft.",
+    "es": "El gestor puede renombrar estos archivos (añadiendo {0}) para que el juego use los de Windows, más nuevos. Al quitar Gyro4All se restauran. Cierra antes el juego si está abierto.",
+    "it": "Il gestore può rinominare questi file (aggiungendo {0}), così il gioco usa quelli più recenti di Windows. Rimuovendo Gyro4All vengono ripristinati. Chiudi prima il gioco se è aperto.",
+    "pt": "O gerenciador pode renomear esses arquivos (acrescentando {0}) para que o jogo use os do Windows, mais novos. Ao remover o Gyro4All, eles são restaurados. Feche o jogo antes, se estiver aberto.",
+    "ru": "Менеджер может переименовать эти файлы (добавив {0}), чтобы игра использовала более новые из Windows. При удалении Gyro4All они возвращаются. Если игра запущена, сначала закройте её.",
+    "zh-CN": "管理器可以重命名这些文件（添加 {0}），让游戏使用 Windows 中较新的版本。移除 Gyro4All 时会恢复它们。如果游戏正在运行，请先关闭。"
+  },
+  "Windows' Visual C++ runtime is missing or too old, and Gyro4All needs it. Install Microsoft's latest Visual C++ Redistributable ({0}), then come back.": {
+    "fr": "Le runtime Visual C++ de Windows est absent ou trop ancien, et Gyro4All en a besoin. Installez le dernier Visual C++ Redistributable de Microsoft ({0}), puis revenez.",
+    "de": "Die Visual-C++-Laufzeit von Windows fehlt oder ist zu alt, und Gyro4All braucht sie. Installiere das neueste Visual C++ Redistributable von Microsoft ({0}) und komm dann zurück.",
+    "es": "El runtime de Visual C++ de Windows falta o es demasiado antiguo, y Gyro4All lo necesita. Instala el último Visual C++ Redistributable de Microsoft ({0}) y vuelve.",
+    "it": "Il runtime Visual C++ di Windows manca o è troppo vecchio, e Gyro4All ne ha bisogno. Installa l'ultimo Visual C++ Redistributable di Microsoft ({0}), poi torna qui.",
+    "pt": "O runtime Visual C++ do Windows está ausente ou é antigo demais, e o Gyro4All precisa dele. Instale o Visual C++ Redistributable mais recente da Microsoft ({0}) e volte.",
+    "ru": "Среда выполнения Visual C++ в Windows отсутствует или слишком старая, а Gyro4All она нужна. Установите последнюю версию Visual C++ Redistributable от Microsoft ({0}) и вернитесь.",
+    "zh-CN": "Windows 的 Visual C++ 运行库缺失或版本太旧，而 Gyro4All 需要它。请安装 Microsoft 最新的 Visual C++ Redistributable（{0}），然后再回来。"
+  },
+  "Rename them": {
+    "fr": "Les renommer",
+    "de": "Umbenennen",
+    "es": "Renombrarlos",
+    "it": "Rinominali",
+    "pt": "Renomear",
+    "ru": "Переименовать",
+    "zh-CN": "重命名"
+  },
+  "Install without renaming": {
+    "fr": "Installer sans renommer",
+    "de": "Ohne Umbenennen installieren",
+    "es": "Instalar sin renombrar",
+    "it": "Installa senza rinominare",
+    "pt": "Instalar sem renomear",
+    "ru": "Установить без переименования",
+    "zh-CN": "不重命名直接安装"
+  },
+  "Install anyway": {
+    "fr": "Installer quand même",
+    "de": "Trotzdem installieren",
+    "es": "Instalar igualmente",
+    "it": "Installa comunque",
+    "pt": "Instalar mesmo assim",
+    "ru": "Всё равно установить",
+    "zh-CN": "仍然安装"
   }
 }

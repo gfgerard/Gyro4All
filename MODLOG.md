@@ -3,6 +3,14 @@
 Goal: DualSense gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-18: Gyro4All Manager: old Visual C++ runtimes
+
+- `Core/OldRuntime.cs`: the rule of `src/core/deps.cpp` before the game starts. `msvcp140.dll` or `msvcp140_2.dll` (the
+  two that `gyrolib.dll` imports) beside the game's exe older than 14.40: the install (and **Fix it...** on the page of a game that has Gyro4All) offers to rename it and its old companions
+  (`msvcp140_1.dll`, `msvcp140_2.dll`...) to `<name>.gyro4all.bak`, only those that System32 (SysWOW64 for 32-bit games) has in
+  14.40 or later. Removing Gyro4All gives them back. Windows' own copy old or missing: a link to Microsoft's Redistributable.
+- Not checked under Wine/Proton: the game's prefix isn't the manager's.
+
 ## 2026-12-18: Gyro4All Manager: GOG Galaxy and Heroic covers
 
 - `Core/Pictures.cs`: a game's cover and banner from the launchers' own caches, nothing downloaded. Steam as before

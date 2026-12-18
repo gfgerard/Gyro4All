@@ -205,6 +205,7 @@
                                 <TextBlock x:Name="State" HorizontalAlignment="Right"/>
                             </Grid>
                             <local:InfoBar x:Name="Warning" IsClosable="False" Severity="Warning"/>
+                            <local:InfoBar x:Name="RuntimeWarning" IsClosable="False" Severity="Warning"/>
                             <Grid ColumnSpacing="16" RowSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>

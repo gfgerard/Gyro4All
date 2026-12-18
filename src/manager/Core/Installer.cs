@@ -221,6 +221,7 @@ public static partial class Installer
     public static void Remove(Game game, bool keepSettings) => Guard(game, () =>
     {
         RemoveDlls(game.TargetDir);
+        OldRuntime.Restore(game);
         var mod = Path.Combine(game.TargetDir, "Gyro4All");
         if (!keepSettings && Directory.Exists(mod)) Directory.Delete(mod, true);
     });

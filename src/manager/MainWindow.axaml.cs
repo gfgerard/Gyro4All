@@ -446,6 +446,8 @@ public sealed partial class MainWindow : Window
         Warning.Title = refusal.Length > 0 ? Tr("Not for this game") : TrF($"This game ships {game.AntiCheat}");
         Warning.Message = refusal.Length > 0 ? refusal : Tr("Play only offline, with the anti-cheat turned off. Read \"What to know\" first.");
 
+        ShowRuntime(game);
+
         Folder.Text = game.TargetDir;
         FolderWhy.Text = game.FolderChosenByUser ? Tr("Chosen by you")
                          : !Text.Same(game.TargetDir, Path.GetDirectoryName(game.Exe)!) ? TrF($"Where this version of the game loads it, not next to {Path.GetFileName(game.Exe)}")
@@ -555,6 +557,7 @@ public sealed partial class MainWindow : Window
                 Tr("Gyro4All changes the game while it runs. With the anti-cheat on, or online, that can get your account banned. Play only offline, with the anti-cheat turned off as \"What to know\" says."), Tr("I will play offline only")))
             return;
         if (name == Installer.Asi && (await FindAsiLoaderAsync(game)).Length == 0 && !await AskForAsiLoaderAsync(game)) { if (Selected == game) ShowGame(); return; }
+        if (await AskAboutRuntimeAsync(game, installing: true) is not { } oldFiles) return;
         var keptProfile = "";
         var done = (Wine.Running ? Tr("Installed. Set the launch options below once, then start the game and move the controller: the camera turns.") : Tr("Installed. Start the game and move the controller: the camera turns.")) + PanelHint(game);
         if (await DoAsync(game, () =>
@@ -562,8 +565,46 @@ public sealed partial class MainWindow : Window
                 keptProfile = Installer.Install(game, Payload, name, preset is null ? "" : Presets.DirOf(DataDir.Root, preset), settings);
                 if (preset is not null) Presets.Used(_settings, DataDir.Root, game, preset);
                 else if (settings == InstallSettings.Clean) Presets.Forget(_settings, DataDir.Root, game);
+                OldRuntime.Rename(game, oldFiles);
             }, done) && keptProfile.Length > 0)
             Say($"{done}\n" + TrF($"This game's profile was replaced by the new one. If you had edited it, your copy is {keptProfile}, in Gyro4All\\profiles."), Severity.Success);
+    }
+
+    /// <summary>With Gyro4All in the game: before, Install asks.</summary>
+    void ShowRuntime(Game game)
+    {
+        var problem = game.Installed ? OldRuntime.Find(game).Problem : RuntimeProblem.None;
+        RuntimeWarning.IsOpen = problem != RuntimeProblem.None;
+        if (problem == RuntimeProblem.None) return;
+        RuntimeWarning.Title = Tr("Old Visual C++ runtime");
+        RuntimeWarning.Message = problem == RuntimeProblem.Game ? Tr("The gyro stays off in this game until its old files are renamed.") : Tr("The gyro stays off until you install Microsoft's latest one.");
+        if (RuntimeWarning.Body is not null) return;
+        var fix = new Button { Content = Tr("Fix it...") };
+        fix.Click += async (_, _) =>
+        {
+            if (Selected is { } now && await AskAboutRuntimeAsync(now, installing: false) is { Count: > 0 } files)
+                await DoAsync(now, () => OldRuntime.Rename(now, files), Tr("Renamed. The game now uses Windows' own Visual C++ runtime."));
+        };
+        RuntimeWarning.Body = fix;
+    }
+
+    /// <summary>The files of the game to rename, none to go on without it; null to stop.</summary>
+    async Task<List<string>?> AskAboutRuntimeAsync(Game game, bool installing)
+    {
+        var (problem, files) = OldRuntime.Find(game);
+        if (problem == RuntimeProblem.None) return [];
+        var ours = problem == RuntimeProblem.Game;
+        var (names, arch) = (string.Join(", ", files), game.X86 ? "x86" : "x64");
+        var answer = await AskAsync(Tr("Old Visual C++ runtime"), Paragraph(ours
+            ? TrF($"This game brings an old Visual C++ runtime ({names}). With it, Gyro4All turns the gyro off.") + "\n\n" +
+              TrF($"The manager can rename these files (adding {OldRuntime.Suffix}), so the game uses Windows' newer ones. Removing Gyro4All gives them back. Close the game first if it is running.")
+            : TrF($"Windows' Visual C++ runtime is missing or too old, and Gyro4All needs it. Install Microsoft's latest Visual C++ Redistributable ({arch}), then come back.")),
+            primary: ours ? Tr("Rename them") : Tr("Open the download page"), secondary: installing ? ours ? Tr("Install without renaming") : Tr("Install anyway") : "");
+        if (answer == DialogResult.Secondary) return [];
+        if (answer != DialogResult.Primary) return null;
+        if (ours) return files;
+        Open(Online.RuntimeUrl);
+        return null;
     }
 
     /// <summary>True to install without an ASI loader.</summary>

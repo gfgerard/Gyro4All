@@ -10,7 +10,7 @@
 | The camera moves twice as much as it should | Steam Input (or another tool) is also turning the gyro into mouse movement. Turn that off. |
 | `F10` does nothing | Try it from the pause menu. DirectX 11, 10 and 9, Vulkan, OpenGL games: the panel is new there; check that `Gyro4All\gyro4all.dll` is installed and look for `panel:` lines in `Gyro4All.log`. Meanwhile, edit `Gyro4All\gyrolib.ini` instead. |
 | The `F10` panel shows but ignores the mouse and keyboard | ReShade's overlay is open: while it is, ReShade blocks the mouse and keyboard for the whole game, Gyro4All's panel included. Use the controller in the panel (it doesn't go through ReShade), or close ReShade's overlay. |
-| A box says **gyro disabled for this session** (old Visual C++ runtime) | The game ships its own old `MSVCP140*.dll` that would crash GyroLib, so Gyro4All left the gyro off and the game runs normally. Rename the files the box names (they're in the game's `Binaries\Win64` folder, e.g. add `.bak`) and restart. The `deps:` lines in `Gyro4All.log` give the details. |
+| A box says **gyro disabled for this session** (old Visual C++ runtime) | The game ships its own old `MSVCP140*.dll` that would crash GyroLib, so Gyro4All left the gyro off and the game runs normally. Rename the files the box names (they're in the game's `Binaries\Win64` folder, e.g. add `.bak`) and restart. Gyro4All Manager does it for you: press **Fix it...** on the game's page. The `deps:` lines in `Gyro4All.log` give the details. |
 | The game crashes | Uninstall Gyro4All and report it (below). |
 
 **Reporting a problem:** open an issue with the game name and version, your controller and how it's connected

@@ -194,6 +194,44 @@ public sealed class ManagerTests : IDisposable
     }
 
     [Fact]
+    public void Old_runtime_is_renamed_and_given_back()
+    {
+        Exe("a/Game.exe");
+        var game = Describe("a", "Game");
+        // The fake files' text is their version.
+        (RuntimeProblem, string) Find() => OldRuntime.Find(game, f => Version.TryParse(File.ReadAllText(f), out var v) ? v : null, At("system")) is var (p, files) ? (p, string.Join(' ', files)) : default;
+        Assert.Equal((RuntimeProblem.Windows, ""), Find());
+        Write("system/msvcp140_2.dll", "14.44");
+        Write("system/msvcp140.dll", "14.29");
+        Assert.Equal((RuntimeProblem.Windows, ""), Find());
+        Write("a/MSVCP140.dll", "14.40");
+        Assert.Equal((RuntimeProblem.None, ""), Find());
+        Write("a/MSVCP140.dll", "14.16");
+        Assert.Equal((RuntimeProblem.Windows, ""), Find());  // renamed, the game would get one as old
+        Write("system/msvcp140.dll", "14.44");
+        Write("a/msvcp140_1.dll", "14.16");  // Windows has none to take its place
+        Write("a/msvcp140_2.dll", "14.16");
+        Write("a/vcruntime140.dll", "14.16");
+        Assert.Equal((RuntimeProblem.Game, "MSVCP140.dll msvcp140_2.dll"), Find());
+        Write("a/MSVCP140.dll", "14.40");
+        Assert.Equal((RuntimeProblem.Game, "msvcp140_2.dll"), Find());  // gyrolib.dll imports this one too
+        Write("a/MSVCP140.dll", "14.16");
+
+        Installer.Install(game, _payload, "winmm.dll", "", InstallSettings.Keep);
+        OldRuntime.Rename(game, ["MSVCP140.dll", "msvcp140_2.dll"]);
+        Assert.Equal((RuntimeProblem.None, ""), Find());
+        Write("a/msvcp140.dll.bak", "the user's");
+        Write("a/msvcp140_2.dll", "14.20");  // the store put it back, newer
+        Installer.Remove(game, keepSettings: true);
+        Assert.Equal(("14.16", "14.20", "the user's"), (File.ReadAllText(At("a/MSVCP140.dll")), File.ReadAllText(At("a/msvcp140_2.dll")), File.ReadAllText(At("a/msvcp140.dll.bak"))));
+        Assert.Empty(Directory.EnumerateFiles(At("a"), "*" + OldRuntime.Suffix));
+
+        Write("a/MSVCP140.dll", "no version");
+        File.Delete(At("a/msvcp140_2.dll"));
+        Assert.Equal((RuntimeProblem.None, ""), Find());
+    }
+
+    [Fact]
     public void Install_update_rename_remove()
     {
         Exe("a/Game/Binaries/Win64/Game-Win64-Shipping.exe");

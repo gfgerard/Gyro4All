@@ -35,6 +35,7 @@ public sealed class Online(HttpClient http, string dataDir)
     public const string ProjectUrl = $"https://github.com/{Repo}";
     public const string IssuesUrl = ProjectUrl + "/issues/new";
     public const string ManagerUrl = $"https://github.com/{Repo}/releases/latest";
+    public const string RuntimeUrl = "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist";
     public const string AsiLoaderUrl = "https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/latest";
     static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 
