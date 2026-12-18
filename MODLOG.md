@@ -31,6 +31,18 @@ updates), the F10 panel opens, view = command + delta holds.
   some places (75 or 80 -> 50) and follows the zoom in others (90 -> 70, `lastFov` 70 too: no compensation). So the
   reference is `lastFov`, held from the aim's start (`idPlayer_Sebastian` `+0xD324` `playerInputParameters_t`, `isAim`
   `+0x80`) until the FOV stops rising back. Measured: `isAim` follows the aim button. In game: 43.0 of 58.7 vertical (70 of 90), gyro x0.700.
+  Other weapons (65 -> 55 or 45) and the sniper rifle (25, 8 through the scope) set `isAim` too and keep 65 as the
+  reference, also after loading a save.
+  After loading a save `lastFov` can stay at an old value (55, then 47) while the view is at 65: gyro x1.51 with no zoom.
+  So for `idPlayer_Sebastian` the reference is now the render FOV itself (`fov_x`), taken while `isAim` is off and held from
+  the aim's start until it stops rising back; `lastFov` only for the other player classes (no `isAim`).
+- Grabs (escaped by moving the stick; the gyro turned the view meanwhile): `idPlayer_Sebastian` `normalState` `+0xD3B8`
+  (`playerNormalState_t`) is 19 for each grab's whole length (three grabs, 3.5 to 3.8 s) and nowhere else in 5 minutes
+  of play; `struggleNum` `+0xD880` counts the stick's pulls (1, 2). Gyro off while it is 19. Not run in game yet.
+- The first game has no `normalState`: in its one grab recorded (10 s, ending in the player's death), `idPlayer`'s
+  `idAnimatedEntity.synchroTargets` (`+0x478`, `idList`, count `+0x480`) held 1 entity (the enemy) from the grab's start
+  until the respawn, 0 in the minute of play before; `playerActionState` `+0xFA8` stayed 5 (8 at the death). Gyro off
+  while the count is above 0. Not run in game yet; other synchronized animations (stealth kills) may set it too.
   Aiming out of a sprint (100) holds the sprint's FOV as the reference.
 - Pause: the first game's signal (the interpolators) has gaps of up to 480 ms in play here, so the gyro dropped out for
   5-60 ms at a time. `ucmdTracker1.usercmd.serverGameTime` (`+0x4C30`) changes every frame in play (5.8 ms, 8.7 ms at

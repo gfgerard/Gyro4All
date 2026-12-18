@@ -888,6 +888,16 @@ private:
             // RAGE's vehicles: the player's command angles freeze while the vehicle camera keeps resetting the input
             // angles (MODLOG 2026-11-11). On foot the command follows the input angles within a tick.
             if (!why && !frozen && g_tech5_rage && !rage_follows(now)) why = "vehicle (the player's command doesn't follow the input angles)";
+            // The Evil Within 2: an enemy's grab, escaped with the stick (MODLOG 2026-12-17): idPlayer_Sebastian
+            // normalState (+0xd3b8) is 19 for its whole length (3.5 to 3.8 s) and nowhere else in play.
+            int32_t state = 0;
+            if (!why && g_tech5_tew2 && mem::rdp(player_) == g_player_vtable && mem::rd(player_ + 0xd3b8, state) && state == 19)
+                why = "grabbed by an enemy (escape with the stick)";
+            // The first game: idAnimatedEntity.synchroTargets (+0x478, idList: count at +0x480) holds the enemy while
+            // its grab animates the player with it, and is empty in play.
+            if (!why && g_tech5_tew && !g_tech5_tew2 && mem::rdp(player_) == g_player_vtable && mem::rd(player_ + 0x480, state) &&
+                state > 0)
+                why = "grabbed by an enemy (escape with the stick)";
         } else if (g_layout.mg6 || g_layout.mg7) {
             // No pause or menu signal mapped yet: the game pauses itself when it loses focus (the core's focus gate
             // covers that); its pause menu and cutscenes are still to find.
@@ -952,16 +962,19 @@ private:
         return presentable ? presentable + (g_tech5_tew2 ? 0x250 : 0x274) : 0;
     }
 
-    // The Evil Within 2's FOV without the weapon's zoom (horizontal, 0 = unknown). idPresentablePlayer.lastFov changes with
-    // the player's state (65 to 100 degrees), so the widest FOV seen isn't the reference there. While aiming it either
-    // stays or follows the zoom down (90 -> 70), so it is held from the aim's start until the FOV stops rising back.
+    // The Evil Within 2's FOV without the weapon's zoom (horizontal, 0 = unknown). It changes with the player's state (65
+    // to 100 degrees), so the widest FOV seen isn't the reference there. Sebastian: the render FOV, held from the aim's
+    // start (isAim) until it stops rising back. idPresentablePlayer.lastFov isn't used for him: it follows the zoom in
+    // some places and stays at an old value (55 or 47 against 65) after loading a save. The other player classes have no
+    // isAim: lastFov, held the same way.
     float tew2_unzoomed_fov() {
         float fov = 0;
         const uintptr_t presentable = g_tech5_tew2 ? physics_of(player_) : 0;
-        if (!presentable || !mem::rd(presentable + 0x4dfc, fov) || !fov::is_valid(fov)) return 0;
-        // idPlayer_Sebastian: playerInputParameters_t (+0xd324) isAim. Other player classes don't have it.
+        // idPlayer_Sebastian: playerInputParameters_t (+0xd324) isAim.
+        const bool sebastian = presentable && mem::rdp(player_) == g_player_vtable;
+        if (!presentable || !mem::rd(presentable + (sebastian ? 0x250 : 0x4dfc), fov) || !fov::is_valid(fov)) return 0;
         uint8_t aim = 0;
-        const bool aiming = mem::rdp(player_) == g_player_vtable && mem::rd(player_ + 0xd3a4, aim) && aim == 1;
+        const bool aiming = sebastian && mem::rd(player_ + 0xd3a4, aim) && aim == 1;
         const ULONGLONG now = GetTickCount64();
         if (aim_player_ != player_) {
             aim_player_ = player_;
