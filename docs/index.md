@@ -28,23 +28,17 @@
 - Not developed with Linux support in mind. Relies completely on Proton and Wine.
 - Some features are expected to not work or fail depending on the game.
 - It may work in many games by starting with this Steam launch parameters:<br/>
-  In *Game → Properties → Launch Options*. Paste `WINEDLLOVERRIDES="winmm=n,b" %command%` (if you installed Gyro4All as `version.dll`, use `version=n,b` instead)
+  In *Game → Properties → Launch Options*. Paste `PROTON_ENABLE_HIDRAW=1 SDL_GAMECONTROLLER_IGNORE_DEVICES= WINEDLLOVERRIDES="winmm=n,b" %command%` (if you installed Gyro4All as `version.dll`, use `version=n,b` instead)
 
 ### Steam Deck & Steam family of controllers (2015/2026)
 
-In Steam: *Game → Properties → Launch Options*:
-
-> [!NOTE]
-> Launch parameter to use (change *winmm* to *version* if needed):<br/> 
-> `PROTON_ENABLE_HIDRAW=1 SDL_GAMECONTROLLER_IGNORE_DEVICES= WINEDLLOVERRIDES="winmm=n,b" %command%`
-   
 - Steam controllers don't need any extra settings.
 
 - In Steam Deck we need to turn on the gyro sensor via Steam Input:
 
-1. In Steam Deck, using the basic launch parameter (`WINEDLLOVERRIDES="winmm=n,b" %command%`) you will only get Steam Input's gyro from its mouse emulation. Gyro4All settings panel won't work, only the option `steam input mouse` to *block/convert/pass through* steam input mouse will be useful.
+1. In Steam Deck, with only `WINEDLLOVERRIDES="winmm=n,b" %command%` you will only get Steam Input's gyro from its mouse emulation. Gyro4All settings panel won't work, only the option `steam input mouse` to *block/convert/pass through* steam input mouse will be useful.
 
-2. ***Recommended***: to **get the Deck's gyro sensor directly into Gyro4All** and be able to set up your usual sensitivity settings in Gyro4All's panel, we need to "turn on its sensor":
+2. ***Recommended***: with the full launch options above, to **get the Deck's gyro sensor directly into Gyro4All** and be able to set up your usual sensitivity settings in Gyro4All's panel, we need to "turn on its sensor":
 
    - In the game's Steam Input layout, assign the gyro to something (for example, gyro as mouse to some activation button you'll use / always on). Otherwise Steam leaves the sensor off and there is no gyro.
    

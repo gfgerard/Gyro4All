@@ -86,9 +86,11 @@ The Frostbite module (work in progress) reads the engine's TypeInfo data with th
 
 ## Components inside `Gyro4AllManager.exe`
 
-The manager bundles Microsoft's [Windows App SDK](https://github.com/microsoft/WindowsAppSDK) (WinUI 3), under the
-Microsoft Software License Terms in its NuGet packages, and the [.NET runtime](https://github.com/dotnet/runtime) (MIT,
-Copyright (c) .NET Foundation and Contributors). Both stay under their own licenses, which the GPL doesn't change.
+The manager bundles [Avalonia](https://github.com/AvaloniaUI/Avalonia) (MIT, Copyright (c) AvaloniaUI OÜ),
+[SkiaSharp and HarfBuzzSharp](https://github.com/mono/SkiaSharp) (MIT) with [Skia](https://skia.org) (BSD-3-Clause, Google) and
+[HarfBuzz](https://github.com/harfbuzz/harfbuzz) (MIT), the [Inter](https://github.com/rsms/inter) font (SIL Open Font License 1.1)
+and the [.NET runtime](https://github.com/dotnet/runtime) (MIT, Copyright (c) .NET Foundation and Contributors). They stay under
+their own licenses, which the GPL doesn't change.
 
 ## Disclaimer
 

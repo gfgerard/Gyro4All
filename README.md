@@ -53,30 +53,56 @@ More:
 ## SteamOS / Linux Support 
 - Not developed with Linux support in mind. Relies completely on Proton and Wine.
 - Some features are expected to not work or fail depending on the game.
-- It may work in many games by starting with this Steam launch parameters:<br/>
-  In *Game → Properties → Launch Options*, paste `WINEDLLOVERRIDES="winmm=n,b" %command%` (if you installed Gyro4All as `version.dll`, use `version=n,b` instead)
+- Start the game with these Steam launch options (DualSense, Steam Deck and Steam Controller):<br/>
+  In *Game → Properties → Launch Options*, paste `PROTON_ENABLE_HIDRAW=1 SDL_GAMECONTROLLER_IGNORE_DEVICES= WINEDLLOVERRIDES="winmm=n,b" %command%` (if you installed Gyro4All as `version.dll`, use `version=n,b` instead)
+
+- Gyro4All Manager also runs under Proton: in Steam's desktop mode, *Games → Add a Non-Steam Game*, choose `Gyro4AllManager.exe`, then
+  force a Proton version in its *Properties → Compatibility*. It finds the games of your Steam libraries and shows the launch options
+  that each one needs, to paste in Steam. For games of other launchers, press **+** and add their folder (your Linux files are in `Z:`).
 
 ### Steam Deck & Steam family of controllers (2015/2026)
 
-In Steam: *Game → Properties → Launch Options*:
-
-> [!NOTE]
-> Launch parameter to use (change *winmm* to *version* if needed):<br/> 
-> `PROTON_ENABLE_HIDRAW=1 SDL_GAMECONTROLLER_IGNORE_DEVICES= WINEDLLOVERRIDES="winmm=n,b" %command%`
-   
 - Steam controllers don't need any extra settings.
 
 - In Steam Deck we need to turn on the gyro sensor via Steam Input:
 
-1. In Steam Deck, using the basic launch parameter (`WINEDLLOVERRIDES="winmm=n,b" %command%`) you will only get Steam Input's gyro from its mouse emulation. Gyro4All settings panel won't work, only the option `steam input mouse` to *block/convert/pass through* steam input mouse will be useful.
+1. In Steam Deck, with only `WINEDLLOVERRIDES="winmm=n,b" %command%` you will only get Steam Input's gyro from its mouse emulation. Gyro4All settings panel won't work, only the option `steam input mouse` to *block/convert/pass through* steam input mouse will be useful.
 
-2. ***Recommended***: to **get the Deck's gyro sensor directly into Gyro4All** and be able to set up your usual sensitivity settings in Gyro4All's panel, we need to "turn on its sensor":
+2. ***Recommended***: with the full launch options above, to **get the Deck's gyro sensor directly into Gyro4All** and be able to set up your usual sensitivity settings in Gyro4All's panel, we need to "turn on its sensor":
 
    - In the game's Steam Input layout, assign the gyro to something (for example, gyro as mouse to some activation button you'll use / always on). Otherwise Steam leaves the sensor off and there is no gyro.
 
 ## Installation / uninstall / update
 
-#### Install
+#### The easy way: Gyro4All Manager (new)
+
+`Gyro4All-vX.Y.Z-manager.zip`, on the same [Releases](https://github.com/gfgerard/Gyro4All/releases) page, holds
+**`Gyro4AllManager.exe`**: a window that finds your games and installs, updates or removes Gyro4All in each of them, in the
+right folder and under the right name. It needs nothing else installed (64-bit Windows 10 1809 or later).
+
+1. Extract the zip anywhere **except a game's folder** and start `Gyro4AllManager.exe`.
+2. Select a game and press **Install**, then **Play**. `F10` opens the settings panel in the game.
+
+- **Games:** it lists the ones from Steam, Epic, GOG, the Xbox app, EA, Ubisoft and Rockstar. For any other, press **+** and add
+  the folder where your games are, or one game's exe. Type in the box above the list to filter it by name.
+- **Install folder and name:** the manager proposes both. **Change** picks another folder, and **Install as** another name
+  (`winmm.dll`, `version.dll` or `gyro4all.asi`). `gyro4all.asi` needs an ASI loader in the game: if there is none, the manager
+  links to its download.
+- **Gyro4All settings** on the game's page opens a form with the options of the in-game window of that name, and **Key that opens
+  the panel** changes `F10` for another key. Both are available once the game has run with Gyro4All.
+- **Presets:** set up one game with `F10`, then press **Save as preset...** on its page and give it a short name, such as
+  "Gyro always on, sens 2.5". **Use a preset...** puts it in any other game, and each install offers your presets besides a
+  **Clean install**. Saving can also replace a preset you already have. **Manage presets...**, in the same menu, renames and deletes them.
+- **Language:** the manager starts in Windows' language when it has it (English, French, German, Spanish, Italian, Portuguese,
+  Russian or Simplified Chinese). The list in its top bar changes it.
+- **Update all** installs the manager's Gyro4All version in every game that has an older one, keeping your settings.
+- **Updates:** when a new version is out, the manager offers to download it and replace itself. Your games change only when you
+  press **Update** on their page or **Update all**.
+- **Not working?** **Prepare a report** packs that game's settings, logs and profile into a zip and opens the project's issue
+  form already filled in. You attach the zip and submit it yourself.
+- At start it asks GitHub for new versions and notices. It sends nothing about you or your games.
+
+#### Install by hand
 
 1. **Download** `Gyro4All-vX.Y.Z.zip` from the [Releases](https://github.com/gfgerard/Gyro4All/releases) page.
    Optional: check the download against the release's `SHA256SUMS.txt`. In PowerShell,

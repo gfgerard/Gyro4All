@@ -1,0 +1,178 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 gfgerard and the Gyro4All contributors
+     Additional permissions under GNU GPL version 3 section 7: see COPYING.md -->
+<Application x:Class="Gyro4AllManager.App"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             RequestedThemeVariant="Dark">
+    <Application.Resources>
+        <!-- The window's own palette; everything else is Fluent's dark theme. -->
+        <SolidColorBrush x:Key="PageBrush" Color="#0B0F16"/>
+        <SolidColorBrush x:Key="SideBrush" Color="#0E131C"/>
+        <SolidColorBrush x:Key="CardBrush" Color="#131A25"/>
+        <SolidColorBrush x:Key="LineBrush" Color="#232D3D"/>
+        <SolidColorBrush x:Key="DimBrush" Color="#94A1B5"/>
+        <SolidColorBrush x:Key="GoodBrush" Color="#63D6A0"/>
+        <SolidColorBrush x:Key="WarnBrush" Color="#F2B65A"/>
+        <SolidColorBrush x:Key="BadBrush" Color="#F08080"/>
+        <SolidColorBrush x:Key="LinkBrush" Color="#82B4FF"/>
+
+        <!-- The main button: a light shade of the accent colour with dark text, as in Windows' own dark apps. -->
+        <SolidColorBrush x:Key="AccentButtonBackground" Color="{DynamicResource SystemAccentColorLight2}"/>
+        <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.9"/>
+        <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.8"/>
+        <SolidColorBrush x:Key="AccentButtonForeground" Color="Black"/>
+        <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="Black"/>
+        <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="Black"/>
+
+        <!-- Form fields as in Windows 11 (Avalonia's Fluent theme draws Windows 10's): a faint fill and border, a stronger line under a text. -->
+        <CornerRadius x:Key="ControlCornerRadius">4</CornerRadius>
+        <CornerRadius x:Key="OverlayCornerRadius">8</CornerRadius>
+        <Thickness x:Key="TextControlBorderThemeThicknessFocused">1,1,1,2</Thickness>
+        <SolidColorBrush x:Key="TextControlBackground" Color="#0FFFFFFF"/>
+        <SolidColorBrush x:Key="ComboBoxBackground" Color="#0FFFFFFF"/>
+        <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#15FFFFFF"/>
+        <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#15FFFFFF"/>
+        <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#B31E1E1E"/>
+        <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#08FFFFFF"/>
+        <SolidColorBrush x:Key="TextControlBackgroundDisabled" Color="#0BFFFFFF"/>
+        <SolidColorBrush x:Key="ComboBoxBackgroundDisabled" Color="#0BFFFFFF"/>
+        <LinearGradientBrush x:Key="TextControlBorderBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+            <GradientStop Color="#12FFFFFF" Offset="0.96"/>
+            <GradientStop Color="#8BFFFFFF" Offset="0.96"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="TextControlBorderBrushPointerOver" StartPoint="0%,0%" EndPoint="0%,100%">
+            <GradientStop Color="#12FFFFFF" Offset="0.96"/>
+            <GradientStop Color="#8BFFFFFF" Offset="0.96"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="TextControlBorderBrushFocused" StartPoint="0%,0%" EndPoint="0%,100%">
+            <GradientStop Color="#12FFFFFF" Offset="0.94"/>
+            <GradientStop Color="{DynamicResource SystemAccentColorLight2}" Offset="0.94"/>
+        </LinearGradientBrush>
+        <SolidColorBrush x:Key="TextControlBorderBrushDisabled" Color="#12FFFFFF"/>
+        <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#12FFFFFF"/>
+        <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#12FFFFFF"/>
+        <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#12FFFFFF"/>
+        <SolidColorBrush x:Key="ComboBoxBorderBrushDisabled" Color="#12FFFFFF"/>
+        <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#2C2C2C"/>
+        <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#33000000"/>
+        <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="#0FFFFFFF"/>
+        <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver" Color="#0FFFFFFF"/>
+        <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver" Color="#15FFFFFF"/>
+        <SolidColorBrush x:Key="ComboBoxItemBackgroundPressed" Color="#08FFFFFF"/>
+        <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPressed" Color="#08FFFFFF"/>
+        <SolidColorBrush x:Key="RepeatButtonBackground" Color="Transparent"/>
+        <SolidColorBrush x:Key="RepeatButtonBorderBrush" Color="Transparent"/>
+        <SolidColorBrush x:Key="RepeatButtonBorderBrushPointerOver" Color="Transparent"/>
+        <SolidColorBrush x:Key="RepeatButtonBorderBrushPressed" Color="Transparent"/>
+        <SolidColorBrush x:Key="RepeatButtonBorderBrushDisabled" Color="Transparent"/>
+        <SolidColorBrush x:Key="RepeatButtonBackgroundDisabled" Color="Transparent"/>
+        <SolidColorBrush x:Key="RepeatButtonBackgroundPointerOver" Color="#15FFFFFF"/>
+        <SolidColorBrush x:Key="RepeatButtonBackgroundPressed" Color="#08FFFFFF"/>
+        <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="#19000000"/>
+        <SolidColorBrush x:Key="ToggleSwitchFillOffPointerOver" Color="#0FFFFFFF"/>
+        <SolidColorBrush x:Key="ToggleSwitchFillOffPressed" Color="#15FFFFFF"/>
+        <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="#8BFFFFFF"/>
+        <SolidColorBrush x:Key="ToggleSwitchStrokeOffPointerOver" Color="#8BFFFFFF"/>
+        <SolidColorBrush x:Key="ToggleSwitchStrokeOffPressed" Color="#8BFFFFFF"/>
+        <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="#C5FFFFFF"/>
+        <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPointerOver" Color="#C5FFFFFF"/>
+        <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPressed" Color="#C5FFFFFF"/>
+        <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="{DynamicResource SystemAccentColorLight2}"/>
+        <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="{DynamicResource SystemAccentColorLight2}"/>
+        <SolidColorBrush x:Key="ToggleSwitchStrokeOnPointerOver" Color="{DynamicResource SystemAccentColorLight2}"/>
+        <SolidColorBrush x:Key="ToggleSwitchStrokeOnPressed" Color="{DynamicResource SystemAccentColorLight2}"/>
+        <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.9"/>
+        <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="{DynamicResource SystemAccentColorLight2}" Opacity="0.8"/>
+        <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="Black"/>
+        <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="Black"/>
+        <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="Black"/>
+
+        <!-- The plain buttons and the menus, likewise. -->
+        <Thickness x:Key="ButtonBorderThemeThickness">1</Thickness>
+        <SolidColorBrush x:Key="ButtonBackground" Color="#0FFFFFFF"/>
+        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#15FFFFFF"/>
+        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#08FFFFFF"/>
+        <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#0BFFFFFF"/>
+        <SolidColorBrush x:Key="ButtonBorderBrush" Color="#18FFFFFF"/>
+        <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#18FFFFFF"/>
+        <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#12FFFFFF"/>
+        <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#12FFFFFF"/>
+        <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#2C2C2C"/>
+        <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#33000000"/>
+        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="#0FFFFFFF"/>
+        <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPressed" Color="#08FFFFFF"/>
+
+        <!-- Drawn here, not from Windows' icon font, which Wine doesn't have. 24x24, stroked. -->
+        <StreamGeometry x:Key="RefreshIcon">M19.5,12 A7.5,7.5 0 1 1 17.3,6.7 L19.5,9 M19.5,4 V9 H14.5</StreamGeometry>
+        <StreamGeometry x:Key="BellIcon">M6,17 V11 A6,6 0 0 1 18,11 V17 L20,19 H4 Z M10,21.5 H14</StreamGeometry>
+        <StreamGeometry x:Key="AddIcon">M12,4 V20 M4,12 H20</StreamGeometry>
+        <StreamGeometry x:Key="PlayIcon">M7,4 L20,12 L7,20 Z</StreamGeometry>
+        <StreamGeometry x:Key="UndoIcon">M8,4 L4,8 L8,12 M4,8 H14 A5.5,5.5 0 0 1 14,19 H8</StreamGeometry>
+        <StreamGeometry x:Key="CloseIcon">M5,5 L19,19 M19,5 L5,19</StreamGeometry>
+    </Application.Resources>
+    <Application.Styles>
+        <FluentTheme/>
+        <Style Selector="Border.Card">
+            <Setter Property="Background" Value="{StaticResource CardBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="20,16"/>
+        </Style>
+        <Style Selector=":is(TextBlock).CardTitle">
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector=":is(TextBlock).Dim">
+            <Setter Property="Foreground" Value="{StaticResource DimBrush}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="Path.Icon">
+            <Setter Property="Width" Value="14"/>
+            <Setter Property="Height" Value="14"/>
+            <Setter Property="Stretch" Value="Uniform"/>
+            <Setter Property="StrokeThickness" Value="1.4"/>
+            <Setter Property="StrokeJoin" Value="Round"/>
+            <Setter Property="StrokeLineCap" Value="Round"/>
+            <Setter Property="Stroke" Value="{Binding $parent[ContentControl].Foreground}"/>
+        </Style>
+        <Style Selector="Arc.Busy">
+            <Setter Property="Width" Value="20"/>
+            <Setter Property="Height" Value="20"/>
+            <Setter Property="Stroke" Value="{DynamicResource SystemAccentColorLight2}"/>
+            <Setter Property="StrokeThickness" Value="3"/>
+            <Setter Property="SweepAngle" Value="250"/>
+        </Style>
+        <Style Selector="Arc.Busy[IsVisible=True]">
+            <Style.Animations>
+                <Animation Duration="0:0:1" IterationCount="INFINITE">
+                    <KeyFrame Cue="0%"><Setter Property="StartAngle" Value="0"/></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="StartAngle" Value="360"/></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+        <Style Selector="TabStrip.Views TabStripItem">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="Padding" Value="10,0"/>
+        </Style>
+        <Style Selector="ListBox.Tiles ListBoxItem">
+            <Setter Property="Padding" Value="2"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="CornerRadius" Value="8"/>
+        </Style>
+        <Style Selector="ListBox.Tiles ListBoxItem:selected">
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColorLight2}"/>
+        </Style>
+        <Style Selector="ListBox.Tiles ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource LineBrush}"/>
+        </Style>
+        <!-- The accent colour itself can be too dark to read on this background. -->
+        <Style Selector="HyperlinkButton">
+            <Setter Property="Foreground" Value="{DynamicResource SystemAccentColorLight2}"/>
+        </Style>
+    </Application.Styles>
+</Application>

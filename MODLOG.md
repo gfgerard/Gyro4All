@@ -3,6 +3,73 @@
 Goal: DualSense gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-18: Gyro4All Manager: GOG Galaxy and Heroic covers
+
+- `Core/Pictures.cs`: a game's cover and banner from the launchers' own caches, nothing downloaded. Steam as before
+  (`appcache\librarycache\<appid>`). GOG Galaxy: `%ProgramData%\GOG.com\Galaxy\storage\galaxy-2.0.db`, tables
+  `WebCache` (`releaseKey` `gog_<product id>`), `WebCacheResources` (`filename`) and `WebCacheResourceTypes`
+  (`verticalCover`, `background`, `squareIcon`); the files are `.webp` under `webcache\<user id>\` (`gog\<id>\` and
+  `generic\<n>\`, where `<n>` is not the row's id), found by file name. Read through Windows' `winsqlite3.dll`, read-only
+  URI; missing under Wine, where it is logged and skipped. Heroic: `%APPDATA%\heroic\images-cache\<sha256 of the URL>`
+  (no extension), URLs from `store_cache\{legendary,gog,nile}_library.json` (`art_square` tall, `art_background` /
+  `art_cover` wide), matched by `install.install_path` or by the Epic AppName / GOG id. Only pictures Heroic has shown
+  are cached.
+- Dead ends: the Xbox app's `LocalCache\imageCache\<hash>` (150x150 JPEGs, no map to a game; `GameArtCache` folders
+  empty) and the Epic launcher's `Saved\webcache_*` (Chromium cache).
+- `Game.StoreId` (Steam app id, GOG product id, Epic AppName); `SteamAppId` is it for Steam games only.
+
+## 2026-12-18: Gyro4All Manager: presets instead of the default settings
+
+- `Core/Presets.cs`: any number of named copies of a game's `Gyro4All.ini` and `gyrolib.ini` (without the per-game keys), in
+  `presets\<id>\` of the manager's data folder; `settings.json` has each name with its folder (`Presets`) and the last one
+  used (`LastPreset`), which a new install offers. Names: up to 40 characters, unique without case or extra spaces.
+- Saving asks for a new preset (the default) or an existing one to replace; a new one can't take a name already used.
+- Called presets, not profiles: a profile is the game's camera file.
+- The old default settings become a preset once (`ImportDefaults`, `DefaultsImported`), named after their game; the
+  `defaults` folder stays. `DefaultsFromDir` is gone.
+- `PresetOf` (install folder to preset) tells the game's page which preset it has; `Installer.SameSettings` whether both still
+  have the same values, without per-game keys, controller calibration and what the mod adds. Using one asks first.
+- Checked in the window with demo games: import, empty and repeated names, save, install with one, use, rename, delete.
+
+## 2026-12-18: Gyro4All Manager: games usable while the scan goes on
+
+- `Scanner.Scan` hands over each game once it is complete (`read`), and never changes it or takes it back. With an empty
+  list (the start), `MainWindow.AddTile` puts each one in its place by name, and its page works at once: install, settings,
+  play. Nothing is selected until the user picks a game or the scan ends (then the first by name).
+- "Update all", "Look for games again" and the language wait for the end. A scan with games already listed still replaces
+  the list at the end, with the page locked; it waits for a running install first (`_job`, `_replacing`).
+- Checked in the window with a copy slowed to 1.5 s per game and demo games: installed in one mid-scan, state and selection
+  kept to the end and after another scan.
+
+## 2026-12-18: Gyro4All Manager: memory after a scan
+
+- 394 MB in Task Manager after a scan of 24 games, now 155 MB (commit 621 to 380 MB), same start time (window 0.8 s, scan
+  and pictures 2.2 s). Cause: `Installer.VersionOf` read each `winmm.dll` / `version.dll` whole and made a string of it
+  (three times its size, on the large object heap). It now reads 64 KB pieces that overlap by 64 bytes.
+- `System.GC.ConserveMemory=9` (csproj): 100 to 170 MB less with the old reading, no measurable change with the new one;
+  kept as a guard.
+- The rest is mostly fixed: 82 MB with the window open and nothing scanned, about 27 MB of it from the compressed exe.
+
+## 2026-12-17: Gyro4All Manager under Proton: Avalonia instead of WinUI 3
+
+- WinUI 3 can't start under Proton: `CoreMessagingXP.dll` calls `ntdll.NtCreateWaitCompletionPacket`, which Wine doesn't
+  implement (ValveSoftware/Proton#10283, WineHQ bug 57367); no self-contained build avoids it.
+- An Avalonia 12.2.2 prototype opens on a Steam Deck (Wine 11.0): software rendering, `RedirectionSurface`, overlay popups.
+- Proton's prefix has a stand-in Steam (`C:\Program Files (x86)\Steam`, the registry's `SteamPath`): its
+  `libraryfolders.vdf` lists the real library, but it has no `appcache\librarycache` (no covers). The real one is
+  `STEAM_COMPAT_CLIENT_INSTALL_PATH` (a Linux path, under `Z:`).
+- The window was moved to Avalonia (one exe for both systems). Not yet run under Proton: the whole manager, installing
+  from it, starting a game through `steam://`, its self-update, a library on a card.
+- The manager's window is in the in-game panel's eight languages: `src/manager/texts.json`, keyed by the English text, with
+  the panel's own translation where both have the same text. `InvariantGlobalization` leaves .NET without cultures, so
+  Windows' language comes from `GetUserDefaultUILanguage`. Chinese names its font (Microsoft YaHei UI): not yet seen under
+  Wine, which may not have it.
+- GAMES.md's status and notes show in the window's language: `src/manager/notes.json`, keyed by sentence, with the names
+  in backticks as values (187 sentences for 130 rows; a new game's notes mostly reuse them). The English table stays the
+  source: the exes and folders are still read from it.
+- The manager checks its payload at start against `payload/files.txt` (written by `tools/package-manager.sh`) and shows what
+  is missing; installing is refused while a file of the game's architecture is missing.
+
 ## 2026-12-17: The Evil Within 2, support in the idTech module
 
 Read from the Epic build's `TEW2.exe` (x64, D3D11, timestamp `0x649894da`, ASLR, not packed, no Denuvo strings, no anti-cheat
@@ -7334,6 +7401,83 @@ checks pass. User: iron sight now slows the gyro (DualSense as XInput, no Steam 
   give the gyro its own activation there, e.g. off for the empty-handed view.
 - **Not verified in game with gyro yet:** the test rig had no pad with motion sensors (a virtual Xbox pad has none), so
   only the view selection and its log lines were checked.
+
+## 2026-12-06 Gyro4All Manager: a window that finds the games and installs Gyro4All in them
+
+- New `src/manager/` (`Gyro4AllManager.exe`, x64, static CRT, ImGui 1.92.9b built from `third_party/` on its own D3D11
+  device, `AddFontDefaultVector` + `StyleColorsDark` like the panel, Segoe UI merged in for non-Latin game names). Its own
+  zip, `Gyro4All-v<version>-manager.zip` (`tools/package-manager.sh`): the exe plus `payload/x64` and `payload/x86`, the
+  release zips' own files. Portable: `base\` (base settings), `games.txt` (added exes), `reports\` beside the exe.
+- Games: Steam (`HKCU\Software\Valve\Steam` `SteamPath`, `steamapps\libraryfolders.vdf`, `appmanifest_*.acf`), Epic
+  (`%ProgramData%\Epic\EpicGamesLauncher\Data\Manifests\*.item`), GOG (`HKLM\SOFTWARE\WOW6432Node\GOG.com\Games`),
+  plus exes the user adds. Not the Xbox app / Game Pass.
+- The game's exe, best first: a stem with a shipped profile or named in `docs/GAMES.md` ("next to `<exe>`"),
+  `*-Shipping.exe`, a Unity player (`<stem>_Data`), an exe named like the game, the largest exe that isn't a tool. Walk
+  limited to 6 levels, without `Content`, `Paks`, `*_Data`, redistributables.
+- Anti-cheat: refused when the install folder has `EasyAntiCheat`, `EasyAntiCheat_EOS`, `BattlEye`, `AntiCheat`,
+  `EAAntiCheat` folders, `start_protected_game.exe`, `*_BE.exe` or an `*anticheat*.exe`; VAC leaves no file, so Steam
+  apps 730, 570, 440 and 1422450 are listed by id. No override.
+- Install = the deploy script's rules: never over another mod's `winmm.dll` (goes in as `version.dll`), one proxy of
+  ours per folder, the proxy copied last, the x86 payload for a 32-bit exe (PE machine 0x14C). Base settings
+  (`Gyro4All.ini`, `gyrolib.ini`) are copied only where the game has none.
+- Play button: `steam://rungameid/<appid>` for Steam games, `com.epicgames.launcher://apps/<AppName>?action=launch&silent=true`
+  for Epic (untested: no Epic library on the dev PC), else the exe started from its own folder.
+- Report: the game's `*.ini`, `*.log`, `*.csv`, `*.txt` and its own profiles, with `%USERPROFILE%`'s path replaced,
+  zipped by Windows' `tar.exe`; then the `game_support.md` issue form with title and body prefilled. The user attaches
+  and submits; the manager sends nothing.
+- Tested: 1651 + 32 unit checks pass (store file parsing, exe choice, install / base / remove / report on a temporary
+  tree). On the dev PC the scan listed 19 Steam games with the right exe (after two fixes: EA's anti-cheat exe, and
+  Yakuza Kiwami 2, where a mod manager was the largest exe). Install, report and remove were clicked through on a
+  fake game folder. **Not tested:** an install into a real game followed by a game start, Epic and GOG libraries
+  (none on the dev PC), 32-bit installs (no x86 build on the dev PC), gamepad navigation of the window.
+- Found on the way: `tools/build-gyro4all.sh` wipes the build folder when its `grep -qiF` on `CMakeCache.txt` aborts
+  (seen in one shell here), and a first `cmake` on PATH from another toolchain defaults to Ninja; `CMAKE_GENERATOR="Visual
+  Studio 18 2026"` worked around it. Not fixed.
+
+## 2026-12-16 Gyro4All Manager rewritten in C# / WinUI 3
+
+- The ImGui version above is gone: `src/manager/` is now C# (WinUI 3 2.7.2, .NET 10), one self-contained exe of 70 MB (no
+  runtime to install). Out of the CMake build: `tools/build-manager.sh`, then `tools/package-manager.sh`. The look follows RHI
+  (a GPL-3.0 project: none of its code is used).
+- `PublishSingleFile` with the Windows App SDK extracts everything to `%TEMP%\.net` at start: files beside the exe are found
+  through `Environment.ProcessPath`, the packed ones (`app.ico`, `logo.png`) through `AppContext.BaseDirectory`.
+- Install rules moved out of GAMES.md's prose into `games.json` (14 names, and Titanfall 2's `bin\x64_retail` except on Steam).
+  Anti-cheat folders now refuse only games that GAMES.md doesn't list; a listed one (GTA V Enhanced, Space Marine 2, Halo MCC)
+  asks for confirmation. VAC games stay refused.
+- The game's exe, best first: named in its GAMES.md row (the row's folder decides between two copies), known exe or profile,
+  `*-Shipping.exe`, any exe in `Binaries\Win64` (Unreal games with a renamed exe), Unity player, named like the game, largest.
+- ASI loader: any DLL in the folder whose version information says "ASI Loader" (`ProductName` `Ultimate-ASI-Loader`).
+- Games: also the Xbox app (`.GamingRoot`: `RGBX`, 4 bytes, the folder in UTF-16), and the `EA Games`, `Ubisoft\Launcher\Installs`
+  and `Rockstar Games` keys under `HKLM\SOFTWARE\WOW6432Node`. Rockstar lists GTA IV by a folder inside Steam's: one
+  install folder inside another counts as the same game.
+- Default settings: a game's `Gyro4All.ini` and `gyrolib.ini`, without the keys that answer for one game (`Engine`, `XInput`,
+  `StickCamera`, `ZoomReferenceFOV`, `ZoomSource`, `ZoomLevelsFOV`, `Probe`, `WriteWatch`). Replaced settings stay as `.bak`.
+- Self-update: the release's `-manager.zip`, checked against GitHub's `digest` (SHA256); the running exe is renamed into
+  `update.old`, the new files take its place, the next start deletes it. Any failure puts the old files back.
+- Support shown per game: listed in GAMES.md = "Supported"; not listed but Unreal Engine 4/5 (`*-Shipping.exe`, or
+  `Binaries\<platform>` beside `Content\Paks`), Unity (`UnityPlayer.dll` or `<exe>_Data`) or with a shipped profile =
+  "Probably supported"; anything else, and games refused for anti-cheat = "Not supported", with a button to the
+  `game_support.md` form. The probe's steps show only for those two engines; reports open the `bug_report.md` form.
+- A form edits `Gyro4All.ini` with the settings of the in-game window (`GameSettings.All`). Only changed keys are written, in
+  their own line or in the commented `;Key=default` that documents them. A key set by the game's profile is shown but not
+  editable, because the profile wins.
+- The menu key (`ui.menu_key`) is edited in `gyrolib.ini` only once that file exists: a file without GyroLib's `schema=` line fails
+  to load (`GL_INVALID`).
+- An unsupported game shows only "What to know"; with Gyro4All already installed, also the card that removes it.
+- "Update all": every game whose Gyro4All is older than the payload, hidden ones included, after a confirmation that lists them.
+  Same DLL name, settings kept; a game that fails is reported and the rest go on. Refused games are left as they are.
+- The name of the game the default settings come from is kept as `DefaultsFrom` in `settings.json` and shown next to them.
+- Notices: one card each, in a 720-wide list of at most 560 that scrolls. Their text takes a small part of markdown (`Markdown.cs`: bold,
+  italic, lists, line breaks); no library for it.
+- Scan: each start used to read the version information of every DLL beside every game's exe (441 in 21 games) to find an ASI loader.
+  Warm that is under 0.1 s of 0.45 s; a first start took 10-20 s, and disk plus antivirus on those files is the suspected cause, **not
+  confirmed**. The loader is now looked for only on the page of a game that gets `gyro4all.asi`, and before installing it. `manager.log`
+  has each scan's time and slowest game. A progress bar shows when a scan takes over 0.5 s.
+- Tested: 32 unit tests; on a PC with 19 games the list shows each once. Clicked through on copies of a Windows exe in a scan folder:
+  install (x64 and x86), default settings, the ASI loader prompt, "Update all" (two games, and one of them read-only);
+  the file swap of an update with the manager running.
+  **Not tested:** Remove, the report, the anti-cheat confirmation and the restart as administrator in the window, an install into a real game followed by a game start, an update downloaded from a real release (none has a
+  manager zip yet), games from the EA, Ubisoft and Xbox stores, Windows 10, the GitHub runners.
 
 ## 2026-12-18 Unity probe: Saleblazers (Cinemachine brain, 89000 scripts); failed test turns left in place
 

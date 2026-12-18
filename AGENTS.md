@@ -169,6 +169,28 @@ Key rules:
   Engine-neutral: `tools/camtrace/` (`guided.py`: sound-cued read-only search for the view's copies and sources, the
   first step; `camtrace.py`: copies of the view at fixed addresses, write tests, one-hit
   hardware write breakpoints through cdb, code references and signatures).
+- `src/manager/`: `Gyro4AllManager.exe`, the installer window shipped as its own zip. C#, Avalonia on .NET 10, one self-contained
+  x64 exe for Windows and Wine/Proton (no WinUI 3, WinRT or icon fonts: they don't work there; `Core/Wine.cs` holds the differences); not part of the CMake build or of `winmm.dll`, never loaded by a game. Its version is read from `src/CMakeLists.txt`.
+  - `Core/`: no window, unit-tested (`tests/manager/`, xunit). `Stores.cs` (finds the games), `ExeFinder.cs` (which exe, so
+    which folder), `Catalog.cs` (GAMES.md's table and `games.json`), `Installer.cs`, `Online.cs` (notices, self-update),
+    `Report.cs`, `ManagerSettings.cs`, `Presets.cs` (named copies of a game's settings), `GameSettings.cs` (the Gyro4All.ini form's settings and the menu key).
+  - **A setting added to the in-game window (`src/panel/settings_ui.cpp`) goes into `GameSettings.All` too**: a test compares
+    the keys, limits and defaults.
+  - `texts.json`: its texts in the in-game panel's languages, by the English text (`{0}` for each value). In the code a text
+    is `Tr("English")`, or `TrF($"... {value}")`; the markup is written in English (`Core/Texts.cs`). **A new or changed text
+    needs its row there**: a test fails on a missing, unused or incomplete one, and on a text the panel
+    (`src/panel/settings_text.hpp`) translates differently. A language added to the panel goes into `Texts.Languages` too.
+  - `games.json`: the games that need something else than `winmm.dll` next to their exe (`version.dll`, `gyro4all.asi`, another
+    folder). **Add a game's rule there when its GAMES.md notes ask for one**: a test checks the two against each other.
+  - It reads GAMES.md's table from its payload: keep its five columns, and name each game's exe (and folder) in backticks.
+  - `notes.json`: GAMES.md's status and notes in the same languages, by English sentence, each name in backticks a value
+    (`{0}`; `Catalog.Sentences` splits them). **A new or changed sentence there needs its row**: a test fails on a missing or
+    incomplete one. A sentence without a row shows in English.
+  - `docs/manager-notices.json`: notices shown once at start, read from `main` on GitHub, so a push there publishes them to
+    every user. A list of `{"id", "title", "text", "url", "date", "until", "min_version", "max_version"}`; only `id` (never
+    reused) and `title` are required, dates are `YYYY-MM-DD`. `text` takes **bold**, *italic*, lists and line breaks (`\n` or
+    `<br/>`), nothing else of markdown (`Markdown.cs`). Give passing notices an `until` so the list doesn't grow.
+  - `GYRO4ALL_MANAGER_DATA=<folder>`: another data folder instead of `%LOCALAPPDATA%\Gyro4AllManager`, for testing.
 - `tests/`: unit tests of the parts that need no game (`profile_tests.cpp`, target `gyro4all_tests`, never shipped).
 - `bench/`: benchmark method and results.
 - `build/release/`: installable release zips, `Gyro4All-v<version>.zip` (git-ignored, like all of `build/`).
@@ -203,6 +225,10 @@ Key rules:
   then builds both GyroLib SDKs from source at the commit pinned in `tools/gyrolib-sdk.sh` (our fork until GyroLib ships
   its SDL fix): `tools/build-gyrolib-x64.sh`, and `tools/build-gyrolib-x86.sh` with the same patched SDL
   (`tools/gyrolib-x86/*.patch`: our Win32 fixes; GyroLib has no x86 SDK).
+- Manager: `bash tools/build-manager.sh` runs its unit tests and builds it (needs the .NET SDK 10 or later). Its zip:
+  `bash tools/package-manager.sh` after `package-only-gyro4all.sh` (x64, and x86 when built): packs
+  `Gyro4AllManager.exe` with the release zips' files as `payload/x64` and `payload/x86`, and their list `payload/files.txt` (checked at start), into
+  `build/release/Gyro4All-v<version>-manager.zip`.
 - x86 (32-bit games): `ARCH=x86` before `build-gyro4all.sh`, `test-gyro4all.sh` or `package-only-gyro4all.sh`
   (`build/Gyro4All-x86`, zip `Gyro4All-v<version>-x86.zip`); `deploy-gyro4all.sh` picks x86 or x64 from the exe.
 - To update GyroLib: bump `GYROLIB_VERSION` and `GYROLIB_COMMIT` (and `GYROLIB_REPO` if it moves) in

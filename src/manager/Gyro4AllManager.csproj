@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Gyro4AllManager.exe: finds the installed games and installs, updates or removes Gyro4All in them, from the payload
+       folder beside it (tools/package-manager.sh). Avalonia on .NET, as one self-contained x64 exe: the user installs no
+       runtime, and the same exe runs under Wine/Proton (WinUI 3 and WinRT don't start there: keep them out).
+       tools/build-manager.sh builds it. No part of winmm.dll, never loaded by a game. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Gyro4AllManager</RootNamespace>
+    <AssemblyName>Gyro4AllManager</AssemblyName>
+    <Platforms>x64</Platforms>
+    <Platform>x64</Platform>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <!-- No ICU to find: what Wine offers of it varies. Dates are written yyyy-MM-dd. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DebugType>none</DebugType>
+    <!-- The one version of the project: project() in src/CMakeLists.txt. -->
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\CMakeLists.txt')), 'project\(Gyro4All VERSION ([0-9.]+)').Groups[1].Value)</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>Gyro4All Manager</Product>
+    <Copyright>(C) 2026 gfgerard and contributors. GPL-3.0-or-later</Copyright>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The garbage collector compacts large objects too: a guard against garbage of future scans, no slower start. -->
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="9" />
+    <EmbeddedResource Include="games.json" LogicalName="games.json" />
+    <EmbeddedResource Include="texts.json" LogicalName="texts.json" />
+    <EmbeddedResource Include="notes.json" LogicalName="notes.json" />
+    <AvaloniaResource Include="app.ico" />
+    <AvaloniaResource Include="..\..\logo.png" Link="logo.png" />
+    <!-- Only Windows' part of Avalonia (Avalonia.Desktop adds Linux and macOS ones that this exe never loads). -->
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Win32" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Skia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.HarfBuzz" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
+    <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
+  </ItemGroup>
+</Project>

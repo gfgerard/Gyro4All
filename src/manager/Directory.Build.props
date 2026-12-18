@@ -1,0 +1,7 @@
+<Project>
+  <!-- bin and obj under build/, like every other build output (set here: the SDK reads them before the project file). -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)..\..\build\manager\obj\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)..\..\build\manager\bin\</BaseOutputPath>
+  </PropertyGroup>
+</Project>
