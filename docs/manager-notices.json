@@ -1,0 +1,18 @@
+[
+  {
+    "id": "2026-12-18-released",
+    "title": "Gyro4All release 18 is here",
+    "text": "Install, update and set up Gyro4All .\n\n- Note 1\n- Note 2.\n **bold message**",
+    "url": "https://gfgerard.github.io/Gyro4All/GAMES.html",
+    "date": "2026-12-17"
+  },
+  {
+    "id": "2026-12-15-test",
+    "title": "Update if you use 1.16.0",
+    "text": "Version 1.16.0 can lose your settings in some games. Update to the latest version.",
+    "date": "2026-12-20",
+    "until": "2027-01-31",
+    "min_version": "1.16.0",
+    "max_version": "1.17.0"
+  }
+]
