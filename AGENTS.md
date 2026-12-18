@@ -186,7 +186,7 @@ Key rules:
   - `notes.json`: GAMES.md's status and notes in the same languages, by English sentence, each name in backticks a value
     (`{0}`; `Catalog.Sentences` splits them). **A new or changed sentence there needs its row**: a test fails on a missing or
     incomplete one. A sentence without a row shows in English.
-  - `docs/manager-notices.json`: notices shown once at start, read from `main` on GitHub, so a push there publishes them to
+  - `src/manager/online-notices.json`: notices shown once at start, read from `main` on GitHub, so a push there publishes them to
     every user. A list of `{"id", "title", "text", "url", "date", "until", "min_version", "max_version"}`; only `id` (never
     reused) and `title` are required, dates are `YYYY-MM-DD`. `text` takes **bold**, *italic*, lists and line breaks (`\n` or
     `<br/>`), nothing else of markdown (`Markdown.cs`). Give passing notices an `until` so the list doesn't grow.

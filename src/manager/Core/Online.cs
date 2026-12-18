@@ -9,7 +9,7 @@ using static Gyro4AllManager.Core.Texts;
 
 namespace Gyro4AllManager.Core;
 
-/// <summary>One entry of docs/manager-notices.json. Until, MinVersion and MaxVersion limit who sees it.</summary>
+/// <summary>One entry of src/manager/online-notices.json. Until, MinVersion and MaxVersion limit who sees it.</summary>
 public sealed record Notice
 {
     public required string Id { get; init; }
@@ -30,7 +30,7 @@ public sealed record Update(Version Version, string Url, long Size, string Sha25
 public sealed class Online(HttpClient http, string dataDir)
 {
     const string Repo = "gfgerard/Gyro4All";
-    const string NoticesUrl = $"https://raw.githubusercontent.com/{Repo}/main/docs/manager-notices.json";
+    const string NoticesUrl = $"https://raw.githubusercontent.com/{Repo}/main/src/manager/online-notices.json";
     const string LatestUrl = $"https://api.github.com/repos/{Repo}/releases/latest";
     public const string ProjectUrl = $"https://github.com/{Repo}";
     public const string IssuesUrl = ProjectUrl + "/issues/new";

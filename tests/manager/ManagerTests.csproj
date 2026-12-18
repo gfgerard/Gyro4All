@@ -9,7 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\src\manager\Core\*.cs" LinkBase="Core" />
-    <None Include="..\..\src\manager\games.json;..\..\docs\GAMES.md;..\..\docs\manager-notices.json;..\..\src\panel\settings_ui.cpp;..\..\src\panel\settings_text.hpp;..\..\src\manager\MainWindow.axaml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\manager\games.json;..\..\docs\GAMES.md;..\..\src\manager\online-notices.json;..\..\src\panel\settings_ui.cpp;..\..\src\panel\settings_text.hpp;..\..\src\manager\MainWindow.axaml" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="..\..\src\manager\texts.json" LogicalName="texts.json" />
     <EmbeddedResource Include="..\..\src\manager\notes.json" LogicalName="notes.json" />
     <None Include="..\..\src\manager\*.cs;..\..\src\manager\Core\*.cs" LinkBase="sources" CopyToOutputDirectory="PreserveNewest" />

@@ -545,7 +545,7 @@ public sealed class ManagerTests : IDisposable
             """;
         Assert.Equal([("half", false), ("http", false), ("ok", true)], Online.ParseNotices(bad, new(1, 16, 0), default).Select(n => (n.Id, n.Link is not null)));
         // The published file itself must always parse, with no id used twice: a seen id hides the second.
-        var published = Online.ParseNotices(File.ReadAllText(Here("manager-notices.json")), new(1, 16, 0), default);
+        var published = Online.ParseNotices(File.ReadAllText(Here("online-notices.json")), new(1, 16, 0), default);
         Assert.Equal(published.Count, published.Select(n => n.Id).Distinct().Count());
     }
 
