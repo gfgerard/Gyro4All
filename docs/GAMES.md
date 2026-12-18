@@ -150,8 +150,11 @@
 | Star Wars Jedi: Fallen Order | ✅ Works | Unreal Engine 4 | x64 | |
 | Stellar Blade | ✅ Works | Unreal Engine 4 | x64 | Install next to the `*-shipping.exe` |
 | Subnautica | ✅ Works | Unity (Mono) | x64 | Install next to `Subnautica.exe` in the game's main folder. |
+| Sunset Overdrive | ✅ Works (tested on the Steam version) | Insomniac | x64 | Install next to `Sunset.exe` in the game's main folder. |
 | Tainted Grail: The Fall of Avalon | ✅ Works (tested on the Steam version) | Unity 6 (Mono) | x64 | Install next to `Fall of Avalon.exe` in the game's main folder. Needs the profile provided. Set the game's **Aim assist** to Low or Off: on High it holds the view on enemies against the gyro. Gyro off on a mount; third person not tested. |
 | Terminator: resistance | ✅ Works | Unreal Engine 4 | x64 | DX11: the `F10` panel isn't verified in this game yet |
+| The Evil Within | ✅ Works (tested on the Epic version) | id Tech 5 | x64 | Install next to `EvilWithin.exe` in the game's main folder. Rename `msvcp140.dll`. |
+| The Evil Within 2 | ✅ Works (tested on the Epic version) | id Tech 5 | x64 | Install next to `TEW2.exe` in the game's main folder. Rename `msvcp140.dll`. |
 | Titanfall 2 | ✅ Works (tested on the EA app and Steam versions) | Source (Respawn) | x64 | EA app version: install in `bin\x64_retail`, **not** next to `Titanfall2.exe` (it never loads a `winmm.dll` from the main folder). Steam version: install next to `Titanfall2.exe` in the game's main folder (Steam's overlay, loaded even when it's turned off, takes Windows' own `winmm.dll` before the game would load the one in `bin\x64_retail`). If Gyro4All fails to load, close the game, go to **EA app → Settings → Application → In-game overlay → Turn it off** | 
 | Tomb Raider (2013) | ✅ Works (tested on the GOG version) | Foundation | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Needs win32 [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader): Next to `TombRaider.exe`: the ASI Loader's DLL named `xinput9_1_0.dll`, Gyro4All's `winmm.dll` renamed to `gyro4all.asi`. |
 | Valor Mortis | ✅ Works | Unreal Engine 5.7.3 | x64 | |
