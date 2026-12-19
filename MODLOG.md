@@ -16,6 +16,23 @@ or gyro to stick.
 - Profile `profiles/RoboQuest-Win64-Shipping.ini`. In game, with no profile: the probe's second try passed both rounds and
   wrote the same keys by itself, read back at once. The 89 degree stop: not checked in game.
 
+## 2026-12-18: several gyro activation buttons (GyroLib `activation.extra_buttons`)
+
+- Request: GyroLib's Buttons list took one button (`activation.button`, 1..32 = SDL ordinal + 1), so L4 and L5 (a Steam
+  Controller's back buttons) could not both turn the gyro on. The choice, the activation logic and its saving are GyroLib's,
+  so the change is a GyroLib pull request: a new per-view setting `activation.extra_buttons`, a mask of SDL button bits
+  (`1 << ordinal`) beside `activation.button`; any held one counts, in Hold, Toggle and Hold to disable. GyroLib's panel
+  shows both as one multi-select Buttons list (the first chosen button stays in `activation.button`). The row itself is
+  hidden from the menu model; inheriting either setting returns both to the parent. Older GyroLibs keep the key as an
+  unknown setting.
+- Gyro4All side: `src/core/longpress.cpp` passes every activation button (the single one plus the mask) to
+  `gl_filter_event` as eligible and holds all of them back while Block long press is on. With a GyroLib without the key,
+  `gl_setting_get` answers `GL_INVALID` and the mask reads 0, as before.
+- In game: PAYDAY 3 with the new Steam Controller, Steam Input on (it has to be for this pad), three back buttons ticked
+  (R4, L5, R5): each one turns the gyro on, and nothing else was seen broken. Connection (USB, wireless) and which
+  activation modes were tried: not recorded. Long-press blocking with several buttons: not checked in game.
+- Pending: bump `tools/gyrolib-sdk.sh` to the GyroLib commit that has it.
+
 ## 2026-12-18: Gyro4All Manager: old Visual C++ runtimes
 
 - `Core/OldRuntime.cs`: the rule of `src/core/deps.cpp` before the game starts. `msvcp140.dll` or `msvcp140_2.dll` (the
