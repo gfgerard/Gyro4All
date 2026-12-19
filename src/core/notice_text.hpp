@@ -41,6 +41,7 @@ enum class Id : uint16_t {
     ProbeCancelled,
     ProbeStopped,
     ProbeWriteFailed,
+    ProbeCameraAdded,
     // Unity
     UnityCameraUnreachable,
     UnityRuntimeUnreadable,
@@ -53,7 +54,6 @@ enum class Id : uint16_t {
     UnityProfileNoCamera,
     UnityNoMainCamera,
     UnityProbeSuggested,
-    UnityProbeAdded,
     UnityProbeNoValue,
     UnityProbeNoCamera,
     UnityProbeNotAimable,
@@ -110,6 +110,9 @@ enum class Id : uint16_t {
     UeProbeReady,
     UeAutoProbe,
     UeCancelKey,
+    // Godot
+    GodotSearching,
+    GodotPitchMissing,
     Count
 };
 
@@ -352,6 +355,15 @@ inline constexpr Row kRows[] = {
       L"Gyro4All: câmera encontrada, mas não foi possível gravar o perfil do jogo.\nVeja Gyro4All\\Gyro4All.log.",
       L"Gyro4All: камера найдена, но записать профиль игры не удалось.\nСм. Gyro4All\\Gyro4All.log.",
       L"Gyro4All：已找到摄像机，但无法写入游戏的配置文件。\n请查看 Gyro4All\\Gyro4All.log。"}},
+    {Id::ProbeCameraAdded,
+     {L"Gyro4All: camera found and VERIFIED, added to this game's profile.\nThe gyro turns it from now on.",
+      L"Gyro4All : caméra trouvée et VÉRIFIÉE, ajoutée au profil de ce jeu.\nLe gyroscope la tourne désormais.",
+      L"Gyro4All: Kamera gefunden und GEPRÜFT, zum Profil dieses Spiels hinzugefügt.\nDas Gyro dreht sie ab jetzt.",
+      L"Gyro4All: cámara encontrada y VERIFICADA, añadida al perfil de este juego.\nEl giroscopio la gira a partir de ahora.",
+      L"Gyro4All: visuale trovata e VERIFICATA, aggiunta al profilo di questo gioco.\nD'ora in poi il giroscopio la ruota.",
+      L"Gyro4All: câmera encontrada e VERIFICADA, adicionada ao perfil deste jogo.\nO giroscópio a gira a partir de agora.",
+      L"Gyro4All: камера найдена и ПРОВЕРЕНА, добавлена в профиль этой игры.\nТеперь гироскоп её поворачивает.",
+      L"Gyro4All：已找到并验证摄像机，并添加到此游戏的配置文件。\n从现在起陀螺仪可以转动视角。"}},
 
     // --- Unity
     {Id::UnityCameraUnreachable,
@@ -531,15 +543,6 @@ inline constexpr Row kRows[] = {
       L"Gyro4All\\profiles\\{}.suggested.ini.",
       L"Gyro4All 探测：已找到并验证摄像机。\n此游戏已有 Unity 配置文件，因此结果写入 "
       L"Gyro4All\\profiles\\{}.suggested.ini。"}},
-    {Id::UnityProbeAdded,
-     {L"Gyro4All: camera found and VERIFIED, added to this game's profile.\nThe gyro turns it from now on.",
-      L"Gyro4All : caméra trouvée et VÉRIFIÉE, ajoutée au profil de ce jeu.\nLe gyroscope la tourne désormais.",
-      L"Gyro4All: Kamera gefunden und GEPRÜFT, zum Profil dieses Spiels hinzugefügt.\nDas Gyro dreht sie ab jetzt.",
-      L"Gyro4All: cámara encontrada y VERIFICADA, añadida al perfil de este juego.\nEl giroscopio la gira a partir de ahora.",
-      L"Gyro4All: visuale trovata e VERIFICATA, aggiunta al profilo di questo gioco.\nD'ora in poi il giroscopio la ruota.",
-      L"Gyro4All: câmera encontrada e VERIFICADA, adicionada ao perfil deste jogo.\nO giroscópio a gira a partir de agora.",
-      L"Gyro4All: камера найдена и ПРОВЕРЕНА, добавлена в профиль этой игры.\nТеперь гироскоп её поворачивает.",
-      L"Gyro4All：已找到并验证摄像机，并添加到此游戏的配置文件。\n从现在起陀螺仪可以转动视角。"}},
     {Id::UnityProbeNoValue,
      {L"Gyro4All probe: no value in this game's scripts turns its camera, so no profile was written.\nSee "
       L"Gyro4All\\Gyro4All-probe.log.",
@@ -1200,6 +1203,39 @@ inline constexpr Row kRows[] = {
      {L" {} cancels.", L" {} annule.", L" {} bricht ab.", L" {} cancela.", L" {} annulla.", L" {} cancela.",
       L" {} - отмена.",
       L"按 {} 取消。"}},
+    // --- Godot
+    {Id::GodotSearching,
+     {L"Gyro4All: looking for this game's camera.\nTurn it with the RIGHT STICK or the MOUSE, also up and down, and let it rest "
+      L"now and then.\nUntil it is found the gyro works as the right stick.",
+      L"Gyro4All : recherche de la caméra de ce jeu.\nTournez-la avec le STICK DROIT ou la SOURIS, aussi vers le haut et le bas, "
+      L"et laissez-la immobile de temps en temps.\nEn attendant, le gyroscope agit comme le stick droit.",
+      L"Gyro4All: Die Kamera dieses Spiels wird gesucht.\nDrehe sie mit dem RECHTEN STICK oder der MAUS, auch nach oben und "
+      L"unten, und lass sie ab und zu ruhen.\nBis dahin wirkt das Gyro als rechter Stick.",
+      L"Gyro4All: buscando la cámara de este juego.\nGírala con el STICK DERECHO o el RATÓN, también arriba y abajo, y déjala "
+      L"quieta de vez en cuando.\nHasta encontrarla, el giroscopio funciona como stick derecho.",
+      L"Gyro4All: ricerca della visuale di questo gioco.\nRuotala con lo STICK DESTRO o il MOUSE, anche su e giù, e lasciala "
+      L"ferma ogni tanto.\nFinché non viene trovata, il giroscopio funziona come stick destro.",
+      L"Gyro4All: procurando a câmera deste jogo.\nGire-a com o ANALÓGICO DIREITO ou o MOUSE, também para cima e para baixo, e "
+      L"deixe-a parada de vez em quando.\nAté encontrá-la, o giroscópio funciona como analógico direito.",
+      L"Gyro4All: поиск камеры этой игры.\nПоворачивайте её ПРАВЫМ СТИКОМ или МЫШЬЮ, а также вверх и вниз, и время от "
+      L"времени давайте ей замереть.\nПока камера не найдена, гироскоп работает как правый стик.",
+      L"Gyro4All：正在查找此游戏的摄像机。\n请用右摇杆或鼠标转动视角，也要上下转动，并不时让视角静止片刻。\n"
+      L"找到之前，陀螺仪作为右摇杆工作。"}},
+    {Id::GodotPitchMissing,
+     {L"Gyro4All: the camera's left/right turn was found.\nNow look UP and DOWN with the RIGHT STICK or the MOUSE, and let it rest.",
+      L"Gyro4All : la rotation gauche/droite de la caméra est trouvée.\nRegardez maintenant vers le HAUT et le BAS avec le STICK "
+      L"DROIT ou la SOURIS, puis laissez-la immobile.",
+      L"Gyro4All: Die Links-/Rechtsdrehung der Kamera wurde gefunden.\nSchau jetzt mit dem RECHTEN STICK oder der MAUS nach OBEN "
+      L"und UNTEN und lass sie dann ruhen.",
+      L"Gyro4All: encontrado el giro a izquierda y derecha de la cámara.\nAhora mira ARRIBA y ABAJO con el STICK DERECHO o el "
+      L"RATÓN, y déjala quieta.",
+      L"Gyro4All: trovata la rotazione sinistra/destra della visuale.\nOra guarda SU e GIÙ con lo STICK DESTRO o il MOUSE, poi "
+      L"lasciala ferma.",
+      L"Gyro4All: o giro para a esquerda e a direita da câmera foi encontrado.\nAgora olhe para CIMA e para BAIXO com o ANALÓGICO "
+      L"DIREITO ou o MOUSE, e deixe-a parada.",
+      L"Gyro4All: поворот камеры влево и вправо найден.\nТеперь посмотрите ВВЕРХ и ВНИЗ ПРАВЫМ СТИКОМ или МЫШЬЮ и дайте "
+      L"камере замереть.",
+      L"Gyro4All：已找到视角的左右转动。\n现在请用右摇杆或鼠标向上和向下看，然后让视角静止。"}},
 };
 
 // The format fields of a text ("{}", "{:.0f}"), one after the other.

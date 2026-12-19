@@ -1185,7 +1185,7 @@ void write_result(Runtime& rt, ProbeResult result) {
     if (written) probe_off();
     notify::show(!written    ? notice::text<notice::Id::ProbeWriteFailed>()
                  : suggested ? notice::text<notice::Id::UnityProbeSuggested>(settings::exe_stem())
-                             : notice::text<notice::Id::UnityProbeAdded>(),
+                             : notice::text<notice::Id::ProbeCameraAdded>(),
                  15);
     end(rt, "camera verified");
     if (written) g_discovery_done = true;

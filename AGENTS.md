@@ -144,6 +144,10 @@ Key rules:
     writing; F7 dump, `Probe=1`, `ProbeKey`, `AutoProbe`).
   - `unity_runtime.cpp`: the Mono and IL2CPP exports. `unity_path.cpp`: a profile's path to a value, type-checked.
   - `unity_profile.cpp`, `unity_aim.hpp`, `unity_candidates.hpp`, `unity_quat.hpp`: no game access, unit-tested.
+- `src/engines/godot/`: Godot 4.1+ (object library `gyro_godot`, x64 only), through the GDExtension interface found in the exe
+  (`godot_api.cpp`). `godot_search.cpp`: finds by itself which node rotations or script variables turn the active `Camera3D`
+  and tests them live; `godot_engine.cpp`: the camera, the view, the `[Godot]` profile sections; `godot_match.hpp`: no game
+  access, unit-tested.
 - `src/engines/unrealEngine/`: the Unreal Engine module (object library `gyro_unreal`).
   - `ue_engine.cpp`: `UnrealEngine` (detection, scene, profile views, applying the turn, follow check).
   - `ue_probe.cpp`: the camera probe (automatic captures, F7/F8, probe key and AutoProbe during play, live test,

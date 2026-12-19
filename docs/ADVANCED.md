@@ -49,6 +49,10 @@ This page is for the curious, for adding support for a new game, and for develop
     game builds it from and writes it into a [`[Unity]` profile](#unity-camera-profiles). Until it finds one, the gyro
     goes to the game as right-stick input.
   - A camera that never answers look input (a fixed scene camera), or an orthographic one, is left alone.
+- **Godot** (4.1 and later, 64-bit): the gyro turns the node rotations or script variables that turn the active `Camera3D`,
+  found by an automatic search. Turn the camera with the stick or mouse and let it rest, twice or so: the search compares
+  every node rotation and script variable before and after, tests the ones that followed with a 2 degree turn, and saves the
+  result in the [`[Godot]` profile](#godot-camera-profiles). Until then the gyro goes to the game as right-stick input.
 - **Custom cameras** (vehicle views, camera components, C++ camera state reached by raw offset) are described in a
   [game profile](#game-profiles).
 
@@ -520,6 +524,30 @@ Object=Camera.@SBZClampCameraRotationModifier
 Offsets=0x68
 RotatorSize=24
 ```
+
+### Godot camera profiles
+
+Written by the automatic search, one section per camera: `[Godot]`, `[Godot.2]`... up to `[Godot.16]`. Delete a section to
+search that camera again.
+
+```ini
+[Godot]
+Camera=res://content/player/Player.tscn::Head/Camera3D
+Yaw=../..|target_rotation|y|-0.0174532925
+Pitch=../..|target_rotation|x|0.0174532925
+```
+
+| Key | Meaning |
+|---|---|
+| `Camera` | The scene the camera belongs to and its path in it (or its whole path, for a camera made by a script). |
+| `Yaw`, `Pitch` | `node\|property\|component\|units per degree`. The node's path is from the camera, or absolute for one elsewhere (an autoload). The property is `rotation` or a script variable (`state:yaw` = `yaw` of the object in `state`). Component: `x`, `y`, or `-` for a plain number. Units per degree to the right, or up: `0.0174532925` for radians, `1` for degrees, negative when it counts the other way. More values after `;` are turned with the first (copies the script keeps). |
+| `Look` | Conditions that must all hold for the gyro to turn, separated by `;`: `node\|member\|value`, or `!node\|member\|value` for any other value. The member is a script variable or a method without arguments (`is_visible_in_tree()`). A condition whose node isn't in the scene is skipped. Applies as soon as the file is saved. |
+
+`GodotStates=1` in `Gyro4All.ini` finds conditions for `Look`: press F6 where the game doesn't let you look (a wheel, a
+cutscene, a conversation) and F8 in normal play. Each writes the scene's script variables to
+`Gyro4All\godot-states-<n>-state.txt` or `-play.txt`; look for the lines that differ between the two.
+
+`GodotTestTurn=1` in `Gyro4All.ini` turns each camera once by 10 degrees right and 5 towards level and logs what it did.
 
 ### Unity camera profiles
 
@@ -1108,7 +1136,7 @@ Find the line you see (or the symptom) in the group it belongs to:
 - [Xbox controller translation](#log-xbox-controller-translation)
 - [PlayStation controllers read by the game](#log-playstation-controllers-read-by-the-game)
 - [Diagnostics settings](#log-diagnostics-settings)
-- Engines: [Unity](#log-unity), [RE Engine](#log-re-engine), [Genome](#log-genome),
+- Engines: [Unity](#log-unity), [Godot](#log-godot), [RE Engine](#log-re-engine), [Genome](#log-genome),
   [Glacier (007 First Light)](#log-glacier-007-first-light), [id Tech](#log-id-tech)
 
 ### Log: start-up and installation
@@ -1265,6 +1293,18 @@ starts, Gyro4All reads `WriteWatch` again every 500 ms. Set it to what to watch:
 
 No debugger is attached, so it also works on games with anti-debugging (Denuvo). The game slows down while it is armed,
 and the watch disarms itself after 100,000 hits (`too many hits`).
+
+### Log: Godot
+
+| Line | Meaning |
+|---|---|
+| `godot: Godot Engine v..., interface found in N ms` / `godot: no GDExtension interface in this exe` | The engine's interface was found, or not (Godot 3 or 4.0): then the gyro only goes to the game as right-stick input. |
+| `godot: camera <scene>::<path>` (`: turned through the profile's values`) | The active camera changed, and whether the profile has its values. |
+| `godot: search: yaw followed by ...` / `godot: search: test <value>: ...` | What moved with the camera, and the live test of each: `turns the camera`, `undone by the game` or `kept, but the camera doesn't follow`. |
+| `godot: camera ...: yaw ..., pitch ...` | What the gyro turns from now on, as saved in the profile. |
+| `godot: mouse mode ..., tree ..., player ..., ...` | The menu signals changed. The gyro stops while the mouse is free, the game or the player's node is paused, or a control has the pad's focus. |
+| `godot: Look=: the game doesn't let the player look (...)` / `all conditions hold` | A `Look` condition turned the gyro off, or back on. |
+| `godot: the player turned the camera but not the values the gyro turns: searching again` | The values aren't the look state any more (a game update?). |
 
 ### Log: Unity
 

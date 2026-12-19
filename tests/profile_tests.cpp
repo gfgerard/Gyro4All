@@ -13,6 +13,7 @@
 #include "fov.hpp"
 #include "hid_path.hpp"
 #include "fusion_camera.hpp"
+#include "godot_match.hpp"
 #include "illusion_camera.hpp"
 #include "menu_chord.hpp"
 #include "sensor_pacer.hpp"
@@ -1172,6 +1173,40 @@ void test_split() {
     CHECK(split("", ',').empty());
     const std::vector<std::string> tabs = split("Clamp \t", ',');
     CHECK(tabs.size() == 1 && tabs[0] == "Clamp");
+}
+
+void test_godot_match() {
+    using namespace gyro4all::godot;
+    constexpr double rad = 3.14159265358979323846 / 180;
+    const Angles right = godot::view_angles(1, 0, 0), up = godot::view_angles(0, 1, 0);
+    CHECK(std::abs(right.yaw - 90) < 1e-9 && std::abs(right.pitch) < 1e-9 && std::abs(up.pitch - 90) < 1e-9);
+    // A node's rotation.y: radians, left positive; it may wrap.
+    CHECK(follow_scale(Yaw, 20, -20 * rad) == -rad);
+    CHECK(follow_scale(Yaw, 20, (360 - 20) * rad) == -rad);
+    CHECK(follow_scale(Pitch, 20, (360 + 20) * rad) == 0);
+    CHECK(follow_scale(Yaw, -15, -15) == 1);
+    CHECK(follow_scale(Yaw, 20, 0) == 0);
+    CHECK(follow_scale(Yaw, 360, 0) == 0);  // a full turn says nothing
+    CHECK(follow_scale(Yaw, 3, 3) == 0);    // too small
+    Follower f;
+    f.add(Yaw, 20, -20 * rad);
+    CHECK(!f.follows());
+    f.add(Yaw, 0.1, 0);
+    f.add(Yaw, -30, 30 * rad);
+    CHECK(f.follows() && f.scale == -rad);
+    f.add(Yaw, 0, 1);  // moved while the camera didn't
+    CHECK(!f.follows());
+    LookCheck menu, wrong;
+    for (int i = 0; i < 100; ++i) CHECK(!menu.add(0, 5));  // only the value moves: no evidence
+    for (int i = 0; i < 100; ++i) CHECK(!menu.add(5, 5));
+    bool rejected = false;
+    for (int i = 0; i < 8; ++i) rejected = wrong.add(5, 0);
+    CHECK(rejected);
+    const std::string text = "../..|rotation|y|-0.0174532925;.|state:yaw|-|1";
+    const std::vector<Target> targets = parse_targets(text);
+    CHECK(targets.size() == 2 && targets[0].component == 1 && targets[1].member == "state:yaw" && targets[1].component == -1);
+    CHECK(targets_text(targets) == text);
+    CHECK(parse_targets("..|rotation|z|1").empty() && parse_targets("..|rotation|y|0").empty() && parse_targets("").empty());
 }
 
 }  // namespace
@@ -2683,6 +2718,7 @@ void run_update_rotation_x86_tests(int& checks, int& failed);  // update_rotatio
 void run_hooks_tests(int& checks, int& failed);  // hooks_tests.cpp
 
 int main() {
+    test_godot_match();
     test_menu_chord();
     test_slot_set_aside();
     test_illusion_camera();

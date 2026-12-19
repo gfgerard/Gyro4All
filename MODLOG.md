@@ -7514,3 +7514,55 @@ hold turns the yaw).
   `BaseWeapon`, `FlexNetworkTransform`, `HeroPlayerCharacter`, ...). No camera or Cinemachine script appears in the log. The scan now
   takes the camera/look/player-named classes (`camera_class_name`) first.
 - Not verified in game: whether the camera's controller is reached now, and which value it turns. Next: a new probe log from the user.
+
+## 2026-12-19 Godot engine module; MOLDRISE
+
+- MOLDRISE: Godot `4.7.2.stable.custom_build` (MSVC, RTTI present), x64, D3D12, `MOLDRISE.pck` with an encrypted directory (pack
+  format 4, flags 3). Not decrypted: the running game's reflection has everything needed.
+- **Way in:** the GDExtension C interface. `gdextension_setup_interface()` registers every interface function by name, compiled as
+  alternating `lea` of the name and `lea` of the function. Found from the only reference to the string `get_godot_version`, its
+  bounds from `.pdata`. Same shape in MOLDRISE (MSVC, 161 functions) and in the official 4.3 build (GCC, 150), 31-63 ms. Not in
+  4.0 or Godot 3 (another interface): there the gyro goes to the stick, blind.
+- Everything goes through `variant_call` by method name, so no method hashes or memory layouts. `Array.get()` doesn't exist in
+  4.3: `variant_get_indexed`. Detection: the `pck` PE section every Windows export template has.
+- **No common look state** (no ControlRotation): each game's scripts turn nodes, or rebuild them from their own variables. The
+  search reads every `Node3D.rotation` and script variable at rest, before and after a turn; what changed by the same angle twice
+  is tested live (2 degrees, must stay written and turn the camera). Script variables are tested before nodes. A node that passes
+  with a variable of the same value that failed: the script copies it on look input only, so both are turned.
+- MOLDRISE's view: `Player.target_rotation` (Vector3, radians) `.y` yaw, `.x` pitch, applied to `Player.rotation.y` and
+  `Head.rotation.x`. Camera `res://content/player/Player.tscn::Head/CamShakeMount/CinematicShakeContainer/CameraTakeover/Camera3D`.
+  `Player.last_rot` follows the yaw but is a copy. 4000 nodes, 4836 values: 5-12 ms per scan, at rest only.
+- The world is drawn in a SubViewport (`GameViewportContainer/GameViewport`), the window itself has no camera; others
+  (`HallucinationViewport`) have cameras too. Chosen: the least nested, then the largest.
+- **The core's stick fallback took over 0.1 s after the view was found:** the script applies `target_rotation` on a later physics step,
+  8 or more frames at ~490 fps, which looked like undone writes. `view_angles` and the pitch stop now read the value written, not the
+  camera.
+- **Pause menu with the pad:** the mouse stays captured and `SceneTree.paused` false. Signals used: the turned node's `can_process()`,
+  and a visible control with the focus (`Viewport.gui_get_focus_owner()`). A view is dropped only when the player's look input turns
+  the camera and its value stays behind, not when the camera ignores the gyro (the pause menu had done that).
+- Live test verdicts: "undone" only when the value is back where it was; any other value is input the test didn't see, tried again.
+- Tested on the official 4.3 build with a test project at 480 fps, synthetic mouse turns, no controller: body + head nodes, smoothed
+  variables, orbit in degrees, variables copied on input only, state in a RefCounted, camera copied inside a SubViewport. All found;
+  a 10/5 degree test turn moved each camera by 10.00/5.00.
+- Verified in MOLDRISE (Steam; DualSense, 64-byte reports 0x01; not under Steam Input): view found by the search from play, then from the
+  shipped profile; gyro written directly for over a minute with no stick fallback; pause menu: gyro off, back on at once with the view
+  kept (there only the control's focus tells the menu). Gyro frame 0.13 ms on average at ~490 fps.
+- **Not verified:** C# games, double-precision builds, Godot versions other than 4.3 and 4.7.2, cameras tilted off the world's up, zoom
+  compensation (`ZoomReferenceFOV=`, read from `Camera3D.fov`), recentering. A pitch past a limit the script applies on look input
+  only comes back with the next one.
+- **Look locked by the game:** the Ideas wheel, cutscenes and conversations ignore the stick while the gyro still turned the view;
+  no engine-level signal tells (mouse captured, tree and player running, no focus). New `[Godot]` `Look=` conditions, and
+  `GodotStates=1` (F6/F8 dumps of every script variable) to find them. Ideas wheel:
+  `/root/PlayStage/PlayerUI/Ideas` `is_visible_in_tree()` (gyro off there, verified in game). Conversations:
+  `CameraTakeover.target_camera` (the camera's parent) is an object, null in play; `PlayerUI/DialogPlayer.dialog_player` too.
+  `Player.block_movement` and `block_interactions` stay false. The `target_camera` condition turns the gyro off and back
+  on around each takeover (game log). Whether cutscenes use the same takeover is unknown. Inventory: `PlayerUI.inventory_open`
+  is true (also `PlayerUI/Inventory` visible). The mouse mode becomes 3 (confined, gyro off) there, but in two of the dumps only
+  right after the F6 key press, so with the pad alone it probably stays captured: added to `Look=`, not tested in game yet.
+- **Crash fixed** (`MOLDRISE.exe+0x2cafce4`, 0xC0000005, in `Object::callp`): calling `get_instance_id` on a Variant whose object was
+  freed (`DialogPlayer.dialog_player` after a conversation) goes through the dead object's vtable in release builds. The camera
+  search read such variables too. The id now comes from `variant_get_object_instance_id` (4.4+), or the Variant's own bytes before.
+  Dumps after a conversation no longer crash the game.
+- **Search never started with the pad in the hands:** the first snapshot needs the camera at rest, and the gyro as right-stick
+  input kept it moving (45 s of play without a `godot: search: N nodes` line). The gyro now also pauses 0.6 s at a time (every
+  1.8 s) until that first snapshot. The search also shows on-screen notices: what to do, up/down still missing, camera found.
