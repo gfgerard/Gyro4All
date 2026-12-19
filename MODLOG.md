@@ -3,6 +3,48 @@
 Goal: DualSense gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-19: The Last of Us Part I (Naughty Dog engine, Steam build 18995818)
+
+- Tested the x64 `tlou-i.exe` version 1.1.4.0 with `version.dll` beside the executable (PE timestamp
+  `0x685BEBE1`, image size `0x8451000`). Its T1X message pump is too infrequent for reliable
+  GyroLib updates; a single owner worker wakes on Present or a 16 ms timeout. Camera writes run
+  within the relevant native camera updates. The upstream module validates the camera signatures
+  and vtables on its first frame and requests stick fallback if the layout is unsupported.
+- The active CameraManager is resolved from the generation-checked handle at `exe+0x4729AA8`
+  (vtable `exe+0x29F3660`). Stack head `+0x188`, entries `+0x190`, stride `0x38`; previous/parent
+  chain `+0x32/+0x34`, object generation `+0x98`, type bits via `+0x50` and index
+  `exe+0x48062A8`, active state `+0x2B8` = 2. Unrecognized active overrides are rejected.
+- Free view: `CameraControlStrafe` (vtable `exe+0x2D2F290`, Prepare `exe+0x16B2B4C`).
+  Four yaw lanes at `+0x3D0..+0x3DC`; the pitch accumulator `+0xB78` is mapped through the
+  eye/target Bezier curves at `+0x498/+0x4D8` and native bounds `+0x52C/+0x530`.
+  Aim: `CameraControlZoom` (vtable `exe+0x2D316D0`, Prepare `exe+0x16CED88`).
+  Rotate the two directions at `+0x9A0/+0x9B0` together, preserving their fourth components
+  and blend at `+0x9C0` (85-degree pitch safety limit pending actual native stops).
+  Both original methods occupy vtable slot `+0x260`. Direct camera reads from the owner
+  worker were intermittently inconsistent; moving the source snapshot to the native callback
+  after its update resolved the missing gyro in both views. The owner queues integrated turns
+  for the active identity; the native callback validates that identity again before writing.
+  The timer at `[exe+0x6433108]+0x2E0` is zero in pause; cursor, focus and panel gates also apply.
+- Zoom: the manager's displayed horizontal FOV at `+0x1E0` agrees with perspective scale X
+  at `+0x270`; Y at `+0x284` gives the vertical FOV. The reference is the strafe nominal
+  FOV at `+0x888` multiplied by the game's global FOV scale at `exe+0x35635C4`, learnt only
+  once the displayed projection matches it. The debug/default global (70 degrees) was unsuitable.
+  The reference remains through aim, resets on manager generation changes, and respects
+  `ZoomReferenceFOV=`. The strafe settings getter (`exe+0x16800D8`, vtable slot `+0x338`)
+  and the scaled FOV getter (`exe+0x1680078`) establish the layout.
+- Local gameplay on Gyro4All 1.14.0 / GyroLib 1.4.0, Steam Controller (2026) via wireless receiver,
+  Steam Input on, the game's built-in motion aiming off: both axes worked in free view and
+  ordinary aim, F10 opened and closed, pause stopped turns. With Adapt to Zoom on at 100%,
+  the measured displayed FOV was 78.75 degrees horizontal free (49.6 vertical) and 60 aimed
+  (36.0 vertical), with gyro multiplier 1.000 / 0.704; the free-view multiplier returned to 1.000.
+  The scoped sniper rifle was not yet available in the playthrough. Scope optics, other controllers,
+  Steam Input off, other executable builds, the alternative `tlou-i-l.exe`, and all game transitions
+  need further gameplay testing. The upstream port uses the main branch's existing first-open
+  panel fix and is a separate build from the above playtest.
+- Upstream port built locally on the 1.17.0 tree with the pinned GyroLib 1.5.0 SDK. The x64 Gyro4All
+  suite passed 2,133 unit checks and 32 proxy checks. The SDK settings and distribution tests
+  that failed under long Windows paths passed when retried with short test directories.
+
 ## 2026-12-19: Roboquest (demo): pitch through the engine (`PitchFunction=`)
 
 - `RoboQuest-Win64-Shipping` (UE4, float rotators), first person. PC `BP_IngamePlayerController_C`, pawn `BP_Guardian_C`,

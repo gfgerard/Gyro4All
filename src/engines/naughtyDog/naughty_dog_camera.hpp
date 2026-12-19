@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
+#pragma once
+
+#include "fov.hpp"
+#include "mem.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
+#include <numbers>
+#include <optional>
+
+namespace gyro4all::naughtyDog {
+
+inline constexpr uintptr_t kManagerSlot = 0x4729AA8;
+inline constexpr uintptr_t kManagerVtable = 0x29F3660;
+inline constexpr uintptr_t kControlTypeIndex = 0x48062A8;
+inline constexpr uintptr_t kStrafeVtable = 0x2D2F290;
+inline constexpr uintptr_t kZoomVtable = 0x2D316D0;
+inline constexpr uintptr_t kTimerSlot = 0x6433108;
+inline constexpr uintptr_t kFreePrepare = 0x16B2B4C;
+inline constexpr uintptr_t kAimPrepare = 0x16CED88;
+inline constexpr uintptr_t kStrafeSettingsGetter = 0x16800D8;
+inline constexpr uintptr_t kStrafeNominalFov = 0x888;
+inline constexpr uintptr_t kFovGlobalScale = 0x35635C4;
+inline constexpr uintptr_t kScaledFovGetter = 0x1680078;
+inline constexpr uintptr_t kDisplayedHorizontalFov = 0x1E0;
+inline constexpr uintptr_t kProjectionX = 0x270;
+inline constexpr uintptr_t kProjectionY = 0x284;
+inline constexpr double kRad = std::numbers::pi / 180.0;
+inline constexpr double kAimPitchLimit = 85.0;
+
+enum class Mode { none, free, aim };
+struct Camera {
+    uintptr_t object = 0;
+    uint32_t generation = 0;
+    Mode mode = Mode::none;
+    uintptr_t manager = 0;
+    uint32_t manager_generation = 0;
+    bool operator==(const Camera&) const = default;
+};
+
+struct Point2 { float x, y; };
+struct PitchCurves {
+    std::array<Point2, 7> eye, target;
+};
+struct Direction { float x, y, z, w; };
+struct AimDirections { Direction first, second; };
+struct Angles { double yaw, pitch; };
+
+struct ProjectionFov {
+    double horizontal, vertical, aspect;
+};
+
+// The manager's actual perspective projection is horizontally specified. Agreement between the angle and
+// its X scale rejects incomplete updates, and the Y scale supplies the actual render aspect (including ultrawide).
+inline std::optional<ProjectionFov> projection_fov(double horizontal, double scale_x, double scale_y) {
+    if (!fov::is_valid(horizontal) || !std::isfinite(scale_x) || !std::isfinite(scale_y) ||
+        scale_x == 0 || scale_y == 0) return {};
+    const double x = std::abs(scale_x), y = std::abs(scale_y);
+    const double projected_horizontal = 2 * std::atan(1 / x) / kRad;
+    const double vertical = 2 * std::atan(1 / y) / kRad;
+    const double aspect = y / x;
+    if (std::abs(projected_horizontal - horizontal) > 0.05 || !fov::is_valid(vertical) ||
+        !std::isfinite(aspect) || aspect <= 0) return {};
+    return ProjectionFov{horizontal, vertical, aspect};
+}
+
+// Learn the configured strafe FOV only when its displayed projection agrees, so the aim blend or a temporary
+// wider FOV cannot become the unzoomed reference. Discard a learned value when the camera manager changes.
+class ZoomReference {
+public:
+    double observe(const Camera& camera, const ProjectionFov& projected, double nominal, double global_scale,
+                   double configured) {
+        if (manager_ != camera.manager || generation_ != camera.manager_generation) {
+            manager_ = camera.manager;
+            generation_ = camera.manager_generation;
+            learned_ = 0;
+        }
+        const double scaled = nominal * global_scale;
+        const bool valid_scale = std::isfinite(global_scale) && global_scale > 0;
+        if (camera.mode == Mode::free && valid_scale && fov::is_valid(nominal) && fov::is_valid(scaled) &&
+            std::abs(projected.horizontal - scaled) <= 0.1) learned_ = nominal;
+        if (fov::is_valid(configured)) return configured;
+        const double reference = learned_ * global_scale;
+        return valid_scale && fov::is_valid(reference) ? reference : 0;
+    }
+
+private:
+    uintptr_t manager_ = 0;
+    uint32_t generation_ = 0;
+    double learned_ = 0;
+};
+
+// Two cubic segments and a shared middle point for the eye and the target.
+// The curve is evaluated in the vertical plane relative to the character.
+inline std::optional<double> curve_pitch(const PitchCurves& curves, double t) {
+    if (!std::isfinite(t) || t < 0 || t > 1) return {};
+    const size_t start = t <= 0.5 ? 0 : 3;
+    const double u = 2 * t - (start ? 1 : 0), v = 1 - u;
+    const std::array<double, 4> weights{v*v*v, 3*u*v*v, 3*u*u*v, u*u*u};
+    double distance = 0, height = 0;
+    for (size_t i = 0; i < weights.size(); ++i) {
+        const auto eye = curves.eye[start + i], target = curves.target[start + i];
+        if (!std::isfinite(eye.x) || !std::isfinite(eye.y) || !std::isfinite(target.x) || !std::isfinite(target.y))
+            return {};
+        distance += weights[i] * (double(eye.x) - target.x);
+        height += weights[i] * (double(target.y) - eye.y);
+    }
+    if (!std::isfinite(distance) || !std::isfinite(height) || distance <= 1e-5) return {};
+    return std::atan2(height, distance) / kRad;
+}
+
+inline bool valid_curve(const PitchCurves& curves, double low, double high) {
+    if (!std::isfinite(low) || !std::isfinite(high) || low < 0 || high > 1 || low >= high) return false;
+    auto last = curve_pitch(curves, low);
+    if (!last) return false;
+    // The verified mode is monotonic. Reject other curve shapes before inverting them.
+    for (int i = 1; i <= 32; ++i) {
+        auto current = curve_pitch(curves, i == 32 ? high : low + (high - low) * i / 32.0);
+        if (!current || *current >= *last) return false;
+        last = current;
+    }
+    return true;
+}
+
+inline std::optional<float> turn_pitch(const PitchCurves& curves, float t, float low, float high, double delta) {
+    if (!std::isfinite(delta) || !std::isfinite(t) || !valid_curve(curves, low, high) || t < low || t > high) return {};
+    const auto current = curve_pitch(curves, t);
+    const auto upper = curve_pitch(curves, low), lower = curve_pitch(curves, high);
+    if (!current || !upper || !lower) return {};
+    const double target = std::clamp(*current + delta, *lower, *upper);
+    if (target == *current) return t;
+    if (target >= *upper) return low;
+    if (target <= *lower) return high;
+    double lo = low, hi = high;
+    for (int i = 0; i < 28; ++i) {
+        const double mid = (lo + hi) / 2;
+        auto pitch = curve_pitch(curves, mid);
+        if (!pitch) return {};
+        if (*pitch > target) lo = mid;
+        else hi = mid;
+    }
+    return static_cast<float>((lo + hi) / 2);
+}
+
+// The native yaw increases to the left; GyroLib's yaw increases to the right.
+inline std::optional<std::array<float, 4>> turn_yaw(const std::array<float, 4>& current, double yaw) {
+    if (!std::isfinite(yaw)) return {};
+    auto next = current;
+    for (auto& value : next) {
+        if (!std::isfinite(value) || std::abs(value) > 180.01) return {};
+        value = static_cast<float>(std::remainder(double(value) - yaw, 360.0));
+    }
+    return next;
+}
+
+using Vec3 = std::array<double, 3>;
+
+inline double dot(const Vec3& a, const Vec3& b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+inline Vec3 cross(const Vec3& a, const Vec3& b) {
+    return {a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]};
+}
+inline std::optional<Vec3> normalized(Vec3 v) {
+    const double norm = std::hypot(v[0], v[1], v[2]);
+    if (!std::isfinite(norm) || norm < 1e-6) return {};
+    for (auto& x : v) x /= norm;
+    return v;
+}
+inline std::optional<Vec3> unit_direction(const Direction& v) {
+    const double norm = std::hypot(double(v.x), double(v.y), double(v.z));
+    if (!std::isfinite(norm) || norm < 0.98 || norm > 1.02) return {};
+    return Vec3{v.x / norm, v.y / norm, v.z / norm};
+}
+inline Angles direction_angles(const Vec3& v) {
+    return {-std::atan2(v[0], v[2]) / kRad, std::asin(std::clamp(v[1], -1.0, 1.0)) / kRad};
+}
+
+// CameraControlZoom interpolates two directions and rotates both by the same turn.
+inline std::optional<Vec3> blended_direction(const AimDirections& directions, double blend) {
+    if (!std::isfinite(blend) || blend < 0 || blend > 1) return {};
+    const auto a = unit_direction(directions.first), b = unit_direction(directions.second);
+    if (!a || !b) return {};
+    if (blend == 0) return a;
+    if (blend == 1) return b;
+    const double cosine = std::clamp(dot(*a, *b), -1.0, 1.0);
+    if (cosine < -0.9999) return {}; // No unique shortest arc at opposite directions.
+    double wa = 1 - blend, wb = blend;
+    if (cosine < 0.9999) {
+        const double theta = std::acos(cosine), sine = std::sin(theta);
+        wa = std::sin((1 - blend) * theta) / sine;
+        wb = std::sin(blend * theta) / sine;
+    }
+    return normalized({wa * (*a)[0] + wb * (*b)[0], wa * (*a)[1] + wb * (*b)[1], wa * (*a)[2] + wb * (*b)[2]});
+}
+inline std::optional<Angles> aim_angles(const AimDirections& directions, double blend) {
+    auto v = blended_direction(directions, blend);
+    if (!v) return {};
+    return direction_angles(*v);
+}
+inline double limit_pitch(double current, double delta, double low, double high) {
+    return std::clamp(delta, std::min(0.0, low - current), std::max(0.0, high - current));
+}
+inline Vec3 rotate(const Vec3& v, const Vec3& axis, double radians) {
+    const double cosine = std::cos(radians), sine = std::sin(radians), along = dot(axis, v) * (1 - cosine);
+    const Vec3 perpendicular = cross(axis, v);
+    return {v[0]*cosine + perpendicular[0]*sine + axis[0]*along,
+            v[1]*cosine + perpendicular[1]*sine + axis[1]*along,
+            v[2]*cosine + perpendicular[2]*sine + axis[2]*along};
+}
+inline std::optional<AimDirections> turn_aim(const AimDirections& directions, double blend, double pitch, double yaw) {
+    auto view = blended_direction(directions, blend);
+    if (!view || !std::isfinite(yaw) || !std::isfinite(pitch)) return {};
+    pitch = limit_pitch(direction_angles(*view).pitch, pitch, -kAimPitchLimit, kAimPitchLimit);
+    const Vec3 up{0, 1, 0};
+    const auto turned_view = rotate(*view, up, -yaw * kRad);
+    // Positive pitch is up, so its horizontal rotation axis points left.
+    const auto axis = normalized({-turned_view[2], 0, turned_view[0]});
+    if (!axis && pitch != 0) return {};
+    auto next = directions;
+    for (auto* direction : {&next.first, &next.second}) {
+        auto v = unit_direction(*direction);
+        if (!v) return {};
+        Vec3 result = rotate(*v, up, -yaw * kRad);
+        if (pitch != 0) result = rotate(result, *axis, pitch * kRad);
+        const auto normalized_result = normalized(result);
+        if (!normalized_result) return {};
+        direction->x = static_cast<float>((*normalized_result)[0]);
+        direction->y = static_cast<float>((*normalized_result)[1]);
+        direction->z = static_cast<float>((*normalized_result)[2]);
+    }
+    return next;
+}
+
+template <typename Read>
+Camera active_camera(uintptr_t image, const Read& read) {
+    const auto pointer = [&read](uintptr_t address) -> uintptr_t {
+        uintptr_t value = 0;
+        return mem::plausible(address) && read(address, value) && mem::plausible(value) ? value : 0;
+    };
+    const auto resolve = [&pointer, &read](uintptr_t slot, uint32_t& generation) -> uintptr_t {
+        const uintptr_t handle = pointer(slot);
+        uint32_t live = 0;
+        if (!handle || !read(slot + 8, generation) || !generation) return 0;
+        const uintptr_t object = pointer(handle + 8);
+        return object && read(object + 0x98, live) && live == generation ? object : 0;
+    };
+    uint32_t manager_generation = 0, type_index = 0;
+    const uintptr_t manager = resolve(image + kManagerSlot, manager_generation);
+    if (!manager || pointer(manager) != image + kManagerVtable ||
+        !read(image + kControlTypeIndex, type_index) || type_index >= 4096) return {};
+    int16_t head = -1;
+    const uintptr_t entries = pointer(manager + 0x190);
+    if (!entries || !read(manager + 0x188, head) || head < 0 || head >= 256) return {};
+    const auto entry = [entries](int16_t i) { return entries + uintptr_t(i) * 0x38; };
+
+    // GetCurrentCameraIncludingOverride builds a chain from the top entry,
+    // its previous entry and the latter's parents, then visits it in reverse.
+    std::array<int16_t, 32> pending{};
+    std::array<bool, 256> expanded{};
+    size_t count = 0;
+    const auto append_parents = [&](int16_t index) {
+        while (index >= 0) {
+            if (index >= 256 || count == pending.size()) return false;
+            pending[count++] = index;
+            if (!read(entry(index) + 0x34, index)) return false;
+        }
+        return true;
+    };
+    pending[count++] = head;
+    int16_t previous = -1;
+    if (!read(entry(head) + 0x32, previous) || !append_parents(previous)) return {};
+    while (count) {
+        const int16_t index = pending[--count];
+        uint32_t generation = 0;
+        const uintptr_t object = resolve(entry(index), generation);
+        if (object) {
+            const uintptr_t type = pointer(object + 0x50);
+            uint64_t bits = 0;
+            if (!type || !read(type + 0x28 + (type_index / 64) * 8, bits)) return {};
+            if (bits & (uint64_t{1} << (type_index % 64))) {
+                uint32_t state = 0;
+                if (!read(object + 0x2B8, state)) return {};
+                if (state != 1 && state != 4) {
+                    // An unknown topmost camera is a valid override, not a reason to use one below it.
+                    const uintptr_t vtable = pointer(object);
+                    const Mode mode = vtable == image + kStrafeVtable ? Mode::free :
+                                      vtable == image + kZoomVtable ? Mode::aim : Mode::none;
+                    return state == 2 && mode != Mode::none ?
+                           Camera{object, generation, mode, manager, manager_generation} : Camera{};
+                }
+            }
+        }
+        if (expanded[index]) continue;
+        expanded[index] = true;
+        if (!read(entry(index) + 0x32, previous) || !append_parents(previous)) return {};
+    }
+    return {};
+}
+
+}  // namespace gyro4all::naughtyDog
