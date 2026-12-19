@@ -945,6 +945,7 @@ void test_pitch_rotation_keys() {
                "[View.Default]\r\nLabel=Exploration\r\nPitchObject=Pawn.Camera\r\nPitchProperty=RelativeRotation\r\n"
                "[Gyro4All]\r\nViews=Raw,Bad\r\n"
                "[View.Raw]\r\nId=2\r\nViewTargetClass=Car\r\nProperty=Look\r\nRotatorSize=12\r\nPitchOffsets=0x40,0x60\r\n"
+               "PitchFunction=K2_AddLocalRotation\r\n"
                "[View.Bad]\r\nId=3\r\nViewTargetClass=Boat\r\nProperty=Look\r\nPitchObject=Pawn.Camera\r\n");
     const std::vector<View> views = load_views(path);
     CHECK(views.size() == 3);
@@ -955,6 +956,7 @@ void test_pitch_rotation_keys() {
     const View* raw = by_id(views, 2);
     CHECK(raw && raw->has_pitch_rotation() && raw->pitch_object.empty() && raw->pitch_offsets.size() == 2 &&
           raw->pitch_offsets[1] == 0x60 && raw->pitch_rotator_size == 12);  // PitchRotatorSize defaults to RotatorSize
+    CHECK(def.pitch_function.empty() && raw && raw->pitch_function.empty());  // PitchFunction needs PitchProperty
     const View* bad = by_id(views, 3);
     CHECK(bad && !bad->has_pitch_rotation());  // PitchObject alone: ignored
 }
@@ -972,7 +974,15 @@ void test_set_pitch_rotation() {
     CHECK(read_file(path).find("; keep me") == 0);
     std::vector<View> views = load_views(path);
     CHECK(views.size() == 1 && views[0].pitch_property == "RelativeRotation" && views[0].pitch_object.size() == 2);
-    // Raw pitch replaces the property, and PitchView goes.
+    CHECK(views[0].pitch_function.empty());
+    // A component turned through the engine (Roboquest's spring arm).
+    pitch.pitch_function = "K2_AddLocalRotation";
+    CHECK(set_pitch_rotation(path, "Default", pitch));
+    views = load_views(path);
+    CHECK(views[0].pitch_function == "K2_AddLocalRotation" && views[0].function.empty());
+    CHECK(pitch_keys_text(pitch, "\n") ==
+          "PitchObject=Pawn.Camera\nPitchProperty=RelativeRotation\nPitchFunction=K2_AddLocalRotation\n");
+    // Raw pitch replaces the property and its function, and PitchView goes.
     WritePrivateProfileStringW(L"View.Default", L"PitchView", L"4", path.c_str());
     LearnedView raw;
     raw.pitch_object = "Pawn";
@@ -982,6 +992,7 @@ void test_set_pitch_rotation() {
     views = load_views(path);
     CHECK(views[0].pitch_property.empty() && views[0].pitch_offsets.size() == 1 && views[0].pitch_offsets[0] == 0x500);
     CHECK(views[0].pitch_rotator_size == 12 && views[0].pitch_view == 0);
+    CHECK(ini_value(path, L"View.Default", L"PitchFunction").empty());
     CHECK(!set_pitch_rotation(path, "Default", LearnedView{}));  // nothing to write
 }
 

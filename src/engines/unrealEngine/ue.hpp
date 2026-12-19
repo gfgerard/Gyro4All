@@ -126,6 +126,7 @@ struct ProbeGroup {
     std::string why_not;   // passive reason it looks like an output ("" = usable)
     int verdict = kUntested;
     std::string note;      // live test details
+    std::string function;  // pitch groups: the camera only followed it turned through this function (PitchFunction=)
     bool pitch_followed = false, turns_pawn = false;  // live test: pitch writes moved the camera too / it turned the character
 };
 std::vector<ProbeGroup> probe_groups();
@@ -136,6 +137,8 @@ void probe_verdict(const std::string& id, int verdict, const std::string& note, 
 // verified rotation turned yaw only (Amid Evil's ControlRotation), tested live on pitch alone. Verified ones first.
 std::vector<ProbeGroup> probe_pitch_groups();
 void probe_pitch_verdict(const std::string& id, int verdict, const std::string& note);
+// The pitch rotation is turned through this reflected function instead of a memory write (from its live test).
+void probe_pitch_function(const std::string& id, const std::string& function);
 // Forgets the snapshot, the candidates and the verdicts: a probe started again during play looks at the camera of
 // that moment only.
 void probe_reset();

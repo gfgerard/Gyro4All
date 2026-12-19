@@ -59,6 +59,7 @@ void load_view_extras(View& v, const std::wstring& path, const wchar_t* section)
     for (const std::string& o : split(ini(path, section, L"PitchOffsets"), ','))
         v.pitch_offsets.push_back(int32_t(std::strtol(o.c_str(), nullptr, 0)));
     v.pitch_rotator_size = GetPrivateProfileIntW(section, L"PitchRotatorSize", v.rotator_size, path.c_str());
+    if (!v.pitch_property.empty()) v.pitch_function = ini(path, section, L"PitchFunction");
     if (!v.pitch_object.empty() && !v.has_pitch_rotation())
         log("profile: [%ls] PitchObject= ignored: needs PitchProperty= or PitchOffsets=", section);
     v.watch = split(ini(path, section, L"Watch"), ',');
@@ -159,6 +160,7 @@ std::vector<View> load_views(const std::wstring& path) {
             if (!v.pitch_property.empty()) pitch += "." + v.pitch_property;
             for (size_t i = 0; i < v.pitch_offsets.size(); ++i)
                 pitch += std::format("{}0x{:X}", i ? "," : " raw +", v.pitch_offsets[i]);
+            if (!v.pitch_function.empty()) pitch += " through " + v.pitch_function;
             where += " (yaw only, pitch in " + pitch + ")";
         } else if (v.pitch_view) {
             where += std::format(" (yaw only, pitch in view {})", v.pitch_view);
@@ -241,7 +243,10 @@ AddResult add_view(const std::wstring& path, const std::string& exe_stem, const 
 std::string pitch_keys_text(const LearnedView& learned, const char* eol) {
     if (learned.pitch_object.empty() || (learned.pitch_property.empty() && learned.pitch_offsets.empty())) return {};
     std::string text = "PitchObject=" + learned.pitch_object + eol;
-    if (!learned.pitch_property.empty()) return text + "PitchProperty=" + learned.pitch_property + eol;
+    if (!learned.pitch_property.empty()) {
+        text += "PitchProperty=" + learned.pitch_property + eol;
+        return learned.pitch_function.empty() ? text : text + "PitchFunction=" + learned.pitch_function + eol;
+    }
     std::string offsets;
     for (int32_t off : learned.pitch_offsets) offsets += (offsets.empty() ? "" : ",") + std::format("0x{:X}", off);
     return text + "PitchOffsets=" + offsets + eol + "PitchRotatorSize=" + std::to_string(learned.pitch_rotator_size) + eol;
@@ -260,6 +265,8 @@ bool set_pitch_rotation(const std::wstring& path, const std::string& key, const 
         return false;
     return WritePrivateProfileStringW(s, L"PitchObject", widen(pitch.pitch_object).c_str(), p) &&
            WritePrivateProfileStringW(s, L"PitchProperty", raw ? nullptr : widen(pitch.pitch_property).c_str(), p) &&
+           WritePrivateProfileStringW(s, L"PitchFunction",
+                                      raw || pitch.pitch_function.empty() ? nullptr : widen(pitch.pitch_function).c_str(), p) &&
            WritePrivateProfileStringW(s, L"PitchOffsets", raw ? widen(offsets).c_str() : nullptr, p) &&
            WritePrivateProfileStringW(s, L"PitchRotatorSize", raw ? std::to_wstring(pitch.pitch_rotator_size).c_str() : nullptr, p) &&
            WritePrivateProfileStringW(s, L"PitchView", nullptr, p);

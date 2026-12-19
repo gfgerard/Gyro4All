@@ -1281,6 +1281,7 @@ constexpr double kPitchScoreMin = 10;  // degrees of pitch a scored diff needs t
 std::map<std::string, Candidate> g_pitch_candidates;
 int g_pitch_diffs = 0;
 std::map<std::string, Verdict> g_pitch_verdicts;
+std::map<std::string, std::string> g_pitch_functions;  // probe_pitch_function
 
 int32_t properties_size(Obj cls) {  // UStruct::PropertiesSize follows ChildProperties (UE 4.25-5.x)
     int32_t n = 0;
@@ -2206,6 +2207,7 @@ std::vector<ProbeGroup> probe_pitch_groups() {
     for (ProbeGroup& g : groups) {
         std::sort(g.offsets.begin(), g.offsets.end());
         if (auto v = g_pitch_verdicts.find(g.id); v != g_pitch_verdicts.end()) g.verdict = v->second.result, g.note = v->second.note;
+        if (auto f = g_pitch_functions.find(g.id); f != g_pitch_functions.end()) g.function = f->second;
     }
     // Verified first; then the pawn's objects (a first-person camera component), then reflected before raw.
     std::stable_sort(groups.begin(), groups.end(), [](const ProbeGroup& a, const ProbeGroup& b) {
@@ -2222,6 +2224,8 @@ void probe_pitch_verdict(const std::string& id, int verdict, const std::string& 
     g_pitch_verdicts[id] = {verdict, note, verdict == kMovesCamera, false};
 }
 
+void probe_pitch_function(const std::string& id, const std::string& function) { g_pitch_functions[id] = function; }
+
 void probe_reset() {
     g_leaves.clear();
     g_raw.clear();
@@ -2230,6 +2234,7 @@ void probe_reset() {
     g_scored_diffs = 0;
     g_pitch_candidates.clear();
     g_pitch_verdicts.clear();
+    g_pitch_functions.clear();
     g_pitch_diffs = 0;
 }
 
@@ -2309,6 +2314,7 @@ std::string probe_suggestion(const std::string& exe_stem, std::string& summary, 
                 std::string lines = "PitchObject=" + p.object + "\n";
                 if (!p.property.empty()) {
                     lines += "PitchProperty=" + p.property + "\n";
+                    if (!p.function.empty()) lines += "PitchFunction=" + p.function + "\n";
                 } else {
                     std::string offsets;
                     for (int32_t off : p.offsets) offsets += (offsets.empty() ? "" : ",") + std::format("0x{:X}", off);

@@ -3,6 +3,19 @@
 Goal: DualSense gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-19: Roboquest (demo): pitch through the engine (`PitchFunction=`)
+
+- `RoboQuest-Win64-Shipping` (UE4, float rotators), first person. PC `BP_IngamePlayerController_C`, pawn `BP_Guardian_C`,
+  PCM `PlayerCameraManager`. `PC.ControlRotation` (+0x288) turns yaw only (it turns the character).
+- The pitch is `Pawn.cameraPivot.RelativeRotation` (`SpringArmComponent`, yaw 0, about 3.2 degrees above the camera's pitch).
+  The probe's memory write there was kept but the camera didn't move, so it learned the yaw alone. Likely cause: the engine
+  only takes a new `RelativeRotation` when it recomputes the component's transform.
+- New profile key `PitchFunction=` (with `PitchProperty=`): the pitch turned through a reflected function
+  (`K2_AddLocalRotation`), stopped at 89 degrees up or down. The probe tests a pitch-only `RelativeRotation` again that way
+  when the write is kept and the camera stays, and learns the key.
+- Profile `profiles/RoboQuest-Win64-Shipping.ini`. In game, with no profile: the probe's second try passed both rounds and
+  wrote the same keys by itself, read back at once. The 89 degree stop: not checked in game.
+
 ## 2026-12-18: Gyro4All Manager: old Visual C++ runtimes
 
 - `Core/OldRuntime.cs`: the rule of `src/core/deps.cpp` before the game starts. `msvcp140.dll` or `msvcp140_2.dll` (the

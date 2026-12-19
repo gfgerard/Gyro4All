@@ -174,6 +174,8 @@ struct AutoProbe {
 } g_auto;
 constexpr int kMaxAutoCaptures = 8, kCapturesForTest = 3, kMaxTests = 40;
 constexpr double kTestTurn = 3.0, kTestTolerance = 0.5;
+// Turns a component through the engine: a RelativeRotation written in memory may wait for the component's next move.
+constexpr char kTurnFunction[] = "K2_AddLocalRotation";
 constexpr char kPitchFollowed[] = "pitch followed";  // in a live test note: pitch writes moved the camera too
 constexpr double kOrbitMin = 30;  // world units: below this the camera turns on the spot (first person), no orbit check
 constexpr double kDegToRad = 3.14159265358979323846 / 180;
@@ -221,7 +223,9 @@ struct LiveTest {
 } g_test;
 
 View test_view(const ue::ProbeGroup& g) {
-    return test_view_for(g.object, g.property, g.offsets, g.size, g.world);
+    View v = test_view_for(g.object, g.property, g.offsets, g.size, g.world);
+    v.function = g.function;
+    return v;
 }
 
 std::string group_text(const ue::ProbeGroup& g) {
@@ -270,8 +274,10 @@ void test_result(int verdict, const std::string& note) {
                   note.empty() ? "" : ": ", note.c_str());
         log("probe test (pitch, round %d): %s: %s%s%s", g_test.round, group_text(g).c_str(), what, note.empty() ? "" : ": ",
             note.c_str());
-        if (verdict == ue::kMovesCamera && g_test.round == 1) g_test.passed.push_back(g.id);
-        else if (verdict != ue::kMovesCamera && g_test.round == 2) ue::probe_pitch_verdict(g.id, ue::kInconsistent, note);
+        if (verdict == ue::kMovesCamera && g_test.round == 1) {
+            g_test.passed.push_back(g.id);
+            if (!g_test.view.function.empty()) ue::probe_pitch_function(g.id, g_test.view.function);
+        } else if (verdict != ue::kMovesCamera && g_test.round == 2) ue::probe_pitch_verdict(g.id, ue::kInconsistent, note);
         else ue::probe_pitch_verdict(g.id, verdict, note);
         return next_candidate();
     }
@@ -387,6 +393,7 @@ void probe_end(const char* why) {
 void set_pitch(LearnedView& learned, const ue::ProbeGroup& pitch) {
     learned.pitch_object = pitch.object;
     learned.pitch_property = pitch.property;
+    learned.pitch_function = pitch.function;
     learned.pitch_offsets = pitch.offsets;
     learned.pitch_rotator_size = pitch.size ? pitch.size : 24;
 }
@@ -631,7 +638,18 @@ void run_live_test(const Scene& s, bool valid, ULONGLONG still_for) {
             double p = 0, y = 0;
             const bool kept = read_view_rotation(g_test.view, s, p, y) &&
                               std::abs(wrap180(p - g_test.val_p - g_test.delta_p)) < kTestTolerance;
-            undo_turn(s);
+            const bool undone = undo_turn(s);
+            // A component's rotation the camera ignores in memory: once more, turned by the engine.
+            if (undone && kept && g_test.view.function.empty() && g_test.view.property == "RelativeRotation") {
+                g_test.view.function = kTurnFunction;
+                if (apply(g_test.view, s, g_test.delta_p, 0)) {
+                    probe_log("probe test (pitch, round %d): %s: kept in memory only, tested again through %s", g_test.round,
+                              group_text(g_test.queue[g_test.index]).c_str(), kTurnFunction);
+                    g_test.written_p = g_test.delta_p;
+                    enter(LiveTest::PitchOut);
+                    return;
+                }
+            }
             return test_result(kept ? ue::kNoEffect : ue::kOverwritten,
                                kept ? "the value kept the turn, the camera's pitch didn't follow" : "the game rewrote the value");
         }
@@ -642,7 +660,9 @@ void run_live_test(const Scene& s, bool valid, ULONGLONG still_for) {
     case LiveTest::PitchBack:
         if (g_test.pitch_mode) {
             if (held(std::abs(dy) < kTestTolerance && std::abs(dp) < kTestTolerance, 100))
-                return test_result(ue::kMovesCamera, kPitchFollowed);
+                return test_result(ue::kMovesCamera, kPitchFollowed + (g_test.view.function.empty()
+                                                                           ? std::string()
+                                                                           : ", turned through " + g_test.view.function));
             if (in_phase >= 700) test_result(ue::kInconsistent, "the camera's pitch turned but didn't come back when undone");
             return;
         }

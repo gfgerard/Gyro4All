@@ -477,6 +477,7 @@ Besides any `Gyro4All.ini` setting:
 | `Offsets=` | Raw `FRotator` offsets instead, for C++ state that isn't reflected, e.g. `Offsets=0x2A0,0x420`. All of them get the turn. |
 | `RotatorSize=` | `24` = double rotator (UE5), `12` = float rotator (UE4). |
 | `PitchObject=`, `PitchProperty=` | This view turns yaw only; its pitch goes into this other rotation. For a camera that keeps yaw and pitch in two objects (AMID EVIL: `ControlRotation` turns the character, the camera component the pitch): `PitchObject=Pawn.Camera`, `PitchProperty=RelativeRotation`. Same syntax as `Object=` / `Property=`. For raw state: `PitchOffsets=0x2A0` and `PitchRotatorSize=12` instead of `PitchProperty`. Without `PitchObject`, the pitch rotation is on the view's own object. The probe writes these when the camera's yaw followed one rotation and its pitch another. |
+| `PitchFunction=` | With `PitchProperty=`: the pitch is turned by calling this reflected function of the pitch object, as `Function=` does for the view; `PitchProperty=` is then only read. For a component whose `RelativeRotation` keeps a write but doesn't turn the camera (Roboquest's spring arm): `PitchFunction=K2_AddLocalRotation`. The pitch stops at 89 degrees up or down. |
 | `PitchView=1` | Older form: this view turns yaw only; its pitch goes into view 1's rotation. The probe writes it for a yaw-only camera when it found no rotation for the pitch. |
 
 **How the rotation is written**
@@ -994,6 +995,8 @@ the pitch in another object, e.g. the camera component's `RelativeRotation` (AMI
   pitch followed the camera's while their yaw stayed put (`pitch only ...` in `Gyro4All-probe.log`).
 - When the best rotation turns yaw only, it tests those with pitch turns alone
   (`probe test (pitch, round N): ...: MOVES THE CAMERA'S PITCH`).
+- A component's `RelativeRotation` that keeps the turn without moving the camera is tested again turned by the engine
+  (`K2_AddLocalRotation`), and learned with `PitchFunction=` if that works.
 - The one that passes twice becomes the view's `PitchObject=` / `PitchProperty=` (or `PitchOffsets=`). It is written
   into the view that already turns the yaw (usually `[View.Default]`; log: `probe: camera learned: yaw in ..., pitch
   in ...`), else into the new `Match=Camera` view.
