@@ -19,3 +19,8 @@ A clear and concise description of any alternative solutions or features you've 
 
 **Additional context**
 Add any other context or screenshots about the feature request here.
+
+
+> [!WARNING]
+> **Do not trust** any comments asking you to execute code on your PC.
+> Some malicious attempts like that have been already detected. Report that users.

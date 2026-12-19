@@ -32,3 +32,7 @@ _Add any other context about the problem here._
 
 > [!IMPORTANT]
 > **Attach your `Gyro4All` folder, zipped, to check your logs and settings.**
+
+> [!WARNING]
+> **Do not trust** any comments asking you to execute code on your PC.
+> Some malicious attempts like that have been already detected. Report that users.
