@@ -387,6 +387,20 @@ void test_naughty_dog() {
         return true;
     };
     CHECK(active_camera(image, read) == (Camera{cam2, 14, Mode::aim, manager, 1}));
+    {
+        const Camera hint{cam2, 14, Mode::aim, manager, 1};
+        CHECK(!game_holds_view(hint, read));  // unreadable
+        memory[cam2 + kZoomKind] = kHintKind;
+        memory[cam2 + kStickIgnored] = 1;
+        CHECK(game_holds_view(hint, read));
+        memory[cam2 + kStickIgnored] = 0;  // control given back, the camera still there
+        CHECK(!game_holds_view(hint, read));
+        memory[cam2 + kStickIgnored] = 1;
+        memory[cam2 + kZoomKind] = 0;  // a normal aim
+        CHECK(!game_holds_view(hint, read));
+        memory[cam2 + kZoomKind] = kHintKind;
+        CHECK(!game_holds_view({cam2, 14, Mode::free, manager, 1}, read));
+    }
     for (const uintptr_t swim : kSwimVtables) {
         memory[cam2] = image + swim;
         CHECK(active_camera(image, read) == (Camera{cam2, 14, Mode::free, manager, 1}));

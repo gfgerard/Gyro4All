@@ -131,6 +131,7 @@ struct Scene {
     Angles angles{};
     double low_pitch = 0, high_pitch = 0;
     double nominal_fov = 0;
+    bool held = false;  // the game shows something and ignores the stick (game_holds_view)
 };
 
 // Sample after the game's camera update, on that camera's own thread. The worker must not try to qualify a
@@ -159,6 +160,7 @@ const char* read_scene(Camera camera, Scene& scene) {
         scene.angles = *angles; // The weapon's sway affects the view but not the angle the player turns.
         scene.low_pitch = state.range.low;
         scene.high_pitch = state.range.high;
+        scene.held = game_holds_view(camera, kRead);
     }
     scene.camera = camera;
     return nullptr;
@@ -257,6 +259,7 @@ public:
             else if (frame.cursor) gate = "cursor";
             else if (panel) gate = "panel";
             else if (!frame.in_game) gate = "no fresh native camera";
+            else if (native_scene_.held) gate = "the game shows a hint";
             native_error = native_error_;
             if (gate) {
                 eligible_camera_ = {};

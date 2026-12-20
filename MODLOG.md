@@ -46,8 +46,12 @@ or gyro to stick.
   off-balance cameras also use Strafe's Prepare (`exe+0x2D278C0` to `+0x2D2E750`) and still get no gyro.
 - The game has its own gyro aiming for the DualSense (`MENU_GYRO_AIMING`, `gyro-aiming-sensitivity-x/y`), only while aiming. Left
   on, it adds to Gyro4All's: measured 3.5 degrees of camera per degree of controller while aiming against 2.7 free (2.1
-  expected with the zoom compensation, sensitivities 2.6 and 2.4), so the compensation seems not to work. It must be off in
-  the game's options.
+  expected with the zoom compensation, sensitivities 2.6 and 2.4), so the compensation seems not to work. With it off
+  in the game's options: 2.0 while aiming, as expected.
+- Hints (L3 when the game offers one): a `CameraControlZoom` of kind 12 (`+0x8A0`, FOV 65) turns to the place by itself. Its
+  Prepare (`exe+0x16CEFAB`) zeroes the right stick and keeps `+0xA52` = 1 meanwhile; recorded: set from the second frame to
+  3 s later, cleared as the next `CameraControlStrafe` comes in, 2 s before this camera goes. The gyro is off while it is
+  set (gate "the game shows a hint"). Normal aims: kind 0, flag 0. Not tested in game.
   Both original methods occupy vtable slot `+0x260`. Direct camera reads from the owner
   worker were intermittently inconsistent; moving the source snapshot to the native callback
   after its update resolved the missing gyro in both views. The owner queues integrated turns

@@ -24,6 +24,11 @@ inline constexpr uintptr_t kStrafeVtable = 0x2D2F290;
 // The three swimming cameras (surface, underwater, their base): the strafe camera's update and fields, another follow point.
 inline constexpr std::array<uintptr_t, 3> kSwimVtables{0x2D30040, 0x2D30458, 0x2D30870};
 inline constexpr uintptr_t kZoomVtable = 0x2D316D0;
+// The zoom camera that shows a hint (the player presses the stick, the game looks at the place): its kind, and the flag its
+// update keeps set while it ignores the right stick. The other kinds never use the flag.
+inline constexpr uintptr_t kZoomKind = 0x8A0;
+inline constexpr uint32_t kHintKind = 12;
+inline constexpr uintptr_t kStickIgnored = 0xA52;
 inline constexpr uintptr_t kTimerSlot = 0x6433108;
 inline constexpr uintptr_t kFreePrepare = 0x16B2B4C;
 inline constexpr uintptr_t kAimPrepare = 0x16CED88;
@@ -91,6 +96,15 @@ private:
     Turn total_{};
     std::array<Slot, 8> slots_{};
 };
+
+// Whether the game is moving this camera itself and ignores the right stick: the gyro must not turn it either.
+template <typename Read>
+bool game_holds_view(const Camera& camera, const Read& read) {
+    uint32_t kind = 0;
+    uint8_t ignored = 0;
+    return camera.mode == Mode::aim && read(camera.object + kZoomKind, kind) && kind == kHintKind &&
+           read(camera.object + kStickIgnored, ignored) && ignored != 0;
+}
 
 struct Point2 { float x, y; };
 struct PitchCurves {
