@@ -51,6 +51,7 @@ struct PitchCurves {
 struct Direction { float x, y, z, w; };
 struct AimDirections { Direction first, second; };
 struct Angles { double yaw, pitch; };
+struct PitchRange { double low, high; };
 
 struct ProjectionFov {
     double horizontal, vertical, aspect;
@@ -212,10 +213,22 @@ inline Vec3 rotate(const Vec3& v, const Vec3& axis, double radians) {
             v[1]*cosine + perpendicular[1]*sine + axis[1]*along,
             v[2]*cosine + perpendicular[2]*sine + axis[2]*along};
 }
-inline std::optional<AimDirections> turn_aim(const AimDirections& directions, double blend, double pitch, double yaw) {
+// The limits the game's own stick obeys while aiming (degrees, both positive): the override for both when it is set (not
+// negative), else the camera's own, once it has them. The game applies them only while the stick moves, and then brings
+// a view beyond them back at once, so the gyro must stop there too. Never past kAimPitchLimit (the game's can be 90).
+struct AimLimits { float override_both = -1, up = 0, down = 0; bool has_up = false, has_down = false; };
+inline PitchRange aim_pitch_range(const AimLimits& limits) {
+    const auto limit = [&limits](float own, bool has_own) {
+        const double value = limits.override_both >= 0 ? limits.override_both : has_own ? own : kAimPitchLimit;
+        return std::isfinite(value) && value >= 0 ? std::min(value, kAimPitchLimit) : kAimPitchLimit;
+    };
+    return {-limit(limits.down, limits.has_down), limit(limits.up, limits.has_up)};
+}
+inline std::optional<AimDirections> turn_aim(const AimDirections& directions, double blend, double pitch, double yaw,
+                                             const PitchRange& range) {
     auto view = blended_direction(directions, blend);
     if (!view || !std::isfinite(yaw) || !std::isfinite(pitch)) return {};
-    pitch = limit_pitch(direction_angles(*view).pitch, pitch, -kAimPitchLimit, kAimPitchLimit);
+    pitch = limit_pitch(direction_angles(*view).pitch, pitch, range.low, range.high);
     const Vec3 up{0, 1, 0};
     const auto turned_view = rotate(*view, up, -yaw * kRad);
     // Positive pitch is up, so its horizontal rotation axis points left.

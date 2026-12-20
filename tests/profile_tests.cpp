@@ -208,29 +208,45 @@ void test_naughty_dog() {
     yaw[0] = 900;
     CHECK(!turn_yaw(yaw, 6));
 
+    // The aim's limits: the safety limit without the game's, else the game's, the override first.
+    const PitchRange aim_range = aim_pitch_range({});
+    CHECK(aim_range.low == -85 && aim_range.high == 85);
+    const PitchRange native_range = aim_pitch_range({-1, 90, 80, true, true});
+    CHECK(native_range.low == -80 && native_range.high == 85);
+    const PitchRange override_range = aim_pitch_range({30, 90, 80, true, true});
+    CHECK(override_range.low == -30 && override_range.high == 30);
+    const PitchRange invalid_range = aim_pitch_range({-1, std::numeric_limits<float>::quiet_NaN(), -5, true, true});
+    CHECK(invalid_range.low == -85 && invalid_range.high == 85);
+
     AimDirections directions{{0, 0, 1, -3}, {0, 0, 1, 7}};
-    const auto turned = turn_aim(directions, 0, 6, 6);
+    const auto turned = turn_aim(directions, 0, 6, 6, aim_range);
     CHECK(turned && (*turned).first.w == -3 && (*turned).second.w == 7);
     if (turned) {
         const auto angles = aim_angles(*turned, 0);
         CHECK(angles && std::abs(angles->yaw - 6) < 1e-4 && std::abs(angles->pitch - 6) < 1e-4);
     }
-    const auto yaw_only = turn_aim(directions, 0, 0, 6);
+    const auto yaw_only = turn_aim(directions, 0, 0, 6, aim_range);
     if (yaw_only) {
         const auto angles = aim_angles(*yaw_only, 0);
         CHECK(angles && std::abs(angles->yaw - 6) < 1e-4 && std::abs(angles->pitch) < 1e-4);
     }
     CHECK(yaw_only.has_value());
-    auto up = turn_aim(directions, 0, 90, 0);
+    auto up = turn_aim(directions, 0, 90, 0, aim_range);
     if (up) {
         const auto angles = aim_angles(*up, 0);
         CHECK(angles && std::abs(angles->pitch - 85) < 1e-3);
     }
     CHECK(up.has_value());
+    const auto down = turn_aim(directions, 0, -90, 0, native_range);
+    CHECK(down.has_value());
+    if (down) {
+        const auto angles = aim_angles(*down, 0);
+        CHECK(angles && std::abs(angles->pitch + 80) < 1e-3);
+    }
     directions.second = {1, 0, 0, 4};
     const auto blended = aim_angles(directions, 0.5);
     CHECK(blended && std::abs(blended->yaw + 45) < 1e-5);
-    const auto turned_blend = turn_aim(directions, 0.5, -12, 10);
+    const auto turned_blend = turn_aim(directions, 0.5, -12, 10, aim_range);
     if (turned_blend) {
         const auto angles = aim_angles(*turned_blend, 0.5);
         CHECK(angles && std::abs(angles->yaw + 35) < 1e-4 && std::abs(angles->pitch + 12) < 1e-4);
@@ -241,7 +257,7 @@ void test_naughty_dog() {
     CHECK(turned_blend.has_value());
     CHECK(!aim_angles(directions, -0.5));
     directions.second = {0, 0, 0, 4};
-    CHECK(!turn_aim(directions, 0, 1, 1));
+    CHECK(!turn_aim(directions, 0, 1, 1, aim_range));
 
     // The verified TLOU projection is horizontal FOV in degrees, with its own aspect ratio.
     const auto free_projection = projection_fov(75, -1.303225, 2.316845);

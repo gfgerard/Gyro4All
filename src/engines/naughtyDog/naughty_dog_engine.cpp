@@ -109,11 +109,19 @@ const char* read_free(Camera camera, FreeState& state) {
     return nullptr;
 }
 
-struct AimState { AimDirections directions{}; float blend = 0; };
+struct AimState { AimDirections directions{}; float blend = 0; PitchRange range{}; };
 
 bool read_aim(Camera camera, AimState& state) {
-    return mem::rd(camera.object + 0x9A0, state.directions) && mem::rd(camera.object + 0x9C0, state.blend) &&
-           aim_angles(state.directions, state.blend).has_value();
+    const uintptr_t p = camera.object;
+    AimLimits limits{};
+    uint8_t has_up = 0, has_down = 0;
+    if (!mem::rd(p + 0x9A0, state.directions) || !mem::rd(p + 0x9C0, state.blend) ||
+        !mem::rd(p + 0x60C, limits.override_both) || !mem::rd(p + 0x890, limits.up) || !mem::rd(p + 0x894, has_up) ||
+        !mem::rd(p + 0x898, limits.down) || !mem::rd(p + 0x89C, has_down)) return false;
+    limits.has_up = has_up != 0;
+    limits.has_down = has_down != 0;
+    state.range = aim_pitch_range(limits);
+    return aim_angles(state.directions, state.blend).has_value();
 }
 
 struct Scene {
@@ -146,8 +154,8 @@ const char* read_scene(Camera camera, Scene& scene) {
         const auto angles = aim_angles(state.directions, state.blend);
         if (!angles) return "aim angle calculation";
         scene.angles = *angles; // The weapon's sway affects the view but not the angle the player turns.
-        scene.low_pitch = -kAimPitchLimit;
-        scene.high_pitch = kAimPitchLimit;
+        scene.low_pitch = state.range.low;
+        scene.high_pitch = state.range.high;
     }
     scene.camera = camera;
     return nullptr;
@@ -419,7 +427,7 @@ private:
         }
         AimState state{};
         if (!read_aim(camera, state)) return false;
-        const auto next = turn_aim(state.directions, state.blend, turn.pitch, turn.yaw);
+        const auto next = turn_aim(state.directions, state.blend, turn.pitch, turn.yaw, state.range);
         if (!next) return false;
         std::lock_guard lock(mutex_);
         return eligible() && mem::guarded_store(self + 0x9A0, &*next, sizeof *next);

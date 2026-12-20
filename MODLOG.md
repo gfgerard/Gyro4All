@@ -19,7 +19,15 @@ or gyro to stick.
   eye/target Bezier curves at `+0x498/+0x4D8` and native bounds `+0x52C/+0x530`.
   Aim: `CameraControlZoom` (vtable `exe+0x2D316D0`, Prepare `exe+0x16CED88`).
   Rotate the two directions at `+0x9A0/+0x9B0` together, preserving their fourth components
-  and blend at `+0x9C0` (85-degree pitch safety limit pending actual native stops).
+  and blend at `+0x9C0`. Its pitch limits, read from the code (the stick's turn `exe+0x18244C4`, check `exe+0x10CDAB0`,
+  getter `exe+0x1825544`): override for both at `+0x60C` when not negative, else up `+0x890` (valid byte `+0x894`) and
+  down `+0x898` (`+0x89C`), copied through the globals `exe+0x5E8B52C` / `exe+0x5E8B528` from the
+  camera's `+0xAE8` / `+0xAEC`. Read in play while aiming: 65 up, 85 down, no override (-1); the globals differ in menus.
+  The game checks them only while the stick moves, and then brings a view beyond them back, so the gyro stops there, and
+  at 85 degrees at most. The gyro's stop itself is not tested in game yet.
+- Rifle with a telescopic sight (memory read in play, without Gyro4All): the same `CameraControlZoom`, blend `+0x9C0` = 1,
+  displayed FOV 28.07 degrees horizontal (16.01 vertical, the projection agrees) against 77.25 free, same limits (65 up, 85
+  down). Turned with the stick, the stored pitch stopped at 64.6 up and 85.4 down. The gyro in the scope is not tested yet.
   Both original methods occupy vtable slot `+0x260`. Direct camera reads from the owner
   worker were intermittently inconsistent; moving the source snapshot to the native callback
   after its update resolved the missing gyro in both views. The owner queues integrated turns
