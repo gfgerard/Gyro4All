@@ -21,6 +21,8 @@ inline constexpr uintptr_t kManagerSlot = 0x4729AA8;
 inline constexpr uintptr_t kManagerVtable = 0x29F3660;
 inline constexpr uintptr_t kControlTypeIndex = 0x48062A8;
 inline constexpr uintptr_t kStrafeVtable = 0x2D2F290;
+// The three swimming cameras (surface, underwater, their base): the strafe camera's update and fields, another follow point.
+inline constexpr std::array<uintptr_t, 3> kSwimVtables{0x2D30040, 0x2D30458, 0x2D30870};
 inline constexpr uintptr_t kZoomVtable = 0x2D316D0;
 inline constexpr uintptr_t kTimerSlot = 0x6433108;
 inline constexpr uintptr_t kFreePrepare = 0x16B2B4C;
@@ -36,6 +38,14 @@ inline constexpr double kRad = std::numbers::pi / 180.0;
 inline constexpr double kAimPitchLimit = 85.0;
 
 enum class Mode { none, free, aim };
+// How the gyro turns a camera of this class; none for the classes it doesn't turn.
+inline Mode camera_mode(uintptr_t image, uintptr_t vtable) {
+    if (vtable == image + kZoomVtable) return Mode::aim;
+    if (vtable == image + kStrafeVtable) return Mode::free;
+    for (const uintptr_t swim : kSwimVtables)
+        if (vtable == image + swim) return Mode::free;
+    return Mode::none;
+}
 struct Camera {
     uintptr_t object = 0;
     uint32_t generation = 0;
@@ -110,7 +120,9 @@ inline std::optional<ProjectionFov> projection_fov(double horizontal, double sca
 }
 
 // Learn the configured strafe FOV only when its displayed projection agrees, so the aim blend or a temporary
-// wider FOV cannot become the unzoomed reference. Discard a learned value when the camera manager changes.
+// wider FOV cannot become the unzoomed reference. Some strafe cameras are zoomed in themselves (53 degrees instead of 74,
+// without aiming): one much narrower than the learned FOV is a zoom, not a new reference. Discard a learned value when
+// the camera manager changes.
 class ZoomReference {
 public:
     double observe(const Camera& camera, const ProjectionFov& projected, double nominal, double global_scale,
@@ -123,13 +135,14 @@ public:
         const double scaled = nominal * global_scale;
         const bool valid_scale = std::isfinite(global_scale) && global_scale > 0;
         if (camera.mode == Mode::free && valid_scale && fov::is_valid(nominal) && fov::is_valid(scaled) &&
-            std::abs(projected.horizontal - scaled) <= 0.1) learned_ = nominal;
+            std::abs(projected.horizontal - scaled) <= 0.1 && nominal >= learned_ * kZoomedStrafe) learned_ = nominal;
         if (fov::is_valid(configured)) return configured;
         const double reference = learned_ * global_scale;
         return valid_scale && fov::is_valid(reference) ? reference : 0;
     }
 
 private:
+    static constexpr double kZoomedStrafe = 0.8;  // measured: zoomed in 0.73 of the usual FOV; usual 0.85 of the widest
     uintptr_t manager_ = 0;
     uint32_t generation_ = 0;
     double learned_ = 0;
@@ -154,11 +167,9 @@ inline std::optional<double> curve_pitch(const PitchCurves& curves, double t) {
     return std::atan2(height, distance) / kRad;
 }
 
-inline bool valid_curve(const PitchCurves& curves, double low, double high) {
-    if (!std::isfinite(low) || !std::isfinite(high) || low < 0 || high > 1 || low >= high) return false;
+inline bool falling_curve(const PitchCurves& curves, double low, double high) {
     auto last = curve_pitch(curves, low);
     if (!last) return false;
-    // The verified mode is monotonic. Reject other curve shapes before inverting them.
     for (int i = 1; i <= 32; ++i) {
         auto current = curve_pitch(curves, i == 32 ? high : low + (high - low) * i / 32.0);
         if (!current || *current >= *last) return false;
@@ -167,16 +178,37 @@ inline bool valid_curve(const PitchCurves& curves, double low, double high) {
     return true;
 }
 
+// Where the curve looks highest; from there to high the pitch only falls, so it can be inverted. That is low itself, except
+// in the diving camera, whose curve first rises by half a degree. None for other shapes.
+inline std::optional<double> curve_top(const PitchCurves& curves, double low, double high) {
+    if (!std::isfinite(low) || !std::isfinite(high) || low < 0 || high > 1 || low >= high) return {};
+    if (falling_curve(curves, low, high)) return low;
+    double lo = low, hi = low + (high - low) / 8;
+    for (int i = 0; i < 40; ++i) {
+        const double a = lo + (hi - lo) / 3, b = hi - (hi - lo) / 3;
+        const auto at_a = curve_pitch(curves, a), at_b = curve_pitch(curves, b);
+        if (!at_a || !at_b) return {};
+        if (*at_a < *at_b) lo = a;
+        else hi = b;
+    }
+    const double top = (lo + hi) / 2;
+    const auto start = curve_pitch(curves, low), highest = curve_pitch(curves, top);
+    if (!start || !highest || *highest - *start > 2 || !falling_curve(curves, top, high)) return {};
+    return top;
+}
+
 inline std::optional<float> turn_pitch(const PitchCurves& curves, float t, float low, float high, double delta) {
-    if (!std::isfinite(delta) || !std::isfinite(t) || !valid_curve(curves, low, high) || t < low || t > high) return {};
+    if (!std::isfinite(delta) || !std::isfinite(t) || t < low || t > high) return {};
+    const auto top = curve_top(curves, low, high);
+    if (!top) return {};
     const auto current = curve_pitch(curves, t);
-    const auto upper = curve_pitch(curves, low), lower = curve_pitch(curves, high);
+    const auto upper = curve_pitch(curves, *top), lower = curve_pitch(curves, high);
     if (!current || !upper || !lower) return {};
     const double target = std::clamp(*current + delta, *lower, *upper);
     if (target == *current) return t;
-    if (target >= *upper) return low;
+    if (target >= *upper) return static_cast<float>(*top);
     if (target <= *lower) return high;
-    double lo = low, hi = high;
+    double lo = *top, hi = high;
     for (int i = 0; i < 28; ++i) {
         const double mid = (lo + hi) / 2;
         auto pitch = curve_pitch(curves, mid);
@@ -338,9 +370,7 @@ Camera active_camera(uintptr_t image, const Read& read) {
                 if (!read(object + 0x2B8, state)) return {};
                 if (state != 1 && state != 4) {
                     // An unknown topmost camera is a valid override, not a reason to use one below it.
-                    const uintptr_t vtable = pointer(object);
-                    const Mode mode = vtable == image + kStrafeVtable ? Mode::free :
-                                      vtable == image + kZoomVtable ? Mode::aim : Mode::none;
+                    const Mode mode = camera_mode(image, pointer(object));
                     return state == 2 && mode != Mode::none ?
                            Camera{object, generation, mode, manager, manager_generation} : Camera{};
                 }

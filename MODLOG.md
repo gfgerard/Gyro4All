@@ -32,6 +32,22 @@ or gyro to stick.
   active (state 2) and updated, `active_camera` still gives the `CameraControlZoom` on its way out, and only it was turned:
   the `CameraControlStrafe` kept the yaw from before the aim, so the view (forward vector at manager `+0x210`) went back to
   it. The stick turns both. Now every updated strafe and zoom control gets the same turn (`TurnLedger`). Works in game (DualSense, Steam Input off).
+- Zoom compensation lost in some zooms without aiming: a `CameraControlStrafe` with its own narrow FOV (56.06 degrees
+  horizontal displayed, for 1 to 4 s, no `CameraControlZoom` updates) became the unzoomed reference, so the gyro went back to
+  x1.0 while zoomed. A strafe FOV under 80% of the learned one no longer replaces it. Strafe cameras also widen, to 90.64
+  for a few seconds, and 77.25 is 85% of that: it must become the reference again. The narrow one is not retested in game.
+- No gyro while swimming or diving: other camera classes, which `active_camera` refused. `CameraControlStrafeSwimBase`,
+  `...SurfaceSwim` and `...SwimUnderwater` (vtables `exe+0x2D30040` read while diving, `+0x2D30458` at the surface, `+0x2D30870` never seen)
+  use Strafe's Prepare and differ from its vtable only in the destructor and a few slots from `+0x370` on (follow point).
+  Read in play while swimming (`+0x2D30458`): same yaw and pitch fields, the curve gives the displayed pitch (-11.80), range
+  23.5 up to 41.9 down, nominal FOV 75. They are turned as the free view now. The diving camera's pitch curve (37.21 up to
+  33.95 down) first rises to 37.76 at 0.047, so the strictly falling check refused it: the gyro now uses the curve from its top
+  on (`curve_top`). Swimming and diving work in game (DualSense over USB, Steam Input off). Balance, free rope and
+  off-balance cameras also use Strafe's Prepare (`exe+0x2D278C0` to `+0x2D2E750`) and still get no gyro.
+- The game has its own gyro aiming for the DualSense (`MENU_GYRO_AIMING`, `gyro-aiming-sensitivity-x/y`), only while aiming. Left
+  on, it adds to Gyro4All's: measured 3.5 degrees of camera per degree of controller while aiming against 2.7 free (2.1
+  expected with the zoom compensation, sensitivities 2.6 and 2.4), so the compensation seems not to work. It must be off in
+  the game's options.
   Both original methods occupy vtable slot `+0x260`. Direct camera reads from the owner
   worker were intermittently inconsistent; moving the source snapshot to the native callback
   after its update resolved the missing gyro in both views. The owner queues integrated turns

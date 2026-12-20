@@ -46,6 +46,7 @@ bool matches_build(uintptr_t image) {
         0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x81,0xEC,0xB0};
     std::array<uint8_t, 24> free{}, aim{};
     uintptr_t free_slot = 0, aim_slot = 0;
+    const auto swim_update = [image](uintptr_t vtable) { return mem::rdp(image + vtable + 0x260, 1) == image + kFreePrepare; };
     return image && mem::rd(image, dos) && dos.e_magic == IMAGE_DOS_SIGNATURE && dos.e_lfanew > 0 && dos.e_lfanew < 0x1000 &&
            mem::rd(image + dos.e_lfanew, nt) && nt.Signature == IMAGE_NT_SIGNATURE &&
            nt.FileHeader.Machine == IMAGE_FILE_MACHINE_AMD64 && nt.OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC &&
@@ -53,7 +54,8 @@ bool matches_build(uintptr_t image) {
            mem::rd(image + kFreePrepare, free) && free == free_code &&
            mem::rd(image + kAimPrepare, aim) && aim == aim_code &&
            mem::rd(image + kStrafeVtable + 0x260, free_slot) && free_slot == image + kFreePrepare &&
-           mem::rd(image + kZoomVtable + 0x260, aim_slot) && aim_slot == image + kAimPrepare;
+           mem::rd(image + kZoomVtable + 0x260, aim_slot) && aim_slot == image + kAimPrepare &&
+           std::all_of(kSwimVtables.begin(), kSwimVtables.end(), swim_update);
 }
 
 bool matches_fov_layout(uintptr_t image) {
@@ -105,7 +107,7 @@ const char* read_free(Camera camera, FreeState& state) {
     if (!std::isfinite(state.applied) || !std::isfinite(state.accumulator) || state.applied < state.low ||
         state.applied > state.high || state.accumulator < state.low || state.accumulator > state.high)
         return "free pitch outside bounds";
-    if (!valid_curve(state.curves, state.low, state.high)) return "free curve invalid";
+    if (!curve_top(state.curves, state.low, state.high)) return "free curve invalid";
     return nullptr;
 }
 
@@ -141,8 +143,9 @@ const char* read_scene(Camera camera, Scene& scene) {
         FreeState state{};
         if (const char* error = read_free(camera, state)) return error;
         const auto pitch = curve_pitch(state.curves, state.applied);
-        const auto lower = curve_pitch(state.curves, state.high), upper = curve_pitch(state.curves, state.low);
-        if (!pitch || !lower || !upper) return "free curve evaluation";
+        const auto top = curve_top(state.curves, state.low, state.high);
+        const auto lower = curve_pitch(state.curves, state.high), upper = curve_pitch(state.curves, top.value_or(state.low));
+        if (!pitch || !top || !lower || !upper) return "free curve evaluation";
         scene.angles = {std::remainder(180.0 - state.yaw[0], 360.0), *pitch};
         scene.low_pitch = *lower;
         scene.high_pitch = *upper;
@@ -162,11 +165,10 @@ const char* read_scene(Camera camera, Scene& scene) {
 }
 
 // The camera a native update runs for, when it is one the gyro turns and is in use: the active one, or one blending in or
-// out next to it. Other controls share these updates (swimming, balancing...) with a vtable of their own.
+// out next to it. Other controls share these updates (balancing, ropes...) with a vtable of their own.
 Camera updated_camera(uintptr_t image, uintptr_t self, Mode mode, const Camera& active) {
-    const uintptr_t vtable = image + (mode == Mode::free ? kStrafeVtable : kZoomVtable);
     uint32_t generation = 0, state = 0;
-    if (!active.object || mem::rdp(self) != vtable || !mem::rd(self + 0x98, generation) || !generation ||
+    if (!active.object || camera_mode(image, mem::rdp(self)) != mode || !mem::rd(self + 0x98, generation) || !generation ||
         !mem::rd(self + 0x2B8, state) || state != 2) return {};
     return {self, generation, mode, active.manager, active.manager_generation};
 }

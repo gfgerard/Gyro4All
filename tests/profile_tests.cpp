@@ -182,7 +182,7 @@ void test_naughty_dog() {
         curves.eye[i] = {1.0f, static_cast<float>(double(i) / 3.0 - 1.0)};
         curves.target[i] = {0, 0};
     }
-    CHECK(valid_curve(curves, 0, 1));
+    CHECK(curve_top(curves, 0, 1) == 0.0);
     const auto middle = curve_pitch(curves, 0.5);
     CHECK(middle && std::abs(*middle) < 1e-5);
     const auto raised = turn_pitch(curves, 0.5f, 0, 1, 25);
@@ -198,9 +198,30 @@ void test_naughty_dog() {
     CHECK(!turn_pitch(curves, 0.95f, 0.1f, 0.9f, -1));
     auto invalid_curve = curves;
     invalid_curve.eye[6].y = -2;
-    CHECK(!valid_curve(invalid_curve, 0, 1));
+    CHECK(!curve_top(invalid_curve, 0, 1));
     curves.eye[3].x = std::numeric_limits<float>::quiet_NaN();
-    CHECK(!valid_curve(curves, 0, 1));
+    CHECK(!curve_top(curves, 0, 1));
+    // The diving camera's curve rises from 37.21 to 37.76 degrees before it falls.
+    {
+        const PitchCurves dive{{{{1.2f, -0.92f}, {1.076f, -1.004f}, {1.791f, -0.45f}, {1.79f, 0.55f}, {1.789f, 1.21f},
+                                 {1.22f, 1.568f}, {1.23f, 1.57f}}},
+                               {{{-0.42f, 0.31f}, {-0.42f, 0.31f}, {-0.18f, 0.41f}, {-0.18f, 0.41f}, {-0.18f, 0.41f},
+                                 {-0.254f, 0.607f}, {-0.27f, 0.56f}}}};
+        const auto top = curve_top(dive, 0, 1);
+        CHECK(top && *top > 0.03 && *top < 0.06);
+        const double highest = *curve_pitch(dive, top.value_or(0)), lowest = *curve_pitch(dive, 1);
+        bool turned = true;
+        for (int i = 0; i <= 100; ++i) {  // from anywhere, the rising part included
+            const float t = i / 100.0f;
+            const double from = *curve_pitch(dive, t);
+            for (const double delta : {-50.0, -3.0, -0.05, 0.05, 3.0, 50.0}) {
+                const auto next = turn_pitch(dive, t, 0, 1, delta);
+                turned = turned && next && *next >= 0 && *next <= 1 &&
+                         std::abs(*curve_pitch(dive, *next) - std::clamp(from + delta, lowest, highest)) < 1e-3;
+            }
+        }
+        CHECK(turned);
+    }
 
     std::array<float, 4> yaw{-179, -178, -177, -176};
     const auto turned_yaw = turn_yaw(yaw, 6);
@@ -284,6 +305,18 @@ void test_naughty_dog() {
         CHECK(reference.observe(free_view, *aim_projection, 75, 1, 0) == 75);
         CHECK(reference.observe(aim_view, *aim_projection, 60, 1, 90) == 90);
         CHECK(reference.observe(aim_view, *aim_projection, 60, 1, 0) == 75);
+        // A strafe camera zoomed in by itself keeps the reference; a slightly narrower or a wider one becomes it.
+        const auto strafe = [](double fov) {
+            const double x = 1 / std::tan(fov * kRad / 2);
+            return *projection_fov(fov, x, x * 16 / 9);
+        };
+        ZoomReference strafes;
+        CHECK(strafes.observe(free_view, strafe(53), 53, 1, 0) == 53);  // started zoomed in: until a wider one shows
+        CHECK(strafes.observe(free_view, strafe(75), 75, 1, 0) == 75);
+        CHECK(strafes.observe(free_view, strafe(53), 53, 1, 0) == 75);
+        CHECK(strafes.observe(free_view, strafe(72), 72, 1, 0) == 72);
+        CHECK(strafes.observe(free_view, strafe(88), 88, 1, 0) == 88);
+        CHECK(strafes.observe(free_view, strafe(74.5), 74.5, 1, 0) == 74.5);  // back from the widest one
         auto new_manager = aim_view;
         ++new_manager.manager_generation;
         CHECK(reference.observe(new_manager, *aim_projection, 60, 1, 0) == 0);
@@ -354,6 +387,10 @@ void test_naughty_dog() {
         return true;
     };
     CHECK(active_camera(image, read) == (Camera{cam2, 14, Mode::aim, manager, 1}));
+    for (const uintptr_t swim : kSwimVtables) {
+        memory[cam2] = image + swim;
+        CHECK(active_camera(image, read) == (Camera{cam2, 14, Mode::free, manager, 1}));
+    }
     memory[cam2] = image + 0x1234;
     CHECK(!active_camera(image, read).object);
     memory[cam2] = image + kZoomVtable;
