@@ -216,6 +216,8 @@ HRESULT WINAPI hk_co_create(REFCLSID clsid, LPUNKNOWN outer, DWORD context, REFI
 
 }  // namespace
 
+bool hid_pad_present() { return !list_pads().empty(); }
+
 void install_wmi(bool sony_too) {
     g_sony_too = sony_too;
     // Protected exes: inline on combase.dll's export (ole32's forwards there), else the game modules' imports.
