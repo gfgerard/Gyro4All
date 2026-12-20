@@ -28,6 +28,10 @@ or gyro to stick.
 - Rifle with a telescopic sight (memory read in play, without Gyro4All): the same `CameraControlZoom`, blend `+0x9C0` = 1,
   displayed FOV 28.07 degrees horizontal (16.01 vertical, the projection agrees) against 77.25 free, same limits (65 up, 85
   down). Turned with the stick, the stored pitch stopped at 64.6 up and 85.4 down. The gyro in the scope is not tested yet.
+- The gyro stopped answering while the FOV widened after aiming. Recorded in play: for the ~0.75 s blend both controls are
+  active (state 2) and updated, `active_camera` still gives the `CameraControlZoom` on its way out, and only it was turned:
+  the `CameraControlStrafe` kept the yaw from before the aim, so the view (forward vector at manager `+0x210`) went back to
+  it. The stick turns both. Now every updated strafe and zoom control gets the same turn (`TurnLedger`). Works in game (DualSense, Steam Input off).
   Both original methods occupy vtable slot `+0x260`. Direct camera reads from the owner
   worker were intermittently inconsistent; moving the source snapshot to the native callback
   after its update resolved the missing gyro in both views. The owner queues integrated turns

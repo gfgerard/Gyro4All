@@ -302,6 +302,33 @@ void test_naughty_dog() {
         }
     }
 
+    // A blend between two cameras: both get the same turn, whichever the game updates first.
+    {
+        const Camera aiming{0x60000, 14, Mode::aim, 0x20000, 1}, free_again{0x50000, 13, Mode::free, 0x20000, 1};
+        TurnLedger ledger;
+        ledger.add(1, 2);
+        CHECK(ledger.take(aiming, 1000, 100, true).yaw == 0);  // new: what was turned before isn't its own
+        ledger.add(3, 4);
+        const Turn first = ledger.take(aiming, 1010, 100, true);
+        CHECK(first.pitch == 3 && first.yaw == 4);
+        CHECK(ledger.take(aiming, 1011, 100, true).yaw == 0);  // once
+        CHECK(ledger.take(free_again, 1012, 100, true).yaw == 0);
+        ledger.add(0, 5);
+        CHECK(ledger.take(free_again, 1020, 100, true).yaw == 5);
+        CHECK(ledger.take(aiming, 1020, 100, true).yaw == 5);
+        ledger.add(0, 6);
+        CHECK(ledger.take(aiming, 1030, 100, false).yaw == 0);  // paused: dropped, not kept for later
+        CHECK(ledger.take(aiming, 1031, 100, true).yaw == 0);
+        CHECK(ledger.take(free_again, 1200, 100, true).yaw == 0);  // not updated for too long
+        auto reused = aiming;
+        ++reused.generation;
+        ledger.add(0, 7);
+        CHECK(ledger.take(reused, 1201, 200, true).yaw == 0);  // another camera in the same memory
+        for (uint32_t i = 0; i < 20; ++i) ledger.take({0x70000 + i * 8, 1, Mode::free, 0x20000, 1}, 1300 + i, 100, true);
+        ledger.add(0, 8);
+        CHECK(ledger.take({0x70000 + 19 * 8, 1, Mode::free, 0x20000, 1}, 1330, 100, true).yaw == 8);
+    }
+
     // The topmost active entry must win even if it is an unsupported camera.
     constexpr uintptr_t image = 0x140000000, manager = 0x20000, holder = 0x30000,
                         entries = 0x40000, cam1 = 0x50000, cam2 = 0x60000,

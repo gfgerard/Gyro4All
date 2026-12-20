@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <numbers>
 #include <optional>
@@ -42,6 +43,43 @@ struct Camera {
     uintptr_t manager = 0;
     uint32_t manager_generation = 0;
     bool operator==(const Camera&) const = default;
+};
+
+// Hands the gyro's turn to every camera the game updates, the same degrees to each. While one control blends into another
+// (aiming starts or ends) the game updates both and turns both with the stick: turning only the active one leaves the
+// other where it was, and the view goes back to it as the blend ends. Not thread-safe: the caller locks.
+struct Turn { double pitch = 0, yaw = 0; };
+class TurnLedger {
+public:
+    void add(double pitch, double yaw) {
+        total_.pitch += pitch;
+        total_.yaw += yaw;
+    }
+    // The turn this camera hasn't had yet. None for a camera not updated in the last max_age (a new one starts in the
+    // view's current direction), nor when not allowed: that turn is dropped, never applied later.
+    Turn take(const Camera& camera, uint64_t now, uint64_t max_age, bool allowed) {
+        Slot* slot = &slots_[0];
+        for (Slot& s : slots_) {
+            if (s.camera == camera) {
+                slot = &s;
+                break;
+            }
+            if (s.updated < slot->updated) slot = &s;
+        }
+        const bool known = slot->camera == camera && now - slot->updated <= max_age;
+        const Turn turn = known && allowed ? Turn{total_.pitch - slot->had.pitch, total_.yaw - slot->had.yaw} : Turn{};
+        *slot = {camera, total_, now};
+        return turn;
+    }
+
+private:
+    struct Slot {
+        Camera camera{};
+        Turn had{};
+        uint64_t updated = 0;
+    };
+    Turn total_{};
+    std::array<Slot, 8> slots_{};
 };
 
 struct Point2 { float x, y; };

@@ -161,11 +161,15 @@ const char* read_scene(Camera camera, Scene& scene) {
     return nullptr;
 }
 
-struct PendingTurn {
-    Camera camera{};
-    double pitch = 0, yaw = 0;
-    ULONGLONG since = 0;
-};
+// The camera a native update runs for, when it is one the gyro turns and is in use: the active one, or one blending in or
+// out next to it. Other controls share these updates (swimming, balancing...) with a vtable of their own.
+Camera updated_camera(uintptr_t image, uintptr_t self, Mode mode, const Camera& active) {
+    const uintptr_t vtable = image + (mode == Mode::free ? kStrafeVtable : kZoomVtable);
+    uint32_t generation = 0, state = 0;
+    if (!active.object || mem::rdp(self) != vtable || !mem::rd(self + 0x98, generation) || !generation ||
+        !mem::rd(self + 0x2B8, state) || state != 2) return {};
+    return {self, generation, mode, active.manager, active.manager_generation};
+}
 
 void on_present() {
     SetEvent(g_present_event);
@@ -254,10 +258,8 @@ public:
             native_error = native_error_;
             if (gate) {
                 eligible_camera_ = {};
-                pending_ = {};
             } else {
                 eligible_camera_ = camera;
-                if (pending_.camera != camera || now - pending_.since > kTurnFreshMs) pending_ = {};
                 scene_ = native_scene_;
             }
         }
@@ -294,9 +296,7 @@ public:
         const ULONGLONG now = GetTickCount64();
         if (eligible_camera_ != scene_.camera || native_scene_.camera != scene_.camera || now - native_scene_ms_ > kCameraFreshMs ||
             host::panel_open()) return false;
-        if (pending_.camera != scene_.camera || now - pending_.since > kTurnFreshMs) pending_ = {scene_.camera, 0, 0, now};
-        pending_.pitch += pitch;
-        pending_.yaw += yaw;
+        turns_.add(pitch, yaw);
         ++queued_;
         return true;
     }
@@ -319,36 +319,29 @@ public:
     }
 
     // The GyroLib owner stays on the Present-driven worker. Only the native camera's update thread writes its source.
-    bool prepare(uintptr_t self, Mode mode) {
-        if (!image_) return false;
+    void prepare(uintptr_t self, Mode mode) {
+        if (!image_) return;
         if (mode == Mode::free) ++free_calls_;
         else if (mode == Mode::aim) ++aim_calls_;
-        const Camera camera = active_camera(image_, kRead);
-        if (camera.object != self || camera.mode != mode) return false;
-        PendingTurn turn{};
+        const Camera active = active_camera(image_, kRead);
+        const Camera camera = updated_camera(image_, self, mode, active);
+        if (!camera.object) return;
+        Turn turn{};
         {
             std::lock_guard lock(mutex_);
-            const ULONGLONG now = GetTickCount64();
-            if (writing_) return false;
-            if (eligible_camera_ == camera && pending_.camera == camera && now - pending_.since <= kTurnFreshMs) {
-                turn = pending_;
-                writing_ = true;
-            }
-            pending_ = {};
+            turn = turns_.take(camera, GetTickCount64(), kTurnFreshMs, eligible_camera_ == active);
         }
-        if (!turn.camera.object) return false;
-        if (apply_on_camera(turn)) ++written_;
+        if (turn.pitch == 0 && turn.yaw == 0) return;
+        if (apply_on_camera(camera, active, turn)) ++written_;
         else ++dropped_;
-        return true;
     }
 
-    void finish_prepare(uintptr_t self, Mode mode, bool consumed) {
+    void finish_prepare(uintptr_t self, Mode mode) {
         Scene next{};
         const Camera camera = active_camera(image_, kRead);
         const char* error = "not the active control";
         if (camera.object == self && camera.mode == mode) error = read_scene(camera, next);
         std::lock_guard lock(mutex_);
-        if (consumed) writing_ = false;
         if (!error) {
             native_scene_ = next;
             native_scene_ms_ = GetTickCount64();
@@ -392,8 +385,7 @@ private:
         return ZoomFov{projection->vertical, vertical_reference};
     }
 
-    bool apply_on_camera(const PendingTurn& turn) {
-        const Camera camera = turn.camera;
+    bool apply_on_camera(const Camera& camera, const Camera& active, const Turn& turn) {
         const uintptr_t self = camera.object;
         // The worker can revoke eligibility while the native thread is reading the rotation. Check again with the
         // queue lock held during the final stores, but never hold it while running the original Prepare.
@@ -402,9 +394,10 @@ private:
             // foreground PID and the owner's published eligibility without calling the Steam API.
             DWORD foreground_pid = 0;
             GetWindowThreadProcessId(GetForegroundWindow(), &foreground_pid);
-            return eligible_camera_ == camera && foreground_pid == GetCurrentProcessId() &&
+            return eligible_camera_ == active && foreground_pid == GetCurrentProcessId() &&
                    !cursor_visible() && game_running(image_) &&
-                   active_camera(image_, kRead) == camera;
+                   active_camera(image_, kRead) == active &&
+                   updated_camera(image_, self, camera.mode, active) == camera;
         };
         {
             std::lock_guard lock(mutex_);
@@ -445,8 +438,7 @@ private:
     Camera eligible_camera_{};
     ULONGLONG native_scene_ms_ = 0, next_diagnostic_ = 0;
     const char* native_error_ = "waiting for camera update";
-    PendingTurn pending_{};
-    bool writing_ = false;
+    TurnLedger turns_{};
     std::atomic<uint64_t> written_{0}, dropped_{0}, partial_{0}, queued_{0};
     std::atomic<uint64_t> free_calls_{0}, aim_calls_{0}, snapshots_{0}, rejected_{0};
 };
@@ -454,15 +446,15 @@ private:
 NaughtyDogEngine* g_engine = nullptr;
 
 void free_prepare(uintptr_t self, uintptr_t info) {
-    const bool consumed = g_engine->prepare(self, Mode::free);
+    g_engine->prepare(self, Mode::free);
     g_free_prepare(self, info);
-    g_engine->finish_prepare(self, Mode::free, consumed);
+    g_engine->finish_prepare(self, Mode::free);
 }
 
 void aim_prepare(uintptr_t self, uintptr_t info) {
-    const bool consumed = g_engine->prepare(self, Mode::aim);
+    g_engine->prepare(self, Mode::aim);
     g_aim_prepare(self, info);
-    g_engine->finish_prepare(self, Mode::aim, consumed);
+    g_engine->finish_prepare(self, Mode::aim);
 }
 
 void NaughtyDogEngine::install_camera_hooks() {
