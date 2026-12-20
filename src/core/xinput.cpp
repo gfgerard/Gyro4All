@@ -10,6 +10,7 @@
 #include "hooks.hpp"
 #include "host.hpp"
 #include "log.hpp"
+#include "menu_chord_filter.hpp"
 #include "mem.hpp"
 #include "nativepad.hpp"
 #include "notice_text.hpp"
@@ -228,6 +229,27 @@ bool hidden_slot(DWORD user) {
     return (hidden.load() >> user) & 1;
 }
 
+// GyroLib's Start + Back panel shortcut kept from the game on each of its polls, per slot (menu_chord_filter.hpp): the
+// game polls on its own thread, ahead of Gyro4All's frame.
+std::atomic<bool> g_chord_enabled{false};
+std::mutex g_chord_mutex;
+MenuChordFilter g_chord[4];
+
+void filter_chord(DWORD user, XINPUT_GAMEPAD& g) {
+    if (user >= 4) return;
+    const uint32_t down = (g.wButtons & XINPUT_GAMEPAD_START ? MenuChordFilter::kStart : 0) |
+                          (g.wButtons & XINPUT_GAMEPAD_BACK ? MenuChordFilter::kBack : 0);
+    MenuChordFilter::Result r;
+    {
+        std::lock_guard lock(g_chord_mutex);
+        r = g_chord[user].update(down, g_chord_enabled.load(std::memory_order_relaxed), MenuChordFilter::now_ms());
+    }
+    const auto bits = [](uint32_t m) {
+        return WORD((m & MenuChordFilter::kStart ? XINPUT_GAMEPAD_START : 0) | (m & MenuChordFilter::kBack ? XINPUT_GAMEPAD_BACK : 0));
+    };
+    g.wButtons = WORD((g.wButtons & ~bits(r.hide)) | bits(r.tap));
+}
+
 // Our slot's state, or false for the real XInput.
 bool our_state(DWORD user, XINPUT_STATE* state, bool guide) {
     if (t_watcher) return false;
@@ -242,7 +264,10 @@ bool our_state(DWORD user, XINPUT_STATE* state, bool guide) {
     *state = g_state;
     if (!guide) state->Gamepad.wButtons &= ~kGuide;
     if (!g_enabled) std::memset(&state->Gamepad, 0, sizeof(state->Gamepad));
-    else add_stick(state->Gamepad);
+    else {
+        add_stick(state->Gamepad);
+        filter_chord(user, state->Gamepad);
+    }
     state->dwPacketNumber += g_mask_changes.load(std::memory_order_relaxed);
     g_polls_ours.fetch_add(1, std::memory_order_relaxed);
     return true;
@@ -258,11 +283,16 @@ constexpr WORD kXInputOf[] = {XINPUT_GAMEPAD_A, XINPUT_GAMEPAD_B, XINPUT_GAMEPAD
 // A real XInput controller (Xbox pad, Steam Input, a remapper) as the game reads it: idle while GyroLib's panel has
 // the controller (GyroLib may be reading that same pad through SDL; still connected, so the game doesn't pause), and
 // with long-press blocking applied while the selected controller is a real XInput one.
-DWORD real_state(DWORD result, XINPUT_STATE* state) {
+DWORD real_state(DWORD user, DWORD result, XINPUT_STATE* state) {
     if (result != ERROR_SUCCESS || !state) return result;
     if (g_neutral.load(std::memory_order_relaxed)) {
         std::memset(&state->Gamepad, 0, sizeof(state->Gamepad));
-    } else if (g_real_filter.load(std::memory_order_relaxed)) {
+        return result;
+    }
+    const WORD buttons = state->Gamepad.wButtons;
+    filter_chord(user, state->Gamepad);
+    if (state->Gamepad.wButtons != buttons) ++state->dwPacketNumber;  // a changed press reads as new input
+    if (g_real_filter.load(std::memory_order_relaxed)) {
         const uint32_t hide = g_hide.load(std::memory_order_relaxed), tap = g_tap.load(std::memory_order_relaxed);
         for (unsigned n = 0; n < std::size(kXInputOf); ++n) {
             if (hide & (1u << n)) state->Gamepad.wButtons &= ~kXInputOf[n];
@@ -290,7 +320,7 @@ DWORD get_state(GetState_t real, DWORD user, XINPUT_STATE* state) {
     note_buffer(g_state_buffer, g_state_on_stack, state);
     if (our_state(user, state, false)) return ERROR_SUCCESS;
     if (hidden_slot(user)) return ERROR_DEVICE_NOT_CONNECTED;
-    return real_state(real ? real(user, state) : ERROR_DEVICE_NOT_CONNECTED, state);
+    return real_state(user, real ? real(user, state) : ERROR_DEVICE_NOT_CONNECTED, state);
 }
 
 // XInputTrace=1: the game's first calls through Gyro4All's hooks, with their slot, answer and caller (the trace's own
@@ -308,13 +338,17 @@ DWORD WINAPI hk_get_state(DWORD user, XINPUT_STATE* state) {
                   _ReturnAddress());
 }
 
-DWORD WINAPI hk_get_state_ex(DWORD user, XINPUT_STATE* state) {
+DWORD get_state_ex(GetState_t real, DWORD user, XINPUT_STATE* state) {
+    Inside inside;
     if (!g_game_polls.exchange(true)) log("xinput: the game polls XInputGetStateEx");
     note_buffer(g_state_buffer, g_state_on_stack, state);
     if (our_state(user, state, true)) return ERROR_SUCCESS;
     if (hidden_slot(user)) return ERROR_DEVICE_NOT_CONNECTED;
-    GetState_t real = original(g_get_state_ex, "XInputGetStateEx", "xinput1_4.dll", 100);
-    return real_state(real ? real(user, state) : ERROR_DEVICE_NOT_CONNECTED, state);
+    return real_state(user, real ? real(user, state) : ERROR_DEVICE_NOT_CONNECTED, state);
+}
+
+DWORD WINAPI hk_get_state_ex(DWORD user, XINPUT_STATE* state) {
+    return get_state_ex(original(g_get_state_ex, "XInputGetStateEx", "xinput1_4.dll", 100), user, state);
 }
 
 DWORD set_state(SetState_t real, DWORD user, XINPUT_VIBRATION* vibration) {
@@ -475,6 +509,7 @@ DWORD get_keystroke(GetKeystroke_t real, DWORD user, DWORD reserved, XINPUT_KEYS
         }
     }
     if (ours) {
+        filter_chord(slot, g);  // the panel shortcut, as XInputGetState gives it
         std::lock_guard lock(g_key_mutex);
         queue_keys(g_keys, g, BYTE(slot));
         if (!g_keys.queue.empty()) {
@@ -818,12 +853,16 @@ void trace_pass() {
 template <int Dll>
 struct ExportHooks {
     static inline GetState_t real_get = nullptr;
+    static inline GetState_t real_get_ex = nullptr;
     static inline SetState_t real_set = nullptr;
     static inline GetCaps_t real_caps = nullptr;
     static inline Enable_t real_enable = nullptr;
 
     static DWORD WINAPI on_get_state(DWORD user, XINPUT_STATE* state) {
         return passes_through(_ReturnAddress()) ? real_get(user, state) : get_state(real_get, user, state);
+    }
+    static DWORD WINAPI on_get_state_ex(DWORD user, XINPUT_STATE* state) {
+        return passes_through(_ReturnAddress()) ? real_get_ex(user, state) : get_state_ex(real_get_ex, user, state);
     }
     static DWORD WINAPI on_set_state(DWORD user, XINPUT_VIBRATION* vibration) {
         return passes_through(_ReturnAddress()) ? real_set(user, vibration) : set_state(real_set, user, vibration);
@@ -840,6 +879,9 @@ struct ExportHooks {
         const bool ok = hooks::hook_function(target("XInputGetState"), reinterpret_cast<void*>(&on_get_state),
                                              reinterpret_cast<void**>(&real_get));
         // A DLL without one of the others just doesn't get that hook; a call can only arrive through its export.
+        // XInputGetStateEx: ordinal 100, xinput1_3/1_4 only (SDL reads it: MOLDRISE's Steam Input virtual pad).
+        hooks::hook_function(reinterpret_cast<void*>(GetProcAddress(m, MAKEINTRESOURCEA(100))),
+                             reinterpret_cast<void*>(&on_get_state_ex), reinterpret_cast<void**>(&real_get_ex));
         hooks::hook_function(target("XInputSetState"), reinterpret_cast<void*>(&on_set_state), reinterpret_cast<void**>(&real_set));
         hooks::hook_function(target("XInputGetCapabilities"), reinterpret_cast<void*>(&on_get_caps), reinterpret_cast<void**>(&real_caps));
         hooks::hook_function(target("XInputEnable"), reinterpret_cast<void*>(&on_enable), reinterpret_cast<void**>(&real_enable));
@@ -1256,6 +1298,8 @@ void set_stick(float x, float y) {
     const bool changed = g_stick_x.exchange(x, std::memory_order_relaxed) != x;
     if (g_stick_y.exchange(y, std::memory_order_relaxed) != y || changed) ++g_mask_changes;
 }
+
+void set_menu_chord(bool enabled) { g_chord_enabled.store(enabled, std::memory_order_relaxed); }
 
 bool set_buttons(SDL_Gamepad* pad, uint32_t hide, uint32_t tap) {
     if (g_hide.exchange(hide) != hide) ++g_mask_changes;

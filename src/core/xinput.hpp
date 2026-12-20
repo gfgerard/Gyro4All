@@ -80,6 +80,10 @@ void set_neutral(bool neutral);
 // pad, Steam Input), for real XInput slots. Returns true in that second case (the filter works there).
 bool set_buttons(SDL_Gamepad* pad, uint32_t hide, uint32_t tap);
 
+// Game thread: whether GyroLib's Start + Back panel shortcut is hidden from what the game polls (the controller shown as
+// XInput and real XInput controllers, Steam Input's virtual pad included), decided on each poll (menu_chord_filter.hpp).
+void set_menu_chord(bool enabled);
+
 // Game thread, after set_buttons(): while GyroLib's flick stick owns the right stick and set_buttons() returned true,
 // real XInput slots (Steam Input's virtual pad, an Xbox pad) read a centred right stick (its click stays).
 void set_real_stick_hidden(bool hidden);

@@ -42,6 +42,10 @@ void frame(bool neutral, SDL_Gamepad* pad);
 // DirectInput mice and keyboards then read nothing pressed and no motion; buffered reads keep only releases.
 void set_capture(bool mouse, bool keyboard);
 
+// Game thread: whether GyroLib's Start + Back panel shortcut is hidden from the game's DirectInput controller reads (PlayStation,
+// Xbox and Steam Input virtual pads), decided on each read (menu_chord_filter.hpp).
+void set_menu_chord(bool enabled);
+
 // How many times the game (or the panel's release) acquired a DirectInput mouse. An exclusive one installs DirectInput's
 // own low-level mouse hook on Acquire, ahead of any installed before it (steammouse.cpp re-installs its hook after).
 uint32_t mouse_acquires();

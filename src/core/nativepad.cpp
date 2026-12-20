@@ -6,6 +6,7 @@
 
 #include "hooks.hpp"
 #include "log.hpp"
+#include "menu_chord_filter.hpp"
 #include "settings.hpp"
 #include "thread_value.hpp"
 #include "xinput.hpp"
@@ -142,6 +143,7 @@ struct Device {
     std::atomic<HANDLE> handle{nullptr};
     uint16_t vendor = 0, product = 0;
     DWORD report_length = 0;                // the device's input report length (HidP_GetCaps), 0 = unknown
+    MenuChordFilter chord;  // GyroLib's Start + Back panel shortcut in this controller's reports (chord_filter)
     std::atomic<ULONGLONG> last_report{0};  // tick of the last report with a known layout
     std::atomic<int32_t> stick{-1};         // right stick in that report before any change: x | y << 8
     std::atomic<int32_t> buttons{-1};       // its buttons before any change (SDL button bits), -1 = unknown
@@ -428,7 +430,20 @@ struct Edit {
     float add_x = 0, add_y = 0; // stick fallback: deflection added to the right stick (x right, y up)
     bool idle = false;          // GyroLib's panel has the controller: the whole report reads idle
     uint32_t hide = 0, tap = 0;  // long-press blocking (SDL button bits)
+    bool chord = false;          // GyroLib's Start + Back panel shortcut is hidden (set_menu_chord)
 };
+
+constexpr uint32_t kChordStart = bit(SDL_GAMEPAD_BUTTON_START), kChordBack = bit(SDL_GAMEPAD_BUTTON_BACK);
+std::atomic<bool> g_chord_enabled{false};
+
+// GyroLib's Start + Back panel shortcut in one controller's reports (menu_chord_filter.hpp), in SDL button bits.
+void chord_filter(Device& d, uint32_t before, bool enabled, uint32_t& hide, uint32_t& tap) {
+    const uint32_t down = (before & kChordStart ? MenuChordFilter::kStart : 0) | (before & kChordBack ? MenuChordFilter::kBack : 0);
+    const MenuChordFilter::Result r = d.chord.update(down, enabled, MenuChordFilter::now_ms());
+    const auto bits = [](uint32_t m) { return (m & MenuChordFilter::kStart ? kChordStart : 0) | (m & MenuChordFilter::kBack ? kChordBack : 0); };
+    hide |= bits(r.hide);
+    tap = (tap & ~bits(r.hide)) | bits(r.tap);
+}
 
 // One input report (length bytes at r) of controller d: returns the right stick before any change (x | y << 8), or
 // -1 if the layout is unknown or the CRC doesn't verify (left alone); buttons gets its buttons before any change (SDL
@@ -463,8 +478,10 @@ int32_t handle_report(Device& d, uint8_t* r, DWORD length, const Edit& edit, int
             add(r[layout.stick + 1], -edit.add_y);
             changed = true;
         }
-        if (at >= 0 && (edit.hide | edit.tap)) {
-            const uint32_t after = (before & ~edit.hide) | edit.tap;
+        uint32_t hide = edit.hide, tap = edit.tap;
+        chord_filter(d, at >= 0 && edit.chord ? before : 0, at >= 0 && edit.chord, hide, tap);
+        if (at >= 0 && (hide | tap)) {
+            const uint32_t after = (before & ~hide) | tap;
             if (after != before) {
                 write_buttons(d, r, at, after);
                 ++g_buttons_changed;
@@ -558,6 +575,7 @@ void on_report(int i, uint8_t* r, DWORD n, const char* how, DWORD chunk = 0) {
     if (selected && g_buttons_ok.load(std::memory_order_relaxed)) {
         edit.hide = g_hide.load(std::memory_order_relaxed);
         edit.tap = g_tap.load(std::memory_order_relaxed);
+        edit.chord = g_chord_enabled.load(std::memory_order_relaxed);
     }
     int32_t newest = -1, newest_buttons = -1;
     for (DWORD at = 0; at + length <= n; at += length) {
@@ -1474,6 +1492,8 @@ bool set_buttons(uint32_t hide, uint32_t tap) {
     g_tap = tap;
     return g_buttons_ok;
 }
+
+void set_menu_chord(bool enabled) { g_chord_enabled.store(enabled, std::memory_order_relaxed); }
 
 void set_stick(float x, float y) {
     g_stick_x.store(x, std::memory_order_relaxed);

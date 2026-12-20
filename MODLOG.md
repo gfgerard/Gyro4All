@@ -3,6 +3,42 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-20: Core: GyroLib's Start + Back panel shortcut kept from the game
+
+- Symptom (MOLDRISE, Godot): Start + Back opened GyroLib's panel and both buttons also reached the game (pause and map).
+- Frame-level masks (`longpress::Mask` hide/tap from the per-frame host) don't work for this: games read the controller on
+  their own threads, ahead of Gyro4All's frame. A lone press held back there and replayed as a tap reached MOLDRISE twice
+  (the first report already had it): its pause opened and closed. So the decision is made on every read the game makes.
+- `core/menu_chord_filter.hpp` (`MenuChordFilter`, unit-tested): a lone Start or Back is held back up to 40 ms for its
+  partner; both down: both hidden until both are up; a lone press released inside the window is given as a 50 ms press;
+  held longer it goes through 40 ms late. Window from a measured DualSense (USB, two-finger combos): gap median 6.2 ms,
+  p90 11.7 ms, max 20.6 ms (16 combos). Enabled while the game has focus, the panel isn't neutral, the overlay is
+  available and GyroLib's gamepad menu shortcut is on (`host.cpp`).
+- Applied on each read path:
+  - `nativepad.cpp`: the game's own PlayStation HID reports (`chord_filter`, per device, Create 1/0x10, Options 1/0x20).
+  - `xinput.cpp`: the controller shown as XInput and real XInput slots (`filter_chord`, per slot; `XInputGetState`,
+    `XInputGetStateEx`, `XInputGetKeystroke` for the translated pad). New: the inline export hooks now also cover
+    `XInputGetStateEx` (ordinal 100, xinput1_3/1_4). MOLDRISE under Steam Input read Steam's virtual pad only through it,
+    called from `MOLDRISE.exe+0x12697fe` (its SDL) after `GetProcAddress`, so nothing filtered it (`XInputTrace=1`:
+    `xinput1_4.dll!XInputGetStateEx called from MOLDRISE.exe+...`, no `the game polls` line). The game never polled
+    `XInputGetState`, registered Raw Input only for mouse and keyboard, and opened no DirectInput controller.
+  - `dinputpad.cpp`: `GetDeviceState` (DIJOYSTATE/DIJOYSTATE2) and `GetDeviceData` (Start/Back events taken out, the
+    filtered state's changes appended while the game's buffer has room). Button numbers: vendor 054C Back 8 / Start 9,
+    045E and Steam's virtual pad 28DE:11FF Back 6 / Start 7; other controllers left alone.
+  - `host.cpp` Steam Input actions: `hk_vdigital` filters the game's reads of its Start and Back actions (reads the other
+    action itself). Actions: an engine's `steam_menu_actions` (No Man's Sky; the game's action reads are now hooked on the
+    accessor route too, so they also read released while a panel captures the controller), or the old-Steamworks reader's
+    `button_start` / `button_touchpad` (Horizon Zero Dawn).
+  - New `wgipad.cpp`: Windows.Gaming.Input `IGamepad::GetCurrentReading` (slot 8, Menu/View) and
+    `IRawGameController::GetCurrentReading` (slot 13; vendor 054C buttons 8/9, 045E and 28DE 6/7). Once the game has
+    loaded `Windows.Gaming.Input.dll`, a worker thread of ours (MTA) activates the statics and patches each class's
+    shared vtable once a controller exists. Calls from Gyro4All's folder (GyroLib and its SDL) pass.
+- Not covered: GameInput, Raw Input/HID reads of non-PlayStation controllers, a real controller's `XInputGetKeystroke`,
+  other DirectInput/WGI controllers (unknown button numbers). The first button still reaches the game when the second
+  comes more than 40 ms later.
+- Builds x64 and x86, unit tests pass. In game: only MOLDRISE's HID route before the 40 ms window and Steam Input fix;
+  the XInputGetStateEx, DirectInput, Steam Input action and WGI paths are untested.
+
 ## 2026-12-19: DOOM Eternal: the translated controller shown too late for the game's XInput check
 
 - Symptom (Game Pass 1.0.56.0 and Steam builds): gyro works, `shown as XInput controller 0`, then `game polls per slot
