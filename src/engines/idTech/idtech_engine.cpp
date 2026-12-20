@@ -30,6 +30,7 @@
 #include "fov.hpp"
 #include "log.hpp"
 #include "mem.hpp"
+#include "settings.hpp"
 #include "writewatch.hpp"
 
 #include <windows.h>
@@ -576,6 +577,10 @@ public:
 
     void configure() override {}
     bool adopt_pump_thread() const override { return true; }
+
+    // DOOM Eternal looks at the four XInput slots at start and, it seems, when its window is activated (seen in logs),
+    // and not for a WM_DEVICECHANGE: a controller shown later was never read unless the player switched windows.
+    bool reads_xinput_only() const override { return _wcsicmp(settings::exe_stem().c_str(), L"DOOMEternalx64vk") == 0; }
 
     // id's mod launcher next to the game (DOOM Eternal, The Dark Ages): it pumps messages from the start, so it would
     // run Gyro4All and keep the session from the game it starts.

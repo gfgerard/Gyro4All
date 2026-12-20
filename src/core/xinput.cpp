@@ -93,6 +93,8 @@ std::atomic<uint32_t> g_polls[4] = {};        // XInputGetState(Ex) calls per sl
 std::atomic<uint32_t> g_polls_ours{0};        // ... of those, answered with the translated controller
 std::atomic<uint32_t> g_listed{0};            // vendor << 16 | product the game lists as XInput (listed_as_xinput)
 std::atomic<bool> g_listed_pending{false};    // ... and the frame hasn't decided about it yet
+std::atomic<bool> g_hid_pad{false};           // Settings::xinput_only: a HID controller is plugged in (refresh_hid_pad)
+std::atomic<bool> g_pad_refused{false};       // ... and the frame decided not to show it (Xbox pad, Steam Input...)
 std::atomic<uint32_t> g_real_mask{0};         // real XInput controllers connected (the watcher thread), bit per slot
 std::atomic<uintptr_t> g_state_buffer{0};     // the game's last XInputGetState(Ex) buffer (WriteWatch's xi)
 std::atomic<uintptr_t> g_raw_buffer{0};       // ... and GetRawInputBuffer/GetRawInputData one (WriteWatch's ri)
@@ -162,10 +164,31 @@ ThreadValue<bool> t_watcher;
 // A controller the game listed as XInput (its own device check), not shown yet: connected in the first free slot, where
 // it will be. Some games look for its slot right after the check, once (Battlefield 4: XInputGetCapabilities; NieR
 // Replicant: XInputGetState on slots 0-3, keeping the first connected one). Called with g_mutex held.
+// Settings::xinput_only games (DOOM Eternal) look at the slots at start, before the first frames, and not again for our
+// WM_DEVICECHANGE: there any HID controller plugged in counts, until the frame shows or refuses it.
 bool pending_slot(DWORD user) {
     DWORD first_free = 0;
     while (first_free < 4 && (g_real_mask.load() & (1u << first_free))) ++first_free;
-    return !g_exposed && g_listed_pending.load() && user == first_free;
+    const bool pending = g_listed_pending.load() || (g_settings.xinput_only && g_hid_pad.load() && !g_pad_refused.load());
+    return !g_exposed && pending && user == first_free;
+}
+
+// Any game thread, without g_mutex: g_hid_pad, read again at most every 500 ms while the game asks and no controller is
+// shown.
+void refresh_hid_pad() {
+    static std::atomic<ULONGLONG> next{0};
+    if (!g_settings.xinput_only || t_watcher || g_pad_refused) return;
+    {
+        std::lock_guard lock(g_mutex);
+        if (g_exposed) return;
+    }
+    const ULONGLONG now = GetTickCount64();
+    ULONGLONG due = next.load();
+    if (now < due || !next.compare_exchange_strong(due, now + 500)) return;
+    const bool present = hid_pad_present();
+    if (g_hid_pad.exchange(present) != present)
+        log("xinput: the game looks for XInput controllers before one is shown: %s", present
+            ? "a HID controller is plugged in, its slot reads as connected" : "no HID controller plugged in");
 }
 
 // Under Wine/Proton with PROTON_ENABLE_HIDRAW the real Valve controller is a second XInput controller next to Steam's
@@ -209,6 +232,7 @@ bool hidden_slot(DWORD user) {
 bool our_state(DWORD user, XINPUT_STATE* state, bool guide) {
     if (t_watcher) return false;
     if (user < 4) g_polls[user].fetch_add(1, std::memory_order_relaxed);
+    refresh_hid_pad();
     std::lock_guard lock(g_mutex);
     if (state && pending_slot(user)) {
         *state = {};  // connected, at rest
@@ -313,6 +337,7 @@ DWORD WINAPI hk_set_state(DWORD user, XINPUT_VIBRATION* vibration) {
 
 DWORD get_caps(GetCaps_t real, DWORD user, DWORD flags, XINPUT_CAPABILITIES* caps) {
     Inside inside;
+    refresh_hid_pad();
     {
         std::lock_guard lock(g_mutex);
         if ((g_exposed && user == g_slot) || pending_slot(user)) {
@@ -1300,7 +1325,9 @@ bool frame(gl_context* ctx, gl_sdl* reader, const gl_output& out, bool suppress_
     const bool ignored = pad && SDL_GetGamepadVendor(pad) == 0x054C && nativepad::dualsense_ignored();
     // The game lists this controller as XInput itself (an engine module made its device check say so): what it opened
     // through DirectInput or HID was only that check, it reads the controller through XInput.
-    const bool listed = pad && g_listed.load() == (uint32_t(SDL_GetGamepadVendor(pad)) << 16 | SDL_GetGamepadProduct(pad));
+    // Or the engine module knows that the game reads controllers through XInput only.
+    const bool listed = pad && (g_settings.xinput_only ||
+                                g_listed.load() == (uint32_t(SDL_GetGamepadVendor(pad)) << 16 | SDL_GetGamepadProduct(pad)));
     if (!pad) {
         reason = kNoController;
     } else if (const SDL_GamepadType type = SDL_GetGamepadType(pad);
@@ -1333,6 +1360,7 @@ bool frame(gl_context* ctx, gl_sdl* reader, const gl_output& out, bool suppress_
     if (reason.empty() && !listed && now - g_seen_since < kGraceMs)
         reason = "waiting for the game to start reading controllers";
     const bool show = reason.empty();
+    g_pad_refused = pad && !show && reason.rfind("waiting", 0) != 0;
 
     // State for the game: neutral while GyroLib's panel has the controller (set_neutral).
     XINPUT_GAMEPAD g{};

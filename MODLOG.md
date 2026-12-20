@@ -1,7 +1,25 @@
 # MODLOG: universal gyro aiming for any game (Gyro4All, formerly GyroUE)
 
-Goal: DualSense gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
+Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
+
+## 2026-12-19: DOOM Eternal: the translated controller shown too late for the game's XInput check
+
+- Symptom (Game Pass 1.0.56.0 and Steam builds): gyro works, `shown as XInput controller 0`, then `game polls per slot
+  0/0/0/0`: the game never reads the buttons and sticks.
+- The game polls all four XInput slots (`XINPUT1_3.dll`) right as it registers Raw Input for its window (mouse flags
+  0x230), ~0.3 s after Gyro4All's first frame, and afterwards only polls a slot that was connected. Auto mode showed the
+  DualSense ~5 s later: `dinput8.dll`'s enumeration opens its HID device, which counts as the game reading it until it
+  has been closed unread for 5 s. The posted `WM_DEVICECHANGE` (`DBT_DEVNODES_CHANGED`) starts no new check.
+- Steam log of 2026-12-03: 0 polls for 10 s after the controller was shown; the window lost and regained focus (Raw Input
+  registered again), and slot 0 had 3209 polls by the next report. So it worked or not depending on a focus change after
+  the controller was shown. Inferred from logs; the game's code wasn't read.
+- Change: `Engine::reads_xinput_only()` (idTech: `DOOMEternalx64vk` only). The controller is shown with no wait for the HID
+  sign or the grace period, and until then the first free slot reads as connected, at rest, while a HID game controller
+  is plugged in (`xinput_wmi.cpp`'s list, read at most every 500 ms), unless the frame refused the controller (Xbox pad,
+  Steam Input).
+- Works in game (controller, connection and Steam Input state not recorded). Open: a controller that connects or reconnects during play may
+  still need a window switch (Alt+Tab and back).
 
 ## 2026-12-19: Roboquest (demo): pitch through the engine (`PitchFunction=`)
 
