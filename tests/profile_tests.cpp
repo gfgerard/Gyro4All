@@ -201,6 +201,18 @@ void test_naughty_dog() {
     CHECK(!curve_top(invalid_curve, 0, 1));
     curves.eye[3].x = std::numeric_limits<float>::quiet_NaN();
     CHECK(!curve_top(curves, 0, 1));
+    // The camera held by an animation: yaw right and pitch up on screen, stopping at the game's limits.
+    {
+        const AnimatedTurn hanging{14.86f, 2.17f, 75, -75, 35, -70};
+        const auto turned = turn_animated(hanging, 10, 5);
+        CHECK(turned && std::abs((*turned)[0] - 19.86) < 1e-4 && std::abs((*turned)[1] + 7.83) < 1e-4);
+        const auto stopped = turn_animated(hanging, 100, 100);
+        CHECK(stopped && (*stopped)[0] == 75 && (*stopped)[1] == -70);
+        const auto other = turn_animated(hanging, -100, -100);
+        CHECK(other && (*other)[0] == -75 && (*other)[1] == 35);
+        CHECK(!turn_animated({0, 0, -75, 75, 35, -70}, 1, 1));  // limits the wrong way round: not this layout
+        CHECK(!turn_animated({std::numeric_limits<float>::quiet_NaN(), 0, 75, -75, 35, -70}, 1, 1));
+    }
     // The diving camera's curve rises from 37.21 to 37.76 degrees before it falls.
     {
         const PitchCurves dive{{{{1.2f, -0.92f}, {1.076f, -1.004f}, {1.791f, -0.45f}, {1.79f, 0.55f}, {1.789f, 1.21f},
@@ -401,6 +413,8 @@ void test_naughty_dog() {
         memory[cam2 + kZoomKind] = kHintKind;
         CHECK(!game_holds_view({cam2, 14, Mode::free, manager, 1}, read));
     }
+    memory[cam2] = image + kAnimatedVtable;
+    CHECK(active_camera(image, read) == (Camera{cam2, 14, Mode::animated, manager, 1}));
     for (const uintptr_t swim : kSwimVtables) {
         memory[cam2] = image + swim;
         CHECK(active_camera(image, read) == (Camera{cam2, 14, Mode::free, manager, 1}));

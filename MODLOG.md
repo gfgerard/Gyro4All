@@ -51,7 +51,22 @@ or gyro to stick.
 - Hints (L3 when the game offers one): a `CameraControlZoom` of kind 12 (`+0x8A0`, FOV 65) turns to the place by itself. Its
   Prepare (`exe+0x16CEFAB`) zeroes the right stick and keeps `+0xA52` = 1 meanwhile; recorded: set from the second frame to
   3 s later, cleared as the next `CameraControlStrafe` comes in, 2 s before this camera goes. The gyro is off while it is
-  set (gate "the game shows a hint"). Normal aims: kind 0, flag 0. Not tested in game.
+  set (gate "the game shows a hint"). Normal aims: kind 0, flag 0. In game the gate came on for a hint and no turn was queued meanwhile.
+- Hanging upside down from a rope (Bill's Town): `CameraControlAnimatedStick` (vtable `exe+0x2D27520`, Prepare `exe+0x167D980`),
+  an animation's camera turned by the stick within limits. Two angles in degrees at `+0xE60` (yaw, pitch), then yaw max and
+  min, pitch max and min at `+0xE68` (75, -75, 35, -70 there); pose without them `+0xAE0`, view `+0xD10`. They are in the
+  camera's own frame, and that camera is rolled 180 degrees (up is -1): read at 14.86 / 2.17, the view was that much to the
+  world's left and up, so positive yaw is right and positive pitch down on screen. The gyro is added to them before
+  Prepare, in the Default view, without zoom compensation. In game it turns the view; stick and gyro directions agree.
+- Jitter: the gyro frame was woken by Present and its turn taken by the camera update on another thread, out of step: in
+  that scene 16% of the game frames (median of the 2 s windows with a single camera updating; at most 18%) took no turn and
+  the next one two, the same fault as Tomb Raider (2013)'s (2026-11-29). On foot the same count is 0-1%, with single
+  windows up to 22%. The worker's 16 ms timeout also ran
+  updates between frames; 1% of the updates turned without a new sample, and each holds the sensor pacing off for a
+  second (1207 of 1542 frames unpaced, 0 in earlier sessions); whether the timeout caused those isn't measured. Now the
+  first camera update of each game frame asks the worker for the gyro frame and waits for it (4 ms at most), as the
+  Foundation module does; Present and the timeout only run it while no camera updates. Log: `synced`, `late` (waits that
+  ran out). Not tested in game.
   Both original methods occupy vtable slot `+0x260`. Direct camera reads from the owner
   worker were intermittently inconsistent; moving the source snapshot to the native callback
   after its update resolved the missing gyro in both views. The owner queues integrated turns

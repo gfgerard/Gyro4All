@@ -24,6 +24,11 @@ inline constexpr uintptr_t kStrafeVtable = 0x2D2F290;
 // The three swimming cameras (surface, underwater, their base): the strafe camera's update and fields, another follow point.
 inline constexpr std::array<uintptr_t, 3> kSwimVtables{0x2D30040, 0x2D30458, 0x2D30870};
 inline constexpr uintptr_t kZoomVtable = 0x2D316D0;
+// CameraControlAnimatedStick: an animation holds the camera and the stick turns it within limits (hanging upside down from a
+// rope). Its update, and the turn: two angles in degrees, followed by their limits.
+inline constexpr uintptr_t kAnimatedVtable = 0x2D27520;
+inline constexpr uintptr_t kAnimatedPrepare = 0x167D980;
+inline constexpr uintptr_t kAnimatedTurn = 0xE60;
 // The zoom camera that shows a hint (the player presses the stick, the game looks at the place): its kind, and the flag its
 // update keeps set while it ignores the right stick. The other kinds never use the flag.
 inline constexpr uintptr_t kZoomKind = 0x8A0;
@@ -42,11 +47,12 @@ inline constexpr uintptr_t kProjectionY = 0x284;
 inline constexpr double kRad = std::numbers::pi / 180.0;
 inline constexpr double kAimPitchLimit = 85.0;
 
-enum class Mode { none, free, aim };
+enum class Mode { none, free, aim, animated };
 // How the gyro turns a camera of this class; none for the classes it doesn't turn.
 inline Mode camera_mode(uintptr_t image, uintptr_t vtable) {
     if (vtable == image + kZoomVtable) return Mode::aim;
     if (vtable == image + kStrafeVtable) return Mode::free;
+    if (vtable == image + kAnimatedVtable) return Mode::animated;
     for (const uintptr_t swim : kSwimVtables)
         if (vtable == image + swim) return Mode::free;
     return Mode::none;
@@ -331,6 +337,26 @@ inline std::optional<AimDirections> turn_aim(const AimDirections& directions, do
         direction->z = static_cast<float>((*normalized_result)[2]);
     }
     return next;
+}
+
+// The animated camera's turn from its animation, in the camera's own frame: the same on screen when it is upside down.
+// Positive yaw looks right and positive pitch down. The game clamps both to the limits that follow.
+struct AnimatedTurn {
+    float yaw = 0, pitch = 0;
+    float yaw_max = 0, yaw_min = 0, pitch_max = 0, pitch_min = 0;
+};
+inline bool valid_animated(const AnimatedTurn& t) {
+    const auto range = [](float low, float high) {
+        return std::isfinite(low) && std::isfinite(high) && low <= high && low >= -180 && high <= 180;
+    };
+    return range(t.yaw_min, t.yaw_max) && range(t.pitch_min, t.pitch_max) && std::isfinite(t.yaw) && std::isfinite(t.pitch) &&
+           std::abs(t.yaw) <= 180 && std::abs(t.pitch) <= 180;
+}
+// GyroLib's turn (yaw right, pitch up) added to it, stopping at the limits.
+inline std::optional<std::array<float, 2>> turn_animated(const AnimatedTurn& t, double pitch, double yaw) {
+    if (!valid_animated(t) || !std::isfinite(pitch) || !std::isfinite(yaw)) return {};
+    return std::array<float, 2>{static_cast<float>(t.yaw + limit_pitch(t.yaw, yaw, t.yaw_min, t.yaw_max)),
+                                static_cast<float>(t.pitch + limit_pitch(t.pitch, -pitch, t.pitch_min, t.pitch_max))};
 }
 
 template <typename Read>

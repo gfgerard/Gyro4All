@@ -25,8 +25,21 @@ namespace {
 Engine::FrameFn g_frame = nullptr;
 HANDLE g_present_event = nullptr;
 
+// While the cameras the gyro turns update (an update within kUpdatingMs), the gyro frame runs once per game frame, asked
+// for by the first camera update of each one, which waits for it (sync_frame; as in the Foundation module). Woken by
+// Present instead, it ran out of step with the updates: some game frames got no turn and the next one two (jitter).
+constexpr ULONGLONG kUpdatingMs = 200;
+constexpr int64_t kNewFrameUs = 1000;  // a game frame's cameras update closer together than this
+constexpr DWORD kFrameWaitMs = 4;
+HANDLE g_update_event = nullptr;  // auto-reset: a camera update asks for a frame
+HANDLE g_frame_done = nullptr;    // auto-reset: that frame ran
+std::atomic<ULONGLONG> g_last_update{0};
+std::atomic<int64_t> g_last_update_us{0};
+std::atomic<uint64_t> g_synced{0}, g_late{0};  // frames asked for, and those not done within kFrameWaitMs
+bool updating() { return GetTickCount64() - g_last_update.load(std::memory_order_relaxed) < kUpdatingMs; }
+
 using PrepareFn = void (*)(uintptr_t, uintptr_t);
-PrepareFn g_free_prepare = nullptr, g_aim_prepare = nullptr;
+PrepareFn g_free_prepare = nullptr, g_aim_prepare = nullptr, g_animated_prepare = nullptr;
 constexpr auto kRead = [](uintptr_t p, auto& out) { return mem::rd(p, out); };
 constexpr ULONGLONG kCameraFreshMs = 150, kTurnFreshMs = 100;
 
@@ -56,6 +69,15 @@ bool matches_build(uintptr_t image) {
            mem::rd(image + kStrafeVtable + 0x260, free_slot) && free_slot == image + kFreePrepare &&
            mem::rd(image + kZoomVtable + 0x260, aim_slot) && aim_slot == image + kAimPrepare &&
            std::all_of(kSwimVtables.begin(), kSwimVtables.end(), swim_update);
+}
+
+// Checked apart: without it only the animated camera goes without gyro.
+bool matches_animated(uintptr_t image) {
+    constexpr std::array<uint8_t, 32> expected{0x48,0x8B,0xC4,0x48,0x89,0x58,0x18,0x48,0x89,0x70,0x20,0x55,0x57,0x41,0x54,0x41,
+        0x56,0x41,0x57,0x48,0x8D,0xA8,0x28,0xFE,0xFF,0xFF,0x48,0x81,0xEC,0xB0,0x02,0x00};
+    std::array<uint8_t, 32> code{};
+    return mem::rd(image + kAnimatedPrepare, code) && code == expected &&
+           mem::rdp(image + kAnimatedVtable + 0x260, 1) == image + kAnimatedPrepare;
 }
 
 bool matches_fov_layout(uintptr_t image) {
@@ -130,6 +152,7 @@ struct Scene {
     Camera camera{};
     Angles angles{};
     double low_pitch = 0, high_pitch = 0;
+    double low_yaw = 0, high_yaw = 0;  // the animated camera's only
     double nominal_fov = 0;
     bool held = false;  // the game shows something and ignores the stick (game_holds_view)
 };
@@ -137,6 +160,17 @@ struct Scene {
 // Sample after the game's camera update, on that camera's own thread. The worker must not try to qualify a
 // camera from separate reads while its source fields and render copies are being changed by the game.
 const char* read_scene(Camera camera, Scene& scene) {
+    if (camera.mode == Mode::animated) {
+        AnimatedTurn turn{};
+        if (!mem::rd(camera.object + kAnimatedTurn, turn) || !valid_animated(turn)) return "animated camera turn";
+        scene.angles = {turn.yaw, -turn.pitch};
+        scene.low_yaw = turn.yaw_min;
+        scene.high_yaw = turn.yaw_max;
+        scene.low_pitch = -turn.pitch_max;
+        scene.high_pitch = -turn.pitch_min;
+        scene.camera = camera;
+        return nullptr;
+    }
     Direction own{};
     if (!mem::rd(camera.object + (camera.mode == Mode::free ? 0x360 : 0x9E0), own) || !unit_direction(own))
         return "camera direction unreadable";
@@ -176,14 +210,39 @@ Camera updated_camera(uintptr_t image, uintptr_t self, Mode mode, const Camera& 
 }
 
 void on_present() {
-    SetEvent(g_present_event);
+    if (!updating()) SetEvent(g_present_event);
+}
+
+int64_t now_us() {
+    static const int64_t frequency = [] { LARGE_INTEGER x; QueryPerformanceFrequency(&x); return x.QuadPart; }();
+    LARGE_INTEGER x;
+    QueryPerformanceCounter(&x);
+    return x.QuadPart * 1000000 / frequency;
+}
+
+// In a camera's update, before its turn is taken and with no lock held.
+void sync_frame() {
+    if (!g_update_event) return;
+    const int64_t now = now_us(), last = g_last_update_us.exchange(now, std::memory_order_relaxed);
+    g_last_update.store(GetTickCount64(), std::memory_order_relaxed);
+    if (now - last < kNewFrameUs) return;
+    ResetEvent(g_frame_done);  // a frame that finished after an earlier wait timed out
+    SetEvent(g_update_event);
+    ++g_synced;
+    if (WaitForSingleObject(g_frame_done, kFrameWaitMs) != WAIT_OBJECT_0) ++g_late;
 }
 
 DWORD WINAPI frame_thread(void*) {
-    log("naughtydog: gyro frame thread %lu, woken by Present or a 16 ms timeout", GetCurrentThreadId());
+    log("naughtydog: gyro frame thread %lu, woken by the camera updates, else by Present or a 16 ms timeout", GetCurrentThreadId());
+    const HANDLE events[] = {g_update_event, g_present_event};
     // T1X can go over a second between message pumps. Keep the DX12 panel's snapshots fresh.
-    while (WaitForSingleObject(g_present_event, 16) != WAIT_FAILED) {
+    for (;;) {
+        const DWORD woken = WaitForMultipleObjects(2, events, FALSE, 16);
+        if (woken == WAIT_FAILED) break;
+        const bool asked = woken == WAIT_OBJECT_0;
+        if (!asked && updating()) continue;
         g_frame();
+        if (asked) SetEvent(g_frame_done);
     }
     log("naughtydog: frame worker wait failed (error %lu)", GetLastError());
     return 0;
@@ -203,9 +262,16 @@ public:
     const wchar_t* pump_window_class() const override { return L"T1X"; }
 
     bool frame_source(FrameFn frame) override {
+        const auto close_events = [] {
+            for (HANDLE* event : {&g_present_event, &g_update_event, &g_frame_done})
+                if (*event) CloseHandle(std::exchange(*event, nullptr));
+        };
         g_present_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-        if (!g_present_event) {
+        g_update_event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        g_frame_done = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        if (!g_present_event || !g_update_event || !g_frame_done) {
             log("naughtydog: frame worker event creation failed (error %lu)", GetLastError());
+            close_events();
             return false;
         }
         g_frame = frame;
@@ -215,8 +281,7 @@ public:
             return true;
         }
         log("naughtydog: frame worker creation failed (error %lu)", GetLastError());
-        CloseHandle(g_present_event);
-        g_present_event = nullptr;
+        close_events();
         return false;
     }
 
@@ -271,17 +336,19 @@ public:
         const ULONGLONG now = GetTickCount64();
         if (now >= next_diagnostic_) {
             next_diagnostic_ = now + 2000;
-            log("naughtydog: gate=%s native=%s age=%llums free=%llu aim=%llu snapshots=%llu rejected=%llu queued=%llu writes=%llu drops=%llu",
+            log("naughtydog: gate=%s native=%s age=%llums free=%llu aim=%llu snapshots=%llu rejected=%llu queued=%llu writes=%llu drops=%llu synced=%llu late=%llu",
                 gate ? gate : "ready", native_error, static_cast<unsigned long long>(age),
                 static_cast<unsigned long long>(free_calls_.load()), static_cast<unsigned long long>(aim_calls_.load()),
                 static_cast<unsigned long long>(snapshots_.load()), static_cast<unsigned long long>(rejected_.load()),
                 static_cast<unsigned long long>(queued_.load()), static_cast<unsigned long long>(written_.load()),
-                static_cast<unsigned long long>(dropped_.load()));
+                static_cast<unsigned long long>(dropped_.load()),
+                static_cast<unsigned long long>(g_synced.load()), static_cast<unsigned long long>(g_late.load()));
         }
         if (gate) return frame;
         switch (scene_.camera.mode) {
             case Mode::free: frame.view_id = 1; frame.target = "CameraControlStrafe"; break;
             case Mode::aim: frame.view_id = 2; frame.target = "CameraControlZoom"; break;
+            case Mode::animated: frame.view_id = 1; frame.target = "CameraControlAnimatedStick"; break;
             default: break;
         }
         if (fov_layout_ && (scene_.camera.mode == Mode::free || scene_.camera.mode == Mode::aim))
@@ -289,9 +356,11 @@ public:
         return frame;
     }
 
-    void limit_turn(double& pitch, double& /*yaw*/) override {
+    void limit_turn(double& pitch, double& yaw) override {
         if (scene_.camera.object)
             pitch = limit_pitch(scene_.angles.pitch, pitch, scene_.low_pitch, scene_.high_pitch);
+        if (scene_.camera.mode == Mode::animated)
+            yaw = limit_pitch(scene_.angles.yaw, yaw, scene_.low_yaw, scene_.high_yaw);
     }
 
     bool apply(double pitch, double yaw) override {
@@ -314,6 +383,7 @@ public:
         if (!image_) return "view=none (NaughtyDog unsupported build)";
         if (scene_.camera.mode == Mode::free) return "view=CameraControlStrafe";
         if (scene_.camera.mode == Mode::aim) return "view=CameraControlZoom";
+        if (scene_.camera.mode == Mode::animated) return "view=CameraControlAnimatedStick";
         return "view=none";
     }
 
@@ -331,6 +401,7 @@ public:
         const Camera active = active_camera(image_, kRead);
         const Camera camera = updated_camera(image_, self, mode, active);
         if (!camera.object) return;
+        sync_frame();
         Turn turn{};
         {
             std::lock_guard lock(mutex_);
@@ -423,6 +494,14 @@ private:
             }
             return true;
         }
+        if (camera.mode == Mode::animated) {
+            AnimatedTurn state{};
+            if (!mem::rd(self + kAnimatedTurn, state)) return false;
+            const auto next = turn_animated(state, turn.pitch, turn.yaw);
+            if (!next) return false;
+            std::lock_guard lock(mutex_);
+            return eligible() && mem::guarded_store(self + kAnimatedTurn, next->data(), sizeof *next);
+        }
         AimState state{};
         if (!read_aim(camera, state)) return false;
         const auto next = turn_aim(state.directions, state.blend, turn.pitch, turn.yaw, state.range);
@@ -462,6 +541,12 @@ void aim_prepare(uintptr_t self, uintptr_t info) {
     g_engine->finish_prepare(self, Mode::aim);
 }
 
+void animated_prepare(uintptr_t self, uintptr_t info) {
+    g_engine->prepare(self, Mode::animated);
+    g_animated_prepare(self, info);
+    g_engine->finish_prepare(self, Mode::animated);
+}
+
 void NaughtyDogEngine::install_camera_hooks() {
     const auto image = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     if (!matches_build(image)) {
@@ -474,9 +559,13 @@ void NaughtyDogEngine::install_camera_hooks() {
         reinterpret_cast<void*>(&free_prepare), reinterpret_cast<void**>(&g_free_prepare));
     aim_hooked_ = hooks::hook_function(reinterpret_cast<void*>(image + kAimPrepare),
         reinterpret_cast<void*>(&aim_prepare), reinterpret_cast<void**>(&g_aim_prepare));
+    const bool animated_hooked = matches_animated(image) &&
+        hooks::hook_function(reinterpret_cast<void*>(image + kAnimatedPrepare),
+            reinterpret_cast<void*>(&animated_prepare), reinterpret_cast<void**>(&g_animated_prepare));
     fov_layout_ = matches_fov_layout(image);
     if (fov_layout_) load_zoom_reference();
-    log("naughtydog: tlou-i.exe camera layout verified; native hooks free=%d aim=%d", free_hooked_, aim_hooked_);
+    log("naughtydog: tlou-i.exe camera layout verified; native hooks free=%d aim=%d animated=%d", free_hooked_,
+        aim_hooked_, animated_hooked);
     log("naughtydog: displayed FOV layout %s", fov_layout_ ? "verified" : "unavailable");
 }
 
