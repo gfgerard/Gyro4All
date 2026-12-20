@@ -412,21 +412,22 @@ void test_naughty_dog() {
         CHECK(ledger.take({0x70000 + 19 * 8, 1, Mode::free, 0x20000, 1}, 1330, 100, true).yaw == 8);
     }
 
-    // The topmost active entry must win even if it is an unsupported camera.
+    // Part I: the topmost active entry must win even if it is an unsupported camera.
+    const Layout& L = kPart1;
     constexpr uintptr_t image = 0x140000000, manager = 0x20000, holder = 0x30000,
                         entries = 0x40000, cam1 = 0x50000, cam2 = 0x60000,
                         handle1 = 0x70000, handle2 = 0x80000, typeinfo = 0x90000;
     std::unordered_map<uintptr_t, uint64_t> memory{
-        {image + kManagerSlot, holder}, {image + kManagerSlot + 8, 1},
-        {holder + 8, manager}, {manager + 0x98, 1}, {manager, image + kManagerVtable},
-        {manager + 0x188, 0}, {manager + 0x190, entries}, {image + kControlTypeIndex, 13},
+        {image + L.manager_slot, holder}, {image + L.manager_slot + 8, 1},
+        {holder + 8, manager}, {manager + 0x98, 1}, {manager, image + L.manager_vtable},
+        {manager + 0x188, 0}, {manager + 0x190, entries}, {image + L.control_type_index, 13},
         {entries + 0x32, 1}, {entries + 0x34, 0xFFFF},
         {entries + 0x38, handle1}, {entries + 0x38 + 8, 13},
         {entries + 0x38 + 0x32, 0xFFFF}, {entries + 0x38 + 0x34, 2},
         {entries + 0x70, handle2}, {entries + 0x70 + 8, 14},
         {entries + 0x70 + 0x32, 0xFFFF}, {entries + 0x70 + 0x34, 0xFFFF},
         {handle1 + 8, cam1}, {handle2 + 8, cam2}, {cam1 + 0x98, 13}, {cam2 + 0x98, 14},
-        {cam1, image + kStrafeVtable}, {cam2, image + kZoomVtable},
+        {cam1, image + L.strafe_vtable}, {cam2, image + L.zoom_vtable},
         {cam1 + 0x50, typeinfo}, {cam2 + 0x50, typeinfo}, {typeinfo + 0x28, 1ull << 13},
         {cam1 + 0x2B8, 1}, {cam2 + 0x2B8, 2},
     };
@@ -436,44 +437,104 @@ void test_naughty_dog() {
         std::memcpy(&out, &it->second, sizeof out);
         return true;
     };
-    CHECK(active_camera(image, read) == (Camera{cam2, 14, Mode::aim, manager, 1}));
+    CHECK(active_camera(image, L, read) == (Camera{cam2, 14, Mode::aim, manager, 1}));
     {
         const Camera hint{cam2, 14, Mode::aim, manager, 1};
-        CHECK(!game_holds_view(hint, read));  // unreadable
-        memory[cam2 + kZoomKind] = kHintKind;
-        memory[cam2 + kStickIgnored] = 1;
-        CHECK(game_holds_view(hint, read));
-        memory[cam2 + kStickIgnored] = 0;  // control given back, the camera still there
-        CHECK(!game_holds_view(hint, read));
-        memory[cam2 + kStickIgnored] = 1;
-        memory[cam2 + kZoomKind] = 0;  // a normal aim
-        CHECK(!game_holds_view(hint, read));
-        memory[cam2 + kZoomKind] = kHintKind;
-        CHECK(!game_holds_view({cam2, 14, Mode::free, manager, 1}, read));
+        CHECK(!game_holds_view(hint, L, read));  // unreadable
+        memory[cam2 + L.zoom_kind] = kHintKind;
+        memory[cam2 + L.stick_ignored] = 1;
+        CHECK(game_holds_view(hint, L, read));
+        memory[cam2 + L.stick_ignored] = 0;  // control given back, the camera still there
+        CHECK(!game_holds_view(hint, L, read));
+        memory[cam2 + L.stick_ignored] = 1;
+        memory[cam2 + L.zoom_kind] = 0;  // a normal aim
+        CHECK(!game_holds_view(hint, L, read));
+        memory[cam2 + L.zoom_kind] = kHintKind;
+        CHECK(!game_holds_view({cam2, 14, Mode::free, manager, 1}, L, read));
     }
-    memory[cam2] = image + kAnimatedVtable;
-    CHECK(active_camera(image, read) == (Camera{cam2, 14, Mode::animated, manager, 1}));
-    for (const uintptr_t swim : kSwimVtables) {
+    memory[cam2] = image + L.animated_vtable;
+    CHECK(active_camera(image, L, read) == (Camera{cam2, 14, Mode::animated, manager, 1}));
+    for (const uintptr_t swim : L.swim_vtables) {
         memory[cam2] = image + swim;
-        CHECK(active_camera(image, read) == (Camera{cam2, 14, Mode::free, manager, 1}));
+        CHECK(active_camera(image, L, read) == (Camera{cam2, 14, Mode::free, manager, 1}));
     }
     memory[cam2] = image + 0x1234;
-    CHECK(!active_camera(image, read).object);
-    memory[cam2] = image + kZoomVtable;
+    CHECK(!active_camera(image, L, read).object);
+    memory[cam2] = image + L.zoom_vtable;
     memory[cam2 + 0x2B8] = 4;
     memory[cam1 + 0x2B8] = 2;
-    CHECK(active_camera(image, read) == (Camera{cam1, 13, Mode::free, manager, 1}));
+    CHECK(active_camera(image, L, read) == (Camera{cam1, 13, Mode::free, manager, 1}));
     memory[cam1 + 0x98] = 99;
-    CHECK(!active_camera(image, read).object);
+    CHECK(!active_camera(image, L, read).object);
     memory[cam1 + 0x98] = 13;
     memory[typeinfo + 0x28] = 0;
-    CHECK(!active_camera(image, read).object);
+    CHECK(!active_camera(image, L, read).object);
     memory[typeinfo + 0x28] = 1ull << 13;
     memory[manager + 0x188] = 0xFFFF;
-    CHECK(!active_camera(image, read).object);
+    CHECK(!active_camera(image, L, read).object);
     memory[manager + 0x188] = 0;
     memory[manager + 0x98] = 99;
-    CHECK(!active_camera(image, read).object);
+    CHECK(!active_camera(image, L, read).object);
+    CHECK(!active_camera(image, kPart2, read).object);  // the other game's layout finds nothing there
+
+    // Part II: the manager's circular list of camera handles; the first camera neither starting (1) nor ending (4) decides.
+    {
+        const Layout& P = kPart2;
+        constexpr uintptr_t head = 0xA0000, node1 = 0xA1000, node2 = 0xA2000, node3 = 0xA3000, cam3 = 0xB0000, handle3 = 0xB1000;
+        std::unordered_map<uintptr_t, uint64_t> list{
+            {image + P.manager_slot, holder}, {image + P.manager_slot + 8, 1},
+            {holder + 8, manager}, {manager + 0x94, 1}, {manager, image + P.manager_vtable},
+            {manager + 0x108, head}, {head + 8, node1}, {node1 + 8, node2}, {node2 + 8, node3}, {node3 + 8, head},
+            {node1 + 0x10, handle1}, {node1 + 0x18, 13}, {node2 + 0x10, handle2}, {node2 + 0x18, 14},
+            {node3 + 0x10, handle3}, {node3 + 0x18, 15},
+            {handle1 + 8, cam1}, {handle2 + 8, cam2}, {handle3 + 8, cam3},
+            {cam1 + 0x94, 13}, {cam2 + 0x94, 14}, {cam3 + 0x94, 15},
+            {cam1, image + P.zoom_vtable}, {cam2, image + P.strafe_vtable}, {cam3, image + P.animated_vtable},
+            {cam1 + 0x2E8, 1}, {cam2 + 0x2E8, 2}, {cam3 + 0x2E8, 2},
+        };
+        const auto read2 = [&list](uintptr_t address, auto& out) {
+            const auto it = list.find(address);
+            if (it == list.end()) return false;
+            std::memcpy(&out, &it->second, sizeof out);
+            return true;
+        };
+        CHECK(active_camera(image, P, read2) == (Camera{cam2, 14, Mode::free, manager, 1}));  // cam1 is still starting
+        list[cam2 + 0x2E8] = 4;
+        CHECK(active_camera(image, P, read2) == (Camera{cam3, 15, Mode::animated, manager, 1}));
+        for (const uintptr_t swim : P.swim_vtables) {
+            list[cam3] = image + swim;
+            CHECK(active_camera(image, P, read2) == (Camera{cam3, 15, Mode::free, manager, 1}));
+        }
+        list[cam3] = image + P.auto_vtable;
+        CHECK(active_camera(image, P, read2) == (Camera{cam3, 15, Mode::strafe_auto, manager, 1}));
+        CHECK(camera_mode(image, kPart1, image) == Mode::none);  // no auto camera known in Part I's layout
+        list[cam1 + 0x2E8] = 2;
+        CHECK(active_camera(image, P, read2) == (Camera{cam1, 13, Mode::aim, manager, 1}));
+        list[cam1] = image + 0x1234;  // an unknown camera on top: no gyro, not the one below
+        CHECK(!active_camera(image, P, read2).object);
+        list[cam1] = image + P.zoom_vtable;
+        list[cam1 + 0x2E8] = 3;  // the first decides even when it isn't active
+        CHECK(!active_camera(image, P, read2).object);
+        list[cam1 + 0x2E8] = 1;
+        list[cam3 + 0x94] = 99;  // a stale handle is skipped
+        CHECK(!active_camera(image, P, read2).object);
+        list[cam3 + 0x94] = 15;
+        list[cam3 + 0x2E8] = 4;
+        list[node3 + 8] = node3;  // a list that never comes back to its head
+        CHECK(!active_camera(image, P, read2).object);
+        list[node3 + 8] = head;
+        list[cam3 + 0x2E8] = 2;
+        CHECK(active_camera(image, P, read2).object == cam3);
+        list[manager] = image + kPart1.manager_vtable;
+        CHECK(!active_camera(image, P, read2).object);
+        list[manager] = image + P.manager_vtable;
+        CHECK(!active_camera(image, kPart1, read2).object);
+        const Camera hint{cam1, 13, Mode::aim, manager, 1};
+        list[cam1 + P.zoom_kind] = kHintKind;
+        list[cam1 + P.stick_ignored] = 1;
+        CHECK(game_holds_view(hint, P, read2));
+        CHECK(!game_holds_view(hint, kPart1, read2));
+    }
 }
 
 void test_insomniac_camera(const insomniac::CameraLayout& layout, const insomniac::CameraLayout& fixture,
