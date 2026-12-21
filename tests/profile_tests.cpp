@@ -16,6 +16,7 @@
 #include "godot_match.hpp"
 #include "illusion_camera.hpp"
 #include "menu_chord.hpp"
+#include "menu_chord_filter.hpp"
 #include "sensor_pacer.hpp"
 #include "stick_camera.hpp"
 #include "stick_fallback.hpp"
@@ -80,6 +81,43 @@ void test_menu_chord() {
     CHECK(!chord.update(true, true, true));
     CHECK(!chord.update(true, false, false));
     CHECK(chord.update(true, true, true));
+}
+
+void test_menu_chord_filter() {
+    using F = MenuChordFilter;
+    constexpr uint32_t S = F::kStart, B = F::kBack, both = S | B;
+    {  // both inside the window: neither reaches the game, until both are up
+        F f;
+        CHECK(f.update(B, true, 0).hide == both);
+        CHECK(f.update(B, true, 20).hide == both);
+        CHECK(f.update(both, true, 21).hide == both);
+        CHECK(f.update(S, true, 200).hide == both);  // one released: still the shortcut
+        const F::Result up = f.update(0, true, 210);
+        CHECK(up.hide == 0 && up.tap == 0);          // no tap after a combo
+        CHECK(f.update(0, true, 230).tap == 0);
+    }
+    {  // a lone short press: held back, then given as a tap
+        F f;
+        CHECK(f.update(S, true, 0).hide == both);
+        CHECK(f.update(0, true, 30).tap == S);
+        CHECK(f.update(0, true, 79).tap == S);
+        CHECK(f.update(0, true, 80).tap == 0);
+    }
+    {  // a lone long press: through after the window, and the partner then doesn't hide it
+        F f;
+        CHECK(f.update(B, true, 0).hide == both);
+        CHECK(f.update(B, true, 39).hide == both);
+        CHECK(f.update(B, true, 40).hide == 0);
+        CHECK(f.update(both, true, 60).hide == 0);
+        CHECK(f.update(0, true, 100).tap == 0);
+    }
+    {  // disabled: untouched, and state dropped
+        F f;
+        CHECK(f.update(S, true, 0).hide == both);
+        const F::Result off = f.update(both, false, 10);
+        CHECK(off.hide == 0 && off.tap == 0);
+        CHECK(f.update(0, true, 20).tap == 0);
+    }
 }
 
 #if defined(_M_X64)
@@ -2986,6 +3024,7 @@ void run_hooks_tests(int& checks, int& failed);  // hooks_tests.cpp
 int main() {
     test_godot_match();
     test_menu_chord();
+    test_menu_chord_filter();
     test_slot_set_aside();
     test_illusion_camera();
     test_fusion_camera();

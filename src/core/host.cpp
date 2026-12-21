@@ -9,6 +9,7 @@
 #include "fov.hpp"
 #include "hooks.hpp"
 #include "log.hpp"
+#include "menu_chord_filter.hpp"
 #include "menu_chord.hpp"
 #include "longpress.hpp"
 #include "com.hpp"
@@ -31,6 +32,7 @@
 #include "util.hpp"
 #include "crashlog.hpp"
 #include "writewatch.hpp"
+#include "wgipad.hpp"
 #include "xinput.hpp"
 #include "zoom.hpp"
 
@@ -1479,9 +1481,42 @@ int g_digital_slot = -1, g_analog_slot = -1;
 VDigital_t g_vdigital = nullptr;
 VAnalog_t g_vanalog = nullptr;
 
+// GyroLib's Start + Back panel shortcut kept from the game's reads of its Start and Back actions (menu_chord_filter.hpp):
+// the two actions (0 = unknown), whether the shortcut can open the panel, and a filter per controller.
+std::atomic<uint64_t> g_chord_start{0}, g_chord_back{0};
+std::atomic<bool> g_chord_enabled{false};
+std::mutex g_chord_mutex;
+struct ChordPad {
+    uint64_t handle = 0;
+    MenuChordFilter filter;
+};
+ChordPad g_chord_pads[16];
+
 DigitalData* __fastcall hk_vdigital(void* self G4A_THIS_EDX, DigitalData* ret, uint64_t handle, uint64_t action) {
-    DigitalData* r = com::original_of(self, g_digital_slot, g_vdigital)(self G4A_EDX, ret, handle, action);
-    if (!t_ours && g_block_game.load(std::memory_order_relaxed) && r) r->state = false;
+    const auto original = com::original_of(self, g_digital_slot, g_vdigital);
+    DigitalData* r = original(self G4A_EDX, ret, handle, action);
+    if (t_ours || !r) return r;
+    if (g_block_game.load(std::memory_order_relaxed)) r->state = false;
+    const uint64_t start = g_chord_start.load(std::memory_order_relaxed), back = g_chord_back.load(std::memory_order_relaxed);
+    if (!action || !start || !back || start == back || (action != start && action != back)) return r;
+    DigitalData other{};
+    original(self G4A_EDX, &other, handle, action == start ? back : start);
+    const uint32_t mine = action == start ? MenuChordFilter::kStart : MenuChordFilter::kBack;
+    const uint32_t theirs = mine ^ (MenuChordFilter::kStart | MenuChordFilter::kBack);
+    const uint32_t down = (r->state ? mine : 0) | (other.state ? theirs : 0);
+    MenuChordFilter::Result f;
+    {
+        std::lock_guard lock(g_chord_mutex);
+        ChordPad* pad = nullptr;
+        for (ChordPad& p : g_chord_pads)
+            if (p.handle == handle) pad = &p;
+        for (ChordPad& p : g_chord_pads)
+            if (!pad && !p.handle) pad = &p, p.handle = handle;
+        if (!pad) return r;
+        f = pad->filter.update(down, g_chord_enabled.load(std::memory_order_relaxed), MenuChordFilter::now_ms());
+    }
+    if (f.hide & mine) r->state = false;
+    if ((f.tap & mine) && !g_block_game.load(std::memory_order_relaxed)) r->state = r->active = true;
     return r;
 }
 // A brief right-stick touch the game gets (camera_waits_for_stick): until this time, this deflection.
@@ -1569,6 +1604,10 @@ bool actions_ready() {
             ++found;
     if (!found) return false;
     g_actions_ready = true;
+    for (size_t i = 0; i < std::size(kButtons); ++i) {  // the panel shortcut's actions (hk_vdigital)
+        if (kButtons[i].ordinal == SDL_GAMEPAD_BUTTON_START && g_digital_actions[i]) g_chord_start = g_digital_actions[i];
+        if (kButtons[i].ordinal == SDL_GAMEPAD_BUTTON_BACK && g_digital_actions[i]) g_chord_back = g_digital_actions[i];
+    }
     log("gyro: Steam Input controls: %d of %zu of the game's action handles found", found, std::size(kButtons) + kAnalogs);
     return true;
 }
@@ -1774,8 +1813,15 @@ void poll_menu_chord(gl_context* ctx, Engine::SteamMenuActions actions, bool foc
             if (g_digital_handle && g_digital && guarded([&] {
                     start_action = g_digital_handle(g_input, actions.start);
                     back_action = g_digital_handle(g_input, actions.back);
-                }) && start_action && back_action)
+                }) && start_action && back_action) {
                 log("panel: Steam Input Start + Back actions ready (%s + %s)", actions.start, actions.back);
+                g_chord_start = start_action;
+                g_chord_back = back_action;
+                // The game's own reads of the two actions (hk_vdigital); the old Steamworks route hooked them already.
+                const auto analog = steam ? GetProcAddress(steam, "SteamAPI_ISteamInput_GetAnalogActionData") : nullptr;
+                if (g_digital_slot < 0 && analog)
+                    hook_game_reads(reinterpret_cast<void*>(g_digital), reinterpret_cast<void*>(analog));
+            }
         }
         if (start_action && back_action && start_action != back_action) {
             uint64_t handles[16]{};
@@ -2126,6 +2172,16 @@ void frame() {
     // Long-press blocking: the activation button's press is held back from the game, or given to it as a short tap,
     // wherever the game reads that controller through a path Gyro4All can change.
     const longpress::Mask buttons = longpress::frame(g_gyro->get(), pad, now_ns, host.focused && !neutral, g_long_press);
+    // GyroLib's Start + Back panel shortcut is kept from the game on each of its reads (menu_chord_filter.hpp), not
+    // here: games read on their own threads, ahead of this frame, so a frame-level hide comes after the press.
+    {
+        const bool shortcut = host.focused && !neutral && overlay::available() && gl_get_gamepad_menu_shortcut(g_gyro->get());
+        xinput::set_menu_chord(shortcut);
+        nativepad::set_menu_chord(shortcut);
+        dinputpad::set_menu_chord(shortcut);
+        legacy_steam::g_chord_enabled.store(shortcut, std::memory_order_relaxed);
+        wgipad::frame(shortcut);
+    }
     const bool real_buttons = xinput::set_buttons(pad, buttons.hide, buttons.tap);
     const bool native_buttons = nativepad::set_buttons(buttons.hide, buttons.tap);
     // Stick camera: in gameplay (the gyro's camera gate, focus, no pause, no panel), unless GyroLib's flick stick uses the

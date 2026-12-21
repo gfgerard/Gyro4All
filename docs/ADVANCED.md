@@ -1206,6 +1206,7 @@ Find the line you see (or the symptom) in the group it belongs to:
 | `status: stick fallback: stick (x, y), game's stick: ... (learnt, explains N% / saved for this game, learning / default, learning)` | Follows the status line while the fallback runs. |
 | `stick fallback test: forced on / detection only for a minute` | `StickFallbackTest=1` at work. |
 | `settings: StickFallback=0` | The fallback is off (never starts). With an engine that has no camera hook, `stick fallback: off (StickFallback=0), and the engine has no hook for this game's camera` follows, and the gyro turns nothing. |
+| `wgipad: the game's Windows.Gaming.Input Gamepad reads: panel shortcut kept from them` (or `RawGameController`) | The game loaded Windows.Gaming.Input and a controller is connected: from now on GyroLib's Start + Back panel shortcut is held back from the game's reads of that class. |
 | `dinputpad: stick fallback on the game's right stick (N-byte state, Z ..., Rz ...)` | The first time the fallback moves the right stick of a DirectInput controller the game reads, with the axis ranges the game set. |
 | `settings: StickCamera=1 (...): yaw ... deg/s, pitch ...` | The [stick camera](#stick-camera)'s settings, at start and each time `Gyro4All.ini` or the profile is saved. |
 | `stick camera: on (the controller shown as XInput)` / `on (the game's own controller reports)` | The right stick turns the camera through Gyro4All; the game reads it centred. |
