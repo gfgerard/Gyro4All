@@ -102,6 +102,10 @@ public:
     // controller Gyro4All shows (Windows.Gaming.Input sees real devices only). Off by default: a game without that
     // fallback would lose every gamepad.
     virtual bool wgi_falls_back_to_xinput() const { return false; }
+    // The game reads controllers through XInput only, whatever it opens through DirectInput or HID, and looks for them
+    // only at certain moments (at start): any controller is shown as XInput at once, and its slot reads as connected even
+    // before the first frames. Not for games with their own DualSense support.
+    virtual bool reads_xinput_only() const { return false; }
     // Window class of the game's windows, which get WM_DEVICECHANGE when the virtual Xbox controller comes or goes
     // (nullptr = every top-level window of the game thread).
     virtual const wchar_t* window_class() const { return nullptr; }

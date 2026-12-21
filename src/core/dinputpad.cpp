@@ -7,6 +7,7 @@
 #include "hid_path.hpp"
 #include "hooks.hpp"
 #include "log.hpp"
+#include "menu_chord_filter.hpp"
 #include "mem.hpp"
 #include "thread_value.hpp"
 #include "vtable_hook.hpp"
@@ -60,6 +61,10 @@ struct Pad {
     bool fallback_logged = false;
     bool ranges_read = false;  // the game's Z/Rz ranges, read on the first stick fallback
     LONG z_min = 0, z_max = 65535, rz_min = 0, rz_max = 65535;
+    // GyroLib's Start + Back panel shortcut kept from the game's reads (chord_buttons, under mutex).
+    MenuChordFilter chord;
+    uint32_t data_down = 0;   // GetDeviceData: Start/Back as the events have them (MenuChordFilter bits)
+    uint32_t data_shown = 0;  // and as the game was given them
 };
 constexpr int kMaxPads = 16;
 Pad g_pads[kMaxPads];
@@ -254,6 +259,75 @@ void add_stick(void* device, Pad& pad, DWORD size, DIJOYSTATE* js, float x, floa
     add(js->lRz, pad.rz_min, pad.rz_max, -y);
 }
 
+// GyroLib's Start + Back panel shortcut (menu_chord_filter.hpp), on the game's own reads.
+std::atomic<bool> g_chord_enabled{false};
+
+// The DirectInput button numbers of Back and Start: a PlayStation pad's HID order (Create/Share 8, Options 9), an Xbox
+// pad's or Steam Input's virtual one's (Back 6, Start 7). False for other controllers: their numbering is unknown.
+bool chord_buttons(uint32_t id, int& back, int& start) {
+    const uint16_t vendor = uint16_t(id >> 16), product = uint16_t(id);
+    if (vendor == 0x054C) return back = 8, start = 9, true;
+    if (vendor == 0x045E || (vendor == 0x28DE && product == 0x11FF)) return back = 6, start = 7, true;
+    return false;
+}
+
+// A standard joystick state's Start and Back, filtered (pad->mutex held).
+void filter_chord_state(Pad& pad, DWORD size, void* data) {
+    int back = 0, start = 0;
+    const bool enabled = g_chord_enabled.load(std::memory_order_relaxed);
+    if ((size != sizeof(DIJOYSTATE) && size != sizeof(DIJOYSTATE2)) || !chord_buttons(pad.id, back, start)) return;
+    BYTE* buttons = static_cast<DIJOYSTATE*>(data)->rgbButtons;
+    const uint32_t down = (buttons[start] & 0x80 ? MenuChordFilter::kStart : 0) | (buttons[back] & 0x80 ? MenuChordFilter::kBack : 0);
+    const MenuChordFilter::Result r = pad.chord.update(down, enabled, MenuChordFilter::now_ms());
+    const auto set = [&](BYTE& b, uint32_t bit) {
+        if (r.hide & bit) b = 0;
+        if (r.tap & bit) b = 0x80;
+    };
+    set(buttons[start], MenuChordFilter::kStart);
+    set(buttons[back], MenuChordFilter::kBack);
+}
+
+// Buffered events: the real Start/Back events taken out, and the filtered state's changes added after the others, as far
+// as the game's buffer has room (pad->mutex held). Standard formats only (button n at DIJOFS_BUTTON(n)).
+void filter_chord_data(Pad& pad, DWORD object_size, LPDIDEVICEOBJECTDATA data, DWORD& count, DWORD capacity) {
+    int back = 0, start = 0;
+    if (!chord_buttons(pad.id, back, start) || object_size < sizeof(DIDEVICEOBJECTDATA_DX3)) return;
+    const bool enabled = g_chord_enabled.load(std::memory_order_relaxed);
+    const DWORD start_ofs = DIJOFS_BUTTON(start), back_ofs = DIJOFS_BUTTON(back);
+    auto* bytes = reinterpret_cast<uint8_t*>(data);
+    auto at = [&](DWORD i) { return reinterpret_cast<DIDEVICEOBJECTDATA_DX3*>(bytes + size_t(i) * object_size); };
+    DWORD kept = 0, time = 0, sequence = 0;
+    for (DWORD i = 0; i < count; ++i) {
+        const DIDEVICEOBJECTDATA_DX3 e = *at(i);
+        time = e.dwTimeStamp, sequence = e.dwSequence;
+        const uint32_t bit = e.dwOfs == start_ofs ? MenuChordFilter::kStart : e.dwOfs == back_ofs ? MenuChordFilter::kBack : 0;
+        if (bit && enabled) {
+            pad.data_down = (e.dwData & 0x80) ? pad.data_down | bit : pad.data_down & ~bit;
+            continue;
+        }
+        if (kept != i) std::memmove(bytes + size_t(kept) * object_size, bytes + size_t(i) * object_size, object_size);
+        ++kept;
+    }
+    count = kept;
+    if (!enabled) {
+        pad.chord.update(0, false, 0);
+        pad.data_down = pad.data_shown = 0;
+        return;
+    }
+    const MenuChordFilter::Result r = pad.chord.update(pad.data_down, true, MenuChordFilter::now_ms());
+    const uint32_t shown = (pad.data_down & ~r.hide) | r.tap;
+    for (uint32_t bit : {MenuChordFilter::kBack, MenuChordFilter::kStart}) {
+        if ((shown & bit) == (pad.data_shown & bit) || count >= capacity) continue;
+        std::memset(bytes + size_t(count) * object_size, 0, object_size);
+        DIDEVICEOBJECTDATA_DX3* e = at(count++);
+        e->dwOfs = bit == MenuChordFilter::kStart ? start_ofs : back_ofs;
+        e->dwData = (shown & bit) ? 0x80 : 0;
+        e->dwTimeStamp = time ? time : GetTickCount();
+        e->dwSequence = sequence;
+        pad.data_shown = (pad.data_shown & ~bit) | (shown & bit);
+    }
+}
+
 HRESULT STDMETHODCALLTYPE hk_get_state(void* device, DWORD size, LPVOID data) {
     const void* caller = _ReturnAddress();
     auto real = reinterpret_cast<GetDeviceState_t>(g_get_state.original_for(device));
@@ -295,6 +369,7 @@ HRESULT STDMETHODCALLTYPE hk_get_state(void* device, DWORD size, LPVOID data) {
         const float x = g_stick_x.load(std::memory_order_relaxed), y = g_stick_y.load(std::memory_order_relaxed);
         if ((x != 0 || y != 0) && (size == sizeof(DIJOYSTATE) || size == sizeof(DIJOYSTATE2)))
             add_stick(device, *pad, size, static_cast<DIJOYSTATE*>(data), x, y);
+        filter_chord_state(*pad, size, data);
         return hr;
     }
     ++g_idled;
@@ -327,6 +402,7 @@ HRESULT STDMETHODCALLTYPE hk_get_data(void* device, DWORD object_size, LPDIDEVIC
         if (count) *count = 0;
         return DI_OK;
     }
+    const DWORD capacity = count ? *count : 0;
     const HRESULT hr = real ? real(device, object_size, data, count, flags) : E_FAIL;
     if (const Desktop* d = desktop) {
         if (SUCCEEDED(hr) && data && count && object_size >= 2 * sizeof(DWORD) && captured(*d))
@@ -344,6 +420,10 @@ HRESULT STDMETHODCALLTYPE hk_get_data(void* device, DWORD object_size, LPDIDEVIC
     note_read(*pad, "GetDeviceData");
     if (SUCCEEDED(hr) && data) note_call(*pad, false, caller, data, object_size);
     if (SUCCEEDED(hr) && count && !(flags & DIGDD_PEEK) && g_neutral.load(std::memory_order_relaxed)) *count = 0;
+    else if (SUCCEEDED(hr) && data && count && !(flags & DIGDD_PEEK)) {
+        std::lock_guard lock(pad->mutex);
+        filter_chord_data(*pad, object_size, data, *count, capacity);
+    }
     return hr;
 }
 
@@ -529,6 +609,8 @@ void desktop_input(uint32_t& mouse, uint32_t& keyboard) {
     mouse = g_mouse_input.load(std::memory_order_relaxed);
     keyboard = g_keyboard_input.load(std::memory_order_relaxed);
 }
+
+void set_menu_chord(bool enabled) { g_chord_enabled.store(enabled, std::memory_order_relaxed); }
 
 void set_capture(bool mouse, bool keyboard) {
     const bool any = std::any_of(std::begin(g_desktop), std::end(g_desktop),

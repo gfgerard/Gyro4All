@@ -60,6 +60,10 @@ void set_neutral(bool neutral);
 // button bytes were checked against SDL (frame() checks them whenever a button is down).
 bool set_buttons(uint32_t hide, uint32_t tap);
 
+// Game thread: whether GyroLib's Start + Back panel shortcut is hidden from the selected controller's reports. Decided
+// per report (both down: hidden until both are up), because the game reads them ahead of Gyro4All's frame.
+void set_menu_chord(bool enabled);
+
 // Stick fallback (stick_fallback.hpp; game thread): right-stick deflection added to the selected controller's right
 // stick in the game's own reports (x right, y up, -1..1; 0, 0 = none).
 void set_stick(float x, float y);

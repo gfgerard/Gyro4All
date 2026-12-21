@@ -11,4 +11,8 @@ namespace gyro4all::xinput {
 // too (XInput=2; with XInput=1 they are left out when the game reads them itself).
 void install_wmi(bool sony_too);
 
+// Any thread: a HID game controller that isn't an XInput one already is plugged in (opens each HID device for a moment:
+// a few milliseconds).
+bool hid_pad_present();
+
 }  // namespace gyro4all::xinput

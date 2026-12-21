@@ -25,6 +25,7 @@ struct Settings {
     bool trace = false;            // XInputTrace: log every module that calls XInput (inline hooks on the system DLLs)
     bool export_hooks = false;     // Engine::managed_input: also hook the XInput DLLs' exports (no import table to patch)
     bool refuse_wgi = false;       // Engine::wgi_falls_back_to_xinput: with XInput=2, Windows.Gaming.Input classes refused
+    bool xinput_only = false;      // Engine::reads_xinput_only: any controller is shown at once
     const wchar_t* window_class = nullptr;  // the game's windows (Engine::window_class), nullptr = every top-level one
     void (*controllers_changed)() = nullptr;  // Engine::controllers_changed, after the WM_DEVICECHANGE (game thread)
 };
@@ -78,6 +79,10 @@ void set_neutral(bool neutral);
 // the controller shown as XInput and, when the selected pad is itself a real XInput controller the game polls (Xbox
 // pad, Steam Input), for real XInput slots. Returns true in that second case (the filter works there).
 bool set_buttons(SDL_Gamepad* pad, uint32_t hide, uint32_t tap);
+
+// Game thread: whether GyroLib's Start + Back panel shortcut is hidden from what the game polls (the controller shown as
+// XInput and real XInput controllers, Steam Input's virtual pad included), decided on each poll (menu_chord_filter.hpp).
+void set_menu_chord(bool enabled);
 
 // Game thread, after set_buttons(): while GyroLib's flick stick owns the right stick and set_buttons() returned true,
 // real XInput slots (Steam Input's virtual pad, an Xbox pad) read a centred right stick (its click stays).
