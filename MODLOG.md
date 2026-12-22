@@ -3,6 +3,50 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-22: Cyberpunk 2077: the weapon wheel and pop-ups through the game's blackboards
+
+- The game's blackboards can be read by name. `gameBlackboardSystem` (a game system) `+0x48` = DynArray<Handle<blackboard>> (90 of
+  them). A blackboard: `+0x48` DynArray of its fields' names (FNV-1a 64), `+0x58` DynArray of their values in the same order
+  (24-byte variants: the type's address with bit 0 set when the value is inline, the value at `+0x8`), `+0xD0` its own name.
+- Bools set while each is open, all with gyro and stick fallback off (`red_engine.cpp`, `kOverlayFlags`; log `red: <name> open: gyro
+  off` / `closed`): weapon wheel `UI_QuickSlotsData` `UIRadialContextRequest`; radio and vehicle call `UIGameData`
+  `Popup_Radio_IsShown` and `Popup_VehiclesManager_IsShown`; phone `UI_ComDevice` `ContactsActive` and `SmsMessengerActive`. A Bool
+  never set in the session has no type yet (0): read as closed.
+- Not used: `quickhackPanelOpen` (the view still turns while scanning), `Popup_IsShown` (tutorials and other pop-ups).
+- In game: the weapon wheel (5 times) and the phone contacts turned the gyro off and back on (log). The radio, the vehicle call and
+  the phone messages haven't shown in a log yet, so their fields are **not confirmed**.
+- `PlayerStateMachine` (with `gamePSMVehicle` and the like) isn't among those 90: it is a blackboard per entity, elsewhere.
+- `games/Cyberpunk2077/blackboards.py [seconds]`: read-only, prints the blackboards' inline values by name as they change.
+
+## 2026-12-22: Cyberpunk 2077: the passenger's view in a scripted chase
+
+- 1.17.0 turned the gyro off for the whole scene (`neither on foot nor seated`): the camera is the player's
+  `gameFPPCameraComponent`, but its flags match none of the known states. Recorded in the nomad prologue's chase
+  (`games/Cyberpunk2077/passenger_sampler.py`, read-only, 20 Hz): moveComponent `+0x158` 0, FPP `+0x400` 0, FPP `+0x418` 0,
+  `+0x454`/`+0x460` 0/30, limits pitch -21/80 and yaw +-180. The look node turns the head as on the chair (yaw `+0x1AC`, pitch
+  `+0x1B0`, read back at FPP `+0x42C`/`+0x430`). The same three flags at 0 also show while a save loads, with all limits 0.
+- `red_engine.cpp`: any combination of the flags other than on foot and the vehicle seat is written like the chair; gyro off
+  while the yaw limits are 0. Each change of the flags is logged with the limits (`red: first-person state: ...`).
+- First build, in game: the gyro turned the view but stalled, 67 times in about 90 s (`the camera doesn't follow the look node
+  now`). From the recording, and the fixes:
+  - The outputs trail the node's totals: 0.27 degrees median, 7.6 at the 99th percentile, 15.4 at most, never over 10 for two
+    samples in a row. The check allowed 10 on every frame. Now the gyro goes off only after 300 ms of difference.
+  - The yaw goes from 180 to -180 and back (the stick turns all the way round; 38 times in the scene): the check took that for a
+    360 degree difference, and `limit_turn` stopped the gyro at 180. Now differences are taken around the circle, and with
+    limits of +-180 the yaw isn't clamped and the value written wraps.
+  - Paused, the node keeps our writes without taking them, and the view jumped 9, 37 and 30 degrees on resuming. Now, when its totals
+    haven't moved for 150 ms after a write, the writes are undone and the turn dropped until the camera moves (retry every
+    500 ms). The chair has it too; the on-foot pitch and the vehicle seat don't.
+  - The 300 ms wait after a change of the limits is for the chair only: in the chase they also ramp (drawing a weapon), with
+    the camera following the node.
+- Second build, in game (GOG): the chase ran 79 s with the gyro on throughout, no stall (67 before); chairs before and after
+  it written as before, gyro off only while sitting down or getting up. The game wasn't paused in the chase, so dropping the turn
+  when paused is **not tested in game**. A first-person cinematic with a free look may now take the gyro too.
+- The game's own states (names in the exe and `final.redscripts`): `GameplayTier` (`Tier1_FullGameplay`, `Tier2_StagedGameplay`,
+  `Tier3_LimitedGameplay`, `Tier4_FPPCinematic`, `Tier5_Cinematic`), `gamePSMVehicle`, `gamePSMHighLevel` and other `gamePSM*` enums,
+  probably in the `PlayerStateMachine` blackboard. Where their current values are in memory: not found. A vehicle passenger
+  without a weapon still counts as driving (gyro off): the flags above don't tell them apart.
+
 ## 2026-12-20: Core: GyroLib's Start + Back panel shortcut kept from the game
 
 - Symptom (MOLDRISE, Godot): Start + Back opened GyroLib's panel and both buttons also reached the game (pause and map).
@@ -73,7 +117,7 @@ or gyro to stick.
   picked by the exe's name and checked against its code (the three updates' first bytes, the vtable slots, the FOV getters)
   before any hook. `active_camera` walks Part II's list (at most 64 nodes) and Part I's stack as before; the free, aim, swim and
   rope cameras are turned with Part I's code. `tlou-ii-l.exe` is detected but has no layout (stick fallback). Unit tests cover
-  the list. Vehicles and the balance, free rope and off-balance cameras get no gyro, as in Part I.
+  the list. Vehicles get no gyro, as in Part I.
 - In game (DualSense, Steam Input off for the pad): hooks free=1 aim=1 animated=1, FOV layout verified; the free camera turned
   by the gyro (60k native turns, none dropped or partial, 99% of updates turned), the zoom camera aimed (FOV 77.43 to 55.06
   and back, zoom compensation from the displayed FOV). `rejected` counts the shared strafe update called for cameras not on
@@ -97,6 +141,22 @@ or gyro to stick.
   strafe update eases the applied pitch `+0x1DA8` towards the accumulator through `exe+0x37EE30` (`exe+0x81F41C`), so slowly
   that the view stayed around 0.3-0.45 while the accumulator followed the gyro from 0 to 0.7. On foot `+0x2960` is -1 and
   the applied pitch equals the accumulator. Gyro4All now writes its pitch to both after the update (same conditions).
+- All camera classes of the exe, read statically (each `CameraControl*` name string -> its registration -> factory -> vtable),
+  and which read the right stick: the stick is at `info+0x54` of the update's argument, read through `exe+0x1FC4F90` (x) and
+  `exe+0x1FC4FE0` / `exe+0x1FC4DC0` (y). Their callers give the cameras the stick turns; none of these seen in play:
+  - Turned since as the strafe camera (`strafe_like_vtables`; its fields and its update `exe+0x81ECC0`, already hooked; their
+    vtables differ from its in two to six slots), not tested in game: Balance `exe+0x2C0BCA8`, FreeRope `+0x2C10538`, Stick `+0x2C11158`, KnockedDown `+0x2C11848`, OffBalance
+    `+0x2C16800`, Evade `+0x2C0DFB8` (its Prepare `+0x7EA270` only jumps to `+0x81ECC0`).
+  - Not programmed (nor the ones below): Vehicle `exe+0x2C1A6F0` (Prepare `+0x831530`), Follow `exe+0x2C0F790` (Prepare `+0x7F6790`, slots `+0x248`, `+0x430`, `+0x448`):
+    own code, angles not identified.
+  - A shared "look around" helper, `exe+0x1F005F0` (stick step `+0x1F01060`, two floats at its `+0x18` / `+0x1C`): Animated
+    `exe+0x2C0A1F0`, AnimatedOverride `+0x2F39680` and AnimatedAdjusted `+0x2C0A570` (helper at camera `+0x410`), Fixed `+0x2C0ED98`
+    and FixedLookAround `+0x2C0F110` (`+0x3A0`), Spline `+0x2FAFE60` (`+0x420`).
+  - AnimatedStickPan `exe+0x2C0B0A8` (slot `+0x378`, `exe+0x7DE870`), CameraLookAround `exe+0x2C11EF0` (slot `+0x248`, angles likely
+    `+0x3F0` / `+0x3F4`), Snorricam `exe+0x2C17010` (slot `+0x248`, `exe+0x813480`).
+  - No stick read found in their own functions: BruteThrow, Cinema, CinemaFixed, CinemaFollow, the death cameras, Pivot,
+    SemiFixed, Manual, Rewind, ScreenShot, ModelViewer, AnimatedPhotographMode (UNCHARTED 4's phone camera has its angles
+    outside the camera, so this one may too).
 
 ## 2026-12-19: The Last of Us Part I (Naughty Dog engine, Steam build 18995818)
 
