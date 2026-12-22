@@ -16,6 +16,7 @@
 // Coexistence with other ImGui users in the game (ReShade, REFramework, UE4SS...): this DLL links its own ImGui and
 // exports nothing of it, has its own context, writes no imgui.ini, never changes the mouse cursor and installs no input
 // hooks of its own (winmm.dll forwards the game window's messages).
+#include "dxgi_api.hpp"
 #include "gyro4all_panel.h"
 #include "panel.hpp"
 #include "settings_ui.hpp"
@@ -446,19 +447,14 @@ uint32_t api_ready() { return g_renderer && GetTickCount64() - g_last_present.lo
 int32_t api_dxgi_present(void* swapchain, uint32_t color_space) {
     if (!g_panel || !swapchain) return G4A_UNAVAILABLE;
     static void* last = nullptr;
-    static int api = 0;  // 11, 10, or -1 = neither
+    static int api = 0;  // 11, 10, or 0 = neither
     IUnknown* sc = static_cast<IUnknown*>(swapchain);
     if (swapchain != last) {
         last = swapchain;
         IDXGISwapChain* dxgi = nullptr;
-        IUnknown* device = nullptr;
-        api = -1;
+        api = 0;
         if (SUCCEEDED(sc->QueryInterface(__uuidof(IDXGISwapChain), reinterpret_cast<void**>(&dxgi)))) {
-            // D3D10 first: Windows' D3D10 devices answer for ID3D11Device too, and a panel drawn that way doesn't show
-            // (Call of Juarez DX10); D3D11 devices don't answer for ID3D10Device.
-            if (SUCCEEDED(dxgi->GetDevice(__uuidof(ID3D10Device), reinterpret_cast<void**>(&device)))) api = 10;
-            else if (SUCCEEDED(dxgi->GetDevice(__uuidof(ID3D11Device), reinterpret_cast<void**>(&device)))) api = 11;
-            if (device) device->Release();
+            api = gyro4all::dxgi_api(dxgi);
             dxgi->Release();
         }
         log("swapchain %p is %s", swapchain, api == 11 ? "D3D11" : api == 10 ? "D3D10" : "neither D3D11 nor D3D10: not drawn");
