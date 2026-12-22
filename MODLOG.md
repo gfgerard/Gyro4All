@@ -12,7 +12,8 @@ or gyro to stick.
   looked for). Checked with a small program: a D3D11 device answers only for `ID3D11Device` before that call, for both after.
 - Fix (`src/panel/dxgi_api.hpp`, used by `overlay.cpp` and `panel_main.cpp`): when the device answers for both, its feature
   level decides. The same program: D3D10 devices report 10_0 / 10_1, the D3D11 one 11_0 before and after the call.
-- Not run in game yet, neither in Mafia II nor again in Call of Juarez (DX10).
+- Verified in Mafia II (Steam, ReShade, Steam Controller 28DE:1302 through Steam Input): the user sees the panel again and the
+  gyro works; the log says `is D3D11`, `D3D11 renderer ready ... (feature level B000)`. Call of Juarez (DX10) not run again.
 
 ## 2026-12-22: Cyberpunk 2077: the weapon wheel and pop-ups through the game's blackboards
 
