@@ -1296,6 +1296,31 @@ bool hook_cursor_moves() {
     return ok;
 }
 
+// Keys already held when a panel takes the input: the game saw their press, so it must see their release too, or it keeps
+// them pressed for good (The Last of Us Part II reads the keyboard from WM_INPUT, which a panel with the mouse consumes
+// whole: the release of the key that opened the panel was lost, and the game kept switching to keyboard and mouse).
+// One list per route, raw input and key messages: a game may read either. Written as the panel takes the input, cleared
+// key by key in the window procedure.
+std::atomic<bool> g_held_keys[2][256]{};
+void remember_held_keys() {
+    for (int vk = VK_XBUTTON2 + 1; vk < 256; ++vk) {
+        const bool held = (GetAsyncKeyState(vk) & 0x8000) != 0;
+        g_held_keys[0][vk] = held;
+        g_held_keys[1][vk] = held;
+    }
+}
+// Whether this message releases one of those keys. Before the panels see it: they may free a WM_INPUT's data.
+bool releases_held_key(UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_KEYUP || msg == WM_SYSKEYUP) return wp < 256 && g_held_keys[1][wp].exchange(false);
+    if (msg != WM_INPUT || !g_mouse_captured.load(std::memory_order_relaxed)) return false;
+    RAWINPUT raw{};
+    UINT size = sizeof raw;
+    if (GetRawInputData(reinterpret_cast<HRAWINPUT>(lp), RID_INPUT, &raw, &size, sizeof(RAWINPUTHEADER)) == UINT(-1) ||
+        raw.header.dwType != RIM_TYPEKEYBOARD || !(raw.data.keyboard.Flags & RI_KEY_BREAK))
+        return false;
+    return raw.data.keyboard.VKey < 256 && g_held_keys[0][raw.data.keyboard.VKey].exchange(false);
+}
+
 // The panel took the mouse (unclip it) or let it go (the game's clip again).
 void mouse_capture_changed(bool captured) {
     if (!hook_cursor_moves()) return;
@@ -1384,6 +1409,8 @@ LRESULT CALLBACK hk_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     const bool menu_key = (msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_SYSKEYDOWN || msg == WM_SYSKEYUP) &&
                           g_menu_vk != 0 && wp == g_menu_vk;
     const bool alt_f4 = msg == WM_SYSKEYDOWN && wp == VK_F4;
+    const bool game_release = releases_held_key(msg, wp, lp);
+    if (game_release && msg == WM_INPUT) return CallWindowProcW(g_wndproc, hwnd, msg, wp, lp);
     // DX12 games have two frontends on this window (GyroLib's overlay and the panel DLL's Gyro4All window), each with
     // its own ImGui context. The panel DLL's claims are consulted first: a message it claims (the mouse over one of
     // its windows or holding one of its items, the keyboard while one of its windows is focused) never reaches
@@ -1410,7 +1437,7 @@ LRESULT CALLBACK hk_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         g_wm_input.fetch_add(1, std::memory_order_relaxed);
         if (cap & GL_OVERLAY_CAPTURE_MOUSE) g_wm_input_kept.fetch_add(1, std::memory_order_relaxed);
     }
-    if (((cap & GL_OVERLAY_CAPTURE_MOUSE) && is_mouse(msg)) || ((cap & GL_OVERLAY_CAPTURE_KEYBOARD) && is_keyboard(msg) && !alt_f4)) {
+    if (((cap & GL_OVERLAY_CAPTURE_MOUSE) && is_mouse(msg)) || ((cap & GL_OVERLAY_CAPTURE_KEYBOARD) && is_keyboard(msg) && !alt_f4 && !game_release)) {
         if (msg == WM_INPUT) DefWindowProcW(hwnd, msg, wp, lp);  // a consumed WM_INPUT still needs its cleanup
         return 0;  // consumed by a panel (GyroLib already cleaned up WM_INPUT)
     }
@@ -2138,6 +2165,7 @@ unsigned capture() {
     if (gl_overlay* overlay = g_overlay.load()) cap |= gl_overlay_capture(overlay);
     if (const g4a_api* panel = panel_host::api()) cap |= panel->capture();
     const bool captured = (cap & GL_OVERLAY_CAPTURE_MOUSE) != 0;
+    if (captured && !g_mouse_captured.load(std::memory_order_relaxed)) remember_held_keys();  // before releases are looked up
     const bool was = g_mouse_captured.exchange(captured);
     if (was != captured) mouse_capture_changed(captured);
     if (captured || was) legacy_mouse(captured);
