@@ -21,6 +21,7 @@
 #include <d3d11.h>
 #include <d3d12.h>
 #include <dxgi1_6.h>
+#include <dxgi_api.hpp>
 #include <gyro4all_panel.h>
 #include <gyrolib/gyrolib.h>
 #include <gyrolib/overlay.h>
@@ -826,15 +827,7 @@ bool adopt_presented(IDXGISwapChain* sc) {
     const ULONGLONG idle = panel_host::target_idle_ms();
     if (idle < kAdoptIdleMs) return false;
     DXGI_SWAP_CHAIN_DESC desc{};
-    ID3D11Device* d3d11 = nullptr;
-    ID3D10Device* d3d10 = nullptr;
-    const char* api = nullptr;
-    if (SUCCEEDED(sc->GetDesc(&desc)) && desc.OutputWindow)
-        api = SUCCEEDED(sc->GetDevice(IID_PPV_ARGS(&d3d10))) ? "D3D10"  // first: see panel_main.cpp
-              : SUCCEEDED(sc->GetDevice(IID_PPV_ARGS(&d3d11))) ? "D3D11"
-                                                               : nullptr;
-    if (d3d11) d3d11->Release();
-    if (d3d10) d3d10->Release();
+    const char* api = SUCCEEDED(sc->GetDesc(&desc)) && desc.OutputWindow ? dxgi_api_name(sc) : nullptr;
     if (!api) {
         g_not_adopted = sc;
         return false;
@@ -848,13 +841,7 @@ bool adopt_presented(IDXGISwapChain* sc) {
 void on_other_swapchain(IUnknown* created, HWND hwnd) {
     IDXGISwapChain* sc = nullptr;
     if (!created || FAILED(created->QueryInterface(IID_PPV_ARGS(&sc)))) return;
-    ID3D11Device* d3d11 = nullptr;
-    ID3D10Device* d3d10 = nullptr;
-    const char* api = SUCCEEDED(sc->GetDevice(IID_PPV_ARGS(&d3d10))) ? "D3D10"  // first: see panel_main.cpp
-                      : SUCCEEDED(sc->GetDevice(IID_PPV_ARGS(&d3d11))) ? "D3D11"
-                                                                       : nullptr;
-    if (d3d11) d3d11->Release();
-    if (d3d10) d3d10->Release();
+    const char* api = dxgi_api_name(sc);
     if (!api) {
         log("overlay: swapchain %s is neither D3D12, D3D11 nor D3D10; panel unavailable", describe(sc).c_str());
         sc->Release();

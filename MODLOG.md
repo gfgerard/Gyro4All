@@ -3,6 +3,17 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-22: Mafia II: Definitive Edition: F10 opened a panel that didn't show (since v1.16.0)
+
+- Symptom (Steam, with ReShade as `dxgi.dll`): the gyro works, F10 is received and the log says `panel open`, nothing on
+  screen. The log had `swapchain ... is D3D10` and `D3D10 renderer ready`; v1.15 on the same PC had `is D3D11`.
+- Cause: Call of Juarez's fix asks the device for `ID3D10Device` first, taking a D3D11 device never to answer for it. It does,
+  once anything in the process called `ID3D11Device1::CreateDeviceContextState` for `ID3D10Device` (who does it here was not
+  looked for). Checked with a small program: a D3D11 device answers only for `ID3D11Device` before that call, for both after.
+- Fix (`src/panel/dxgi_api.hpp`, used by `overlay.cpp` and `panel_main.cpp`): when the device answers for both, its feature
+  level decides. The same program: D3D10 devices report 10_0 / 10_1, the D3D11 one 11_0 before and after the call.
+- Not run in game yet, neither in Mafia II nor again in Call of Juarez (DX10).
+
 ## 2026-12-22: Cyberpunk 2077: the weapon wheel and pop-ups through the game's blackboards
 
 - The game's blackboards can be read by name. `gameBlackboardSystem` (a game system) `+0x48` = DynArray<Handle<blackboard>> (90 of
