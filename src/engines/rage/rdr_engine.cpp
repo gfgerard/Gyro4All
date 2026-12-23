@@ -23,9 +23,20 @@
 //
 // The wagon's Gatling gun has its own camera, not an orbit one: an object named "Gatling_Camera" (vtable exe+0x1c58d18)
 // that keeps the yaw at +0x40 and copies of the pitch (+0x90) and of its position (+0x100). The pitch it reads is a
-// value cell elsewhere in the arena, found by its descriptor's vtable (exe+0x1d08d10; the cell points to it at +8). The
-// gun's camera is shown while its position is the render camera's (exe+0x22f8330); the gyro's turn is then written to
-// those two values (radians; write tests, MODLOG 2026-12-15).
+// variable of the camera scripts' current state (see below). The gun's camera is shown while its position is the render
+// camera's (exe+0x22f8330); the gyro's turn is then written to those two values (radians; write tests, MODLOG
+// 2026-12-15).
+//
+// The game's cameras are scripted (CMX, `game\camera.rpf`): one object each, {vtable, name}, all updated through slot
+// +0x70 (list in MODLOG 2026-12-23). While one runs, +0xb8 points to the scripts' state: {previous, current, game}, each a
+// pointer to a pointer to a set of variables, whose table (+8) holds a pointer per variable. In the first two, variable 4
+// is the view's pitch (up positive) and 13 its yaw (left positive), radians.
+//
+// Cover ("Cover_Camera", vtable exe+0x1cac410, update exe+0x41c3e0) starts each update from the previous state's yaw and
+// pitch (its parameter 1 is that very yaw variable) and adds the stick to them, so the gyro's turn is added to them just
+// before. Its script also turns the view to the cover's direction when the cover begins and each time the player stops,
+// until it gets there or the stick is touched: a yes/no value kept between frames, which its pitch and yaw both read. The
+// gyro's turn clears it, as the stick does.
 //
 // Zoom compensation: the game viewport's vertical FOV (a static viewport at exe+0x2b66d50: 1920x1080, near 0.1, far 7500;
 // FOV at +0x68 in degrees, the tangents of the half angles at +0x78/+0x7c): 55.52 on foot, eased to 40.65 while aiming,
@@ -52,6 +63,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -74,17 +86,25 @@ constexpr ULONGLONG kIdleMs = 150;  // no update for this long: the camera isn't
 constexpr uintptr_t kViewportFov = 0x2b66db8, kViewportTan = 0x2b66dc8;
 constexpr uintptr_t kWeaponWheel = 0x7b273df;
 constexpr uintptr_t kRenderEye = 0x22f8330;  // the render camera's world position
-// The Gatling gun's camera: its object and fields, the pitch cell's descriptor, and the arena they are searched in.
-constexpr uintptr_t kGatlingVtable = 0x1c58d18, kGatlingName = 0x150, kGatlingYaw = 0x40, kGatlingPitchCopy = 0x90,
-                    kGatlingEye = 0x100;
-constexpr uintptr_t kPitchDescriptorVtable = 0x1d08d10;
+// The Gatling gun's camera: its object and fields, and the arena it is searched in.
+constexpr uintptr_t kGatlingVtable = 0x1c58d18, kGatlingName = 0x150, kGatlingYaw = 0x40, kGatlingEye = 0x100;
 constexpr uintptr_t kArenaBegin = 0xe000000, kArenaEnd = 0x10000000;
+// The cover camera, and the camera scripts' state (see the header).
+constexpr uintptr_t kCoverVtable = 0x1cac410, kCoverUpdate = 0x41c3e0;
+constexpr uintptr_t kScriptState = 0xb8;
+constexpr int kPrevious = 0, kCurrent = 1;  // its sets of variables
+constexpr int kPitchVar = 4, kYawVar = 13;
+// The script nodes from the cover camera's pitch to its "recentring" value, by vtable (exe+0x41c5a0 reads the parameters).
+constexpr uintptr_t kParameters = 0xa0, kPitchParameter = 0x50, kNodeInput = 0x18, kNodeIndex = 0x20;
+constexpr uintptr_t kOutputNode = 0x1d0b148, kFunctionNode = 0x1d0ac60, kFunctionOutputs = 0xa0;
+constexpr uintptr_t kNamedNode = 0x1d03080, kNamedValue = 0x38, kSelectNode = 0x1d07750;
+constexpr uintptr_t kDelayNode = 0x1d07890, kDelayNext = 0x40, kDelayValue = 0x48;
 constexpr ULONGLONG kSearchEveryMs = 3000;
 constexpr ULONGLONG kStuckMs = 30000;  // a weapon wheel "open" this long is a stuck flag
 constexpr float kUnzoomedFov = 55.517078f;  // vertical degrees, on foot
 
 using UpdateFn = uintptr_t (*)(void* camera, void* a2, void* a3, void* a4);
-UpdateFn g_original = nullptr;
+UpdateFn g_original = nullptr, g_cover_original = nullptr;
 uintptr_t g_base = 0;
 Engine::FrameFn g_frame = nullptr;  // the core's gyro frame (Engine::extra_frames)
 
@@ -93,6 +113,7 @@ std::atomic<double> g_total_yaw{0}, g_total_pitch{0};
 std::atomic<ULONGLONG> g_last_update{0};
 std::atomic<DWORD> g_hook_thread{0};
 std::atomic<uint64_t> g_updates{0}, g_turns{0};
+std::atomic<uintptr_t> g_script_state{0};  // the camera scripts' state, from the last camera updated
 
 struct V3 {
     double x, y, z;
@@ -164,26 +185,110 @@ void turn_orbit(uintptr_t cam, double yaw, double pitch, bool stored) {
     }
 }
 
+bool in_arena(uintptr_t at) { return at >= g_base + kArenaBegin && at + 8 <= g_base + kArenaEnd; }
+
+// Follows pointers from `at`, one per offset; 0 when it can't. Only through the arena, which is mapped as a whole: a wild
+// pointer would raise an access violation, and the game's own handler reports it as a crash even in a guarded read.
+uintptr_t follow(uintptr_t at, std::initializer_list<uintptr_t> offsets) {
+    for (const uintptr_t offset : offsets)
+        if (!in_arena(at + offset) || !mem::rd(at + offset, at)) return 0;
+    return in_arena(at) ? at : 0;
+}
+
+uintptr_t script_variable(int set, int index) {
+    return follow(g_script_state.load(), {uintptr_t(8 * set), 0, 8, uintptr_t(8 * index)});
+}
+
+// The same, to a script node of a known kind.
+uintptr_t follow_node(uintptr_t at, std::initializer_list<uintptr_t> offsets, uintptr_t vtable) {
+    uintptr_t kind = 0;
+    const uintptr_t node = follow(at, offsets);
+    return node && mem::rd(node, kind) && kind == g_base + vtable ? node : 0;
+}
+
+void add_to_variable(int set, int index, double turn) {
+    const uintptr_t at = turn != 0 ? script_variable(set, index) : 0;
+    float value = 0;
+    if (!at || !mem::rd(at, value) || !std::isfinite(value)) return;
+    value = float(index == kYawVar ? std::remainder(value + turn, 2 * kPi) : value + turn);
+    mem::guarded_store(at, &value, sizeof value);
+}
+
+// The gyro's turn one kind of camera hasn't taken yet.
+struct Taker {
+    double yaw = 0, pitch = 0;
+    ULONGLONG last = 0;
+
+    // At each of its updates. False on the first one after a pause: what was turned meanwhile isn't given all at once.
+    bool take(double& dy, double& dp) {
+        const ULONGLONG now = GetTickCount64();
+        const bool fresh = now - last <= kIdleMs;
+        const double total_yaw = g_total_yaw.load(), total_pitch = g_total_pitch.load();
+        dy = fresh ? total_yaw - yaw : 0;
+        dp = fresh ? total_pitch - pitch : 0;
+        yaw = total_yaw;
+        pitch = total_pitch;
+        last = now;
+        g_last_update = now;
+        g_hook_thread.store(GetCurrentThreadId(), std::memory_order_relaxed);
+        g_updates.fetch_add(1, std::memory_order_relaxed);
+        if (dy != 0 || dp != 0) g_turns.fetch_add(1, std::memory_order_relaxed);
+        return fresh;
+    }
+};
+
+// The cover's script stops turning the view to the cover's direction, as when the stick is touched.
+void stop_cover_recentring(uintptr_t cam) {
+    const uintptr_t output = follow_node(cam, {kParameters, 0, kPitchParameter}, kOutputNode);
+    const uintptr_t function = follow_node(output, {kNodeInput}, kFunctionNode);
+    uint32_t index = 0;
+    if (!function || !mem::rd(output + kNodeIndex, index) || index > 16) return;
+    const uintptr_t pitch = follow_node(function, {kFunctionOutputs, 0, uintptr_t(16 * index)}, kNamedNode);
+    const uintptr_t select = follow_node(pitch, {kNodeInput}, kSelectNode);
+    const uintptr_t recentring = follow_node(select, {kNodeInput}, kNamedNode);
+    const uintptr_t delay = follow_node(recentring, {kNodeInput}, kDelayNode);
+    if (!delay) {
+        static bool told = false;
+        if (!told) log("rdr: the cover's recentring wasn't found: the game may turn the view back");
+        told = true;
+        return;
+    }
+    const uint8_t no = 0;
+    for (const uintptr_t value : {follow(delay, {kDelayValue}), follow(delay, {kDelayNext}), follow(recentring, {kNamedValue})})
+        if (value) mem::guarded_store(value, &no, sizeof no);
+}
+
+void note_script_state(uintptr_t cam) {
+    uintptr_t state = 0;
+    if (mem::rd(cam + kScriptState, state) && state) g_script_state = state;
+}
+
 uintptr_t hooked_update(void* camera, void* a2, void* a3, void* a4) {
     if (g_frame) g_frame();  // the gyro's turn up to now, when the game thread updates the camera (else nothing)
-    static double taken_yaw = 0, taken_pitch = 0;
-    const ULONGLONG now = GetTickCount64();
+    static Taker taker;
     const auto cam = reinterpret_cast<uintptr_t>(camera);
-    const double total_yaw = g_total_yaw.load(), total_pitch = g_total_pitch.load();
-    // A turn made while this camera wasn't updating isn't given all at once.
-    const bool fresh = now - g_last_update.load() <= kIdleMs;
-    const double dy = total_yaw - taken_yaw, dp = total_pitch - taken_pitch;
-    taken_yaw = total_yaw;
-    taken_pitch = total_pitch;
-    g_last_update = now;
-    g_hook_thread.store(GetCurrentThreadId(), std::memory_order_relaxed);
-    g_updates.fetch_add(1, std::memory_order_relaxed);
-    if (fresh && (dy != 0 || dp != 0)) {
+    note_script_state(cam);
+    double dy = 0, dp = 0;
+    taker.take(dy, dp);
+    if (dy != 0 || dp != 0) {
         uintptr_t vtable = 0;
         turn_orbit(cam, dy, dp, mem::rd(cam, vtable) && vtable == g_base + kRideVtable);
-        g_turns.fetch_add(1, std::memory_order_relaxed);
     }
     return g_original(camera, a2, a3, a4);
+}
+
+uintptr_t hooked_cover_update(void* camera, void* a2, void* a3, void* a4) {
+    if (g_frame) g_frame();
+    static Taker taker;
+    note_script_state(reinterpret_cast<uintptr_t>(camera));
+    double dy = 0, dp = 0;
+    if (!taker.take(dy, dp)) log("rdr: cover camera shown: the gyro turns it");
+    if (dy != 0 || dp != 0) {
+        add_to_variable(kPrevious, kYawVar, -dy);
+        add_to_variable(kPrevious, kPitchVar, dp);
+        stop_cover_recentring(reinterpret_cast<uintptr_t>(camera));
+    }
+    return g_cover_original(camera, a2, a3, a4);
 }
 
 // The arena's addresses that hold `value` (8-byte aligned).
@@ -198,6 +303,7 @@ std::vector<uintptr_t> arena_find(uintptr_t value) {
     return found;
 }
 
+// The wagon Gatling gun's camera: the yaw is its own, the pitch is the scripts' current one.
 class Gatling {
 public:
     // The gun's camera is the one rendered now.
@@ -206,59 +312,35 @@ public:
         V3 eye{}, render{};
         if (!object_ || !read3(object_ + kGatlingEye, eye) || !read3(g_base + kRenderEye, render)) return false;
         const V3 d = eye - render;
-        if (!(dot(d, d) < 0.05 * 0.05)) return false;
-        if (!pitch_) find_pitch();
-        return pitch_ != 0;
+        return dot(d, d) < 0.05 * 0.05;
     }
 
-    // Radians, yaw right, pitch up.
-    void turn(double yaw, double pitch) const {
+    // Radians, yaw right.
+    void turn_yaw(double yaw) const {
         float angle = 0;
         if (yaw != 0 && mem::rd(object_ + kGatlingYaw, angle) && std::isfinite(angle)) {
             angle = float(std::remainder(angle - yaw, 2 * kPi));
             mem::guarded_store(object_ + kGatlingYaw, &angle, sizeof angle);
         }
-        if (pitch != 0 && mem::rd(pitch_, angle) && std::isfinite(angle)) {
-            angle = float(std::fmax(-kMaxGatlingPitch, std::fmin(kMaxGatlingPitch, angle + pitch)));
-            mem::guarded_store(pitch_, &angle, sizeof angle);
-        }
     }
 
 private:
-    static constexpr double kMaxGatlingPitch = 1.49;  // the camera's own range; the game clamps to the gun's
-
     void search() {
         const ULONGLONG now = GetTickCount64();
         if (now < next_search_) return;
         next_search_ = now + kSearchEveryMs;
-        for (uintptr_t at : arena_find(g_base + kGatlingVtable)) {
+        for (const uintptr_t found : arena_find(g_base + kGatlingVtable)) {
             char name[15] = {};
-            if (!mem::guarded_copy(name, at + kGatlingName, sizeof name)) continue;
+            if (!mem::guarded_copy(name, found + kGatlingName, sizeof name)) continue;
             if (std::memcmp(name, "Gatling_Camera", sizeof name) != 0) continue;
-            object_ = at;
-            log("rdr: the Gatling gun's camera at exe+%#llx", static_cast<unsigned long long>(at - g_base));
+            object_ = found;
+            log("rdr: the Gatling gun's camera at exe+%#llx", static_cast<unsigned long long>(object_ - g_base));
             return;
         }
     }
 
-    // The cell whose value the camera has copied.
-    void find_pitch() {
-        const ULONGLONG now = GetTickCount64();
-        if (now < next_pitch_) return;
-        next_pitch_ = now + kSearchEveryMs;
-        float copy = 0, value = 0;
-        if (!mem::rd(object_ + kGatlingPitchCopy, copy)) return;
-        for (uintptr_t descriptor : arena_find(g_base + kPitchDescriptorVtable))
-            for (uintptr_t ref : arena_find(descriptor))
-                if (mem::rd(ref - 8, value) && std::fabs(value - copy) < 0.01f) {
-                    pitch_ = ref - 8;
-                    log("rdr: the Gatling gun's pitch at exe+%#llx", static_cast<unsigned long long>(pitch_ - g_base));
-                    return;
-                }
-    }
-
-    uintptr_t object_ = 0, pitch_ = 0;
-    ULONGLONG next_search_ = 0, next_pitch_ = 0;
+    uintptr_t object_ = 0;
+    ULONGLONG next_search_ = 0;
 };
 
 class RdrEngine final : public Engine {
@@ -324,7 +406,9 @@ public:
         f.view_id = wheel ? 0 : 1;
         f.no_camera = !shown && !turret && !wheel;
         f.no_camera_for_now = f.no_camera && state_ > 0;
-        f.target = shown ? "rdr orbit camera" : turret ? "rdr gatling camera" : "no hooked camera (gyro as right stick)";
+        f.target = shown    ? "rdr orbit camera"
+                   : turret ? "rdr gatling camera"
+                            : "no hooked camera (gyro as right stick)";
         fov_ = shown || turret ? viewport_fov() : 0.0f;
         if (fov_ > 0) f.zoom_fov = ZoomFov{fov_, kUnzoomedFov};
         return f;
@@ -334,7 +418,8 @@ public:
     bool apply(double pitch, double yaw) override {
         if (state_ <= 0) return false;
         if (turret_) {
-            gatling_.turn(yaw * kRadians, pitch * kRadians);
+            gatling_.turn_yaw(yaw * kRadians);
+            add_to_variable(kCurrent, kPitchVar, pitch * kRadians);
             ++turret_turns_;
             return true;
         }
@@ -394,6 +479,14 @@ private:
             log("rdr: riding camera update hooked (vtable exe+%#llx)", static_cast<unsigned long long>(kRideVtable));
         else
             log("rdr: riding camera not hooked (gyro as right stick there)");
+        uintptr_t cover = 0;
+        g_cover_original = reinterpret_cast<UpdateFn>(g_base + kCoverUpdate);  // before the slot: it may run at once
+        if (mem::rd(g_base + kCoverVtable + kUpdateSlot, cover) && cover == g_base + kCoverUpdate &&
+            rtti::patch_slot(g_base + kCoverVtable, int(kUpdateSlot / sizeof(void*)),
+                             reinterpret_cast<void*>(&hooked_cover_update)))
+            log("rdr: cover camera update hooked (vtable exe+%#llx)", static_cast<unsigned long long>(kCoverVtable));
+        else
+            log("rdr: cover camera not hooked (gyro as right stick there)");
     }
 
     int state_ = 0;  // 0 = not tried, 1 = hooked, -1 = no hook

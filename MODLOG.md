@@ -3,6 +3,35 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-23: RDR cover camera: hooked like the others
+
+- **The game's cameras are scripted** (CMX, `game\camera.rpf`). One object each in the static arena, `{vtable, name}`, all
+  updated through slot `+0x70`. Vtable / update: `Cover_Camera` `exe+0x1cac410` / `0x41c3e0`; `Roam_Camera` `0x1cac4f8` and
+  `Roam_Camera_Clamped` `0x1cac5b0`, both `0x41de90` (the two already hooked); `Roam_Derivative_Camera` `0x1cac680` /
+  `0x421400`; `Focus_Camera` `0x1cabb80` / `0x416600`; `Duel_Camera` `0x1cac730` / `0x422be0`; `Gatling_Camera` `0x1cac890` /
+  `0x4245e0`; `CutToSplineLockedCamera` `0x1cac9f0` / `0x425110`; `InterpolateSplineCamera` `0x1cac948` / `0x425af0`;
+  `MeleeCamera` `0x1cacad8` / `0x426f20`; `Targeting_Camera_New` `0x1cacba0` / `0x428740`; `TransitionToMoverArc` `0x1cacda0` /
+  `0x42c2e0`; `SetAllSimple` `0x1cab970` / `0x406010`. To find one: an arena object whose second qword points to its name.
+- **Script state**: camera `+0xb8` (set while it runs) -> `{previous, current, game}`; each -> `*` -> set, `+8` -> table of
+  pointers to variables. Previous and current: 4 = pitch (up positive), 13 = yaw (left positive), radians. Slot `+0x90`
+  (`exe+0x405d80`) publishes a camera's result into the current one.
+- **Cover** starts from the previous state: parameter 1 (list at `*(*(cam+0xa0))`, 16 bytes each: pointer, type 1 = value,
+  2 = node) is a direct pointer to its yaw variable, and its pitch node reads the previous pitch. Results at `+0x150` (yaw) and
+  `+0x164` (pitch), as in the riding camera.
+- **Recentring in cover**: the script turns the view to the cover's direction until it gets there or the stick is touched. The
+  yes/no value is a delay node (vtable `exe+0x1d07890`, value `*(+0x48)`, next `*(+0x40)`) that both pitch and yaw select on; it
+  rises when the cover begins and with game variable 167 (a timer over 0.5 s, by the code the time since the player stopped).
+- Module: slot `+0x70` of `Cover_Camera` replaced; the gyro's turn is added to the previous yaw and pitch right before the
+  original, and the recentring value is cleared, as the stick does. The Gatling gun's pitch goes to the current state's
+  variable 4, found through the same tables.
+- **Dead end, removed**: finding the yaw and pitch variables by the shape of the memory around them (a pointer at `+8` to an
+  object with a vtable in `exe+0x1d08000..0x1d09000`). That pointer is only what the heap block held before (the script
+  language's function table: `VectorToBearing`, `ClampRange`...). Several sets matched, so the live one had to be guessed by
+  watching the view, which failed on fast turns and after the window lost focus and sent the gyro to the stick meanwhile.
+- **The game's exception handler reports guarded reads too**: a first-chance access violation inside our `__try` was reported as a
+  crash and the gyro didn't start. Pointers are only followed inside the arena (`exe+0xe000000..0x10000000`, all mapped).
+- Builds, unit tests pass. The structures were read in a running game in cover; the new hook has not run in game yet.
+
 ## 2026-12-23: Gyro4All Manager: games of the new Epic launcher
 
 - The Epic Games Launcher rewritten in 2026 (seen: 0.139.0, per user in `%LOCALAPPDATA%\Epic Games\Launcher`) writes no
