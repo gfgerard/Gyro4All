@@ -30,7 +30,7 @@ or gyro to stick.
   watching the view, which failed on fast turns and after the window lost focus and sent the gyro to the stick meanwhile.
 - **The game's exception handler reports guarded reads too**: a first-chance access violation inside our `__try` was reported as a
   crash and the gyro didn't start. Pointers are only followed inside the arena (`exe+0xe000000..0x10000000`, all mapped).
-- Builds, unit tests pass. The structures were read in a running game in cover; the new hook has not run in game yet.
+- Builds, unit tests pass. The structures were read in a running game in cover, and the new hook turns the view there.
 
 ## 2026-12-23: Gyro4All Manager: games of the new Epic launcher
 
