@@ -3,6 +3,15 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-23: Manager: translated notices, and the pad's buttons to click in the settings form
+
+- The notices (`online-notices.json`) were English in every language. An entry takes `translations`, by language code; what is
+  missing shows in English, and managers up to v1.17.0 ignore the field. The welcome notice has Russian. A unit test checks that
+  the buttons a translation names in bold are called so in the window.
+- A setting that takes several buttons was only a text box, and names typed in the user's language ("треугольник") were refused on
+  saving. Every button of the pad is now below the box: a click adds it or takes it out, and names typed by hand light theirs.
+- Unit tests pass; both windows checked on Windows in Russian. Not tested under Wine/Proton.
+
 ## 2026-12-22: Mafia II: Definitive Edition: F10 opened a panel that didn't show (since v1.16.0)
 
 - Symptom (Steam, with ReShade as `dxgi.dll`): the gyro works, F10 is received and the log says `panel open`, nothing on

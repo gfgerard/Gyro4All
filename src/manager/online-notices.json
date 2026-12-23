@@ -3,6 +3,12 @@
     "id": "welcome",
     "title": "Welcome to Gyro4All Manager",
     "text": "The easiest way to install, remove and keep Gyro4All up to date:\n\n\n- At start, the manager checks for new versions and can update itself if you want. Then press **Update all** to update your games.\n- Select a game from the list and press **Install**. If a game is missing, add it (or a folder) with **+**.\n- Set up one game, then use **Save as preset...** to reuse its settings in other games.\n\n\nIf a game doesn't respond, see **Not working?** on its page for help and reporting.\nThis message stays in the bell at the top.",
-    "url": "https://github.com/gfgerard/Gyro4All#readme"
+    "url": "https://github.com/gfgerard/Gyro4All#readme",
+    "translations": {
+      "ru": {
+        "title": "Добро пожаловать в Gyro4All Manager",
+        "text": "Самый простой способ устанавливать, удалять и обновлять Gyro4All:\n\n\n- При запуске менеджер проверяет, нет ли новой версии, и с вашего согласия обновляется сам. После этого нажмите **Обновить все**, чтобы обновить игры.\n- Выберите игру в списке и нажмите **Установить**. Если игры нет в списке, добавьте её или папку с играми кнопкой **+**.\n- Настройте одну игру и нажмите **Сохранить как пресет...**, чтобы использовать её настройки в других играх.\n\n\nЕсли игра не реагирует на гироскоп, откройте **Не работает?** на её странице: там есть советы и отправка отчёта.\nЭто сообщение всегда можно открыть снова: нажмите на колокольчик вверху."
+      }
+    }
   }
 ]
