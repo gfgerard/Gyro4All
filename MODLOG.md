@@ -47,6 +47,18 @@ or gyro to stick.
   probably in the `PlayerStateMachine` blackboard. Where their current values are in memory: not found. A vehicle passenger
   without a weapon still counts as driving (gyro off): the flags above don't tell them apart.
 
+## 2026-12-22: Core: a key held as the panel opens stayed pressed for the game
+
+- The Last of Us Part II, after opening the panel with the keyboard: the prompts kept switching between keyboard and
+  controller. The game picks the device in `exe+0x139BFC0`: controller while the pad has input, else keyboard and mouse while
+  any key bit (three qwords at `+0x10A78` of `[exe+0x4250BB8]`), mouse button (`+0x10A90`) or mouse motion (`+0xE5F0`) is set;
+  the result is `+0xE5D8` (1 = keyboard and mouse). Read live with no key down, bit 38 of the third qword stayed set, and
+  `+0xE5D8` went to 1 every time the pad was still. The bits were clear while the game wasn't in front.
+- The game registers the mouse and the keyboard for Raw Input (`exe+0x19EA730`). While a panel has the mouse the window
+  procedure consumes every WM_INPUT, the keyboard's too: a key pressed before the panel opened (the menu key) lost its release.
+- Now the keys held as a panel takes the input are remembered, and their release reaches the game, through WM_INPUT and
+  through WM_KEYUP (`releases_held_key`, `overlay.cpp`). Not tested in game yet.
+
 ## 2026-12-20: Core: GyroLib's Start + Back panel shortcut kept from the game
 
 - Symptom (MOLDRISE, Godot): Start + Back opened GyroLib's panel and both buttons also reached the game (pause and map).
@@ -105,7 +117,15 @@ or gyro to stick.
   the first direction within 0.4 degrees of it (weapon sway, as in Part I); no override (-1), up 65 and down 85, both valid,
   and the aimed view stopped at exactly 65 up and 85 down. Kind 0 and flag 0 in ordinary aims. Displayed FOV 55 aiming, 50
   and 65 in others. While aiming starts or ends, a strafe and a zoom camera are both in state 2.
-- Animated stick: angles `+0xEC0`, limits `+0xEC8`.
+- Animated stick: angles `+0xEC0`, limits `+0xEC8`. Seen in play in an animated scene (not only the rope): state 2, FOV 75, limits
+  yaw 24 / -24, pitch 4 / -9; the gyro turned it (about 250 native turns, none dropped) up to the pitch limit.
+  The gyro went the wrong way there (the character lying on the ground): which way each angle moves the view depends on the
+  scene. The angles turn a frame (orientation `+0xF50`) about its up and side axes, by `exe+0x7DF030`; with the view (`+0xDB0`)
+  upright in it, positive yaw looks left and positive pitch up; rolled 180 degrees in it (the rope), right and down. With a
+  stick block (`+0xD40` set) and byte `+0xDC1` = 0 they turn the view in its own frame: left and down. The game's stick step
+  (`exe+0x7E38B0`) subtracts the stick from the yaw and picks the pitch's sign from the same byte and poses. Gyro4All now
+  takes both directions from the two orientations (`AnimatedAxes`): compared with `exe+0x7DF030` run offline on 4000 random
+  poses (8000 turns), every direction agreed. In game (the character lying on the ground) the view follows the pad. Part I keeps the rope's fixed directions (its frame's offset is not known).
 - CameraManager (vtable `exe+0x2F1A018`): generation-checked handle at `exe+0x92B6C10`. Not a stack of indices as in Part I
   but a circular list: head node `[manager+0x108]`, next node `+0x8`, the camera's handle `+0x10`, its generation `+0x18`. Object
   generation `+0x94`, state `+0x2E8`; the current camera is the first one whose state is neither 1 nor 4

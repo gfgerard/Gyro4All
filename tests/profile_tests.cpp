@@ -248,6 +248,23 @@ void test_naughty_dog() {
         CHECK(stopped && (*stopped)[0] == 75 && (*stopped)[1] == -70);
         const auto other = turn_animated(hanging, -100, -100);
         CHECK(other && (*other)[0] == -75 && (*other)[1] == 35);
+        // Which way the angles go depends on how the view is rolled in the frame they turn about.
+        const std::array<float, 4> upright{0, 0, 0, 1}, upside{0, 0, 1, 0}, behind{0, 1, 0, 0};
+        const float half = static_cast<float>(std::sqrt(0.5));
+        const auto goes = [](const std::optional<AnimatedAxes>& a, double yr, double yu, double pr, double pu) {
+            return a && std::abs(a->yaw_right - yr) < 1e-5 && std::abs(a->yaw_up - yu) < 1e-5 &&
+                   std::abs(a->pitch_right - pr) < 1e-5 && std::abs(a->pitch_up - pu) < 1e-5;
+        };
+        CHECK(goes(animated_axes(upright, upright), -1, 0, 0, 1));
+        CHECK(goes(animated_axes(upright, upside), 1, 0, 0, -1));   // hanging from the rope
+        CHECK(goes(animated_axes(upside, upside), -1, 0, 0, 1));
+        CHECK(goes(animated_axes(upright, behind), -1, 0, 0, -1));  // looking back at the frame
+        CHECK(goes(animated_axes(upright, {0, 0, half, half}), 0, -1, -1, 0));  // on its side
+        CHECK(goes(animated_axes({half, 0, 0, half}, upright), -1, 0, 0, 1));  // yaw only rolls the view
+        CHECK(!animated_axes({0, 0, 0, 0}, upright));
+        CHECK(!animated_axes(upright, {0, 0, 0, std::numeric_limits<float>::quiet_NaN()}));
+        const auto lying = turn_animated({0.33f, 4, 24, -24, 4, -9}, -3, 5, *animated_axes(upright, upright));
+        CHECK(lying && std::abs((*lying)[0] + 4.67) < 1e-4 && (*lying)[1] == 1);
         CHECK(!turn_animated({0, 0, -75, 75, 35, -70}, 1, 1));  // limits the wrong way round: not this layout
         CHECK(!turn_animated({std::numeric_limits<float>::quiet_NaN(), 0, 75, -75, 35, -70}, 1, 1));
     }
@@ -504,6 +521,10 @@ void test_naughty_dog() {
         for (const uintptr_t swim : P.swim_vtables) {
             list[cam3] = image + swim;
             CHECK(active_camera(image, P, read2) == (Camera{cam3, 15, Mode::free, manager, 1}));
+        }
+        for (const uintptr_t like : P.strafe_like_vtables) {
+            list[cam3] = image + like;
+            CHECK(like && active_camera(image, P, read2) == (Camera{cam3, 15, Mode::free, manager, 1}));
         }
         list[cam3] = image + P.auto_vtable;
         CHECK(active_camera(image, P, read2) == (Camera{cam3, 15, Mode::strafe_auto, manager, 1}));

@@ -57,6 +57,13 @@ struct Layout {
     uintptr_t scaled_getter;
     std::array<uint8_t, 17> scaled_code;
     uintptr_t fov_global_scale, displayed_fov, projection_x, projection_y;
+    // Other classes with the strafe camera's update and fields: CameraControlBalance, CameraControlOffBalance,
+    // CameraControlFreeRope, CameraControlStick, CameraControlKnockedDown, CameraControlEvade. 0 = none.
+    std::array<uintptr_t, 6> strafe_like_vtables{};
+    // The animated-stick camera's two orientations (x, y, z, w): the frame its angles turn about, and the view it shows; and
+    // the pointer and byte that choose the view's own frame instead (pointer set, byte 0). animated_frame 0 = not known: the
+    // angles are taken as seen upside down (AnimatedAxes' defaults).
+    uintptr_t animated_frame = 0, animated_view = 0, animated_stick = 0, animated_around = 0;
 };
 
 // The Last of Us Part I, Steam build 18995818 (tlou-i.exe 1.1.4.0).
@@ -92,7 +99,9 @@ inline constexpr Layout kPart2{
     0xEC0,
     0x370, 0x7E45B0, {0x48,0x8D,0x81,0xE0,0x20,0x00,0x00,0xC3},
     0x7E4540, {0xC5,0xFA,0x10,0x05,0x68,0x92,0x04,0x03,0xC5,0xFA,0x59,0x81,0x38,0x1E,0x00,0x00,0xC3},
-    0x382D7B0, 0x160, 0x1F0, 0x204};
+    0x382D7B0, 0x160, 0x1F0, 0x204,
+    {0x2C0BCA8, 0x2C16800, 0x2C10538, 0x2C11158, 0x2C11848, 0x2C0DFB8},
+    0xF50, 0xDB0, 0xD40, 0xDC1};
 
 inline constexpr std::array<const Layout*, 2> kLayouts{&kPart1, &kPart2};
 
@@ -110,6 +119,8 @@ inline Mode camera_mode(uintptr_t image, const Layout& layout, uintptr_t vtable)
     if (vtable == image + layout.strafe_vtable) return Mode::free;
     if (vtable == image + layout.animated_vtable) return Mode::animated;
     if (layout.auto_vtable && vtable == image + layout.auto_vtable) return Mode::strafe_auto;
+    for (const uintptr_t like : layout.strafe_like_vtables)
+        if (like && vtable == image + like) return Mode::free;
     for (const uintptr_t swim : layout.swim_vtables)
         if (vtable == image + swim) return Mode::free;
     return Mode::none;
@@ -396,8 +407,8 @@ inline std::optional<AimDirections> turn_aim(const AimDirections& directions, do
     return next;
 }
 
-// The animated camera's turn from its animation, in the camera's own frame: the same on screen when it is upside down.
-// Positive yaw looks right and positive pitch down. The game clamps both to the limits that follow.
+// The animated camera's turn from its animation. Which way each angle moves the view depends on the scene (AnimatedAxes).
+// The game clamps both to the limits that follow.
 struct AnimatedTurn {
     float yaw = 0, pitch = 0;
     float yaw_max = 0, yaw_min = 0, pitch_max = 0, pitch_min = 0;
@@ -409,11 +420,48 @@ inline bool valid_animated(const AnimatedTurn& t) {
     return range(t.yaw_min, t.yaw_max) && range(t.pitch_min, t.pitch_max) && std::isfinite(t.yaw) && std::isfinite(t.pitch) &&
            std::abs(t.yaw) <= 180 && std::abs(t.pitch) <= 180;
 }
+// Where raising each angle moves the view on screen (unit directions). The defaults are the camera hanging upside down in an
+// upright frame: positive yaw looks right and positive pitch down.
+struct AnimatedAxes {
+    double yaw_right = 1, yaw_up = 0, pitch_right = 0, pitch_up = -1;
+};
+// The angles turn the view about the frame's own up (y) and side (-x) axes; the view looks along its z, with y up and x left.
+// So an upright camera's positive yaw looks left and positive pitch up, and one upside down in that frame the opposite.
+inline std::optional<AnimatedAxes> animated_axes(const std::array<float, 4>& frame, const std::array<float, 4>& view) {
+    const auto unit = [](const std::array<float, 4>& q) {
+        double n = 0;
+        for (const float v : q) n += double{v} * v;
+        return std::abs(n - 1) < 0.01;  // false for a NaN too
+    };
+    if (!unit(frame) || !unit(view)) return {};
+    const auto side = [](const std::array<float, 4>& q) {
+        const double x = q[0], y = q[1], z = q[2], w = q[3];
+        return std::array<double, 3>{1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)};
+    };
+    const auto up = [](const std::array<float, 4>& q) {
+        const double x = q[0], y = q[1], z = q[2], w = q[3];
+        return std::array<double, 3>{2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)};
+    };
+    const auto dot = [](const auto& a, const auto& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+    const auto view_side = side(view), view_up = up(view), frame_side = side(frame), frame_up = up(frame);
+    AnimatedAxes axes{-1, 0, 0, 1};  // an angle that only rolls the view keeps the upright directions
+    const auto direct = [](double right, double upward, double& out_right, double& out_up) {
+        const double length = std::hypot(right, upward);
+        if (length < 0.1) return;
+        out_right = right / length;
+        out_up = upward / length;
+    };
+    direct(-dot(frame_up, view_up), -dot(frame_up, view_side), axes.yaw_right, axes.yaw_up);
+    direct(dot(frame_side, view_up), dot(frame_side, view_side), axes.pitch_right, axes.pitch_up);
+    return axes;
+}
 // GyroLib's turn (yaw right, pitch up) added to it, stopping at the limits.
-inline std::optional<std::array<float, 2>> turn_animated(const AnimatedTurn& t, double pitch, double yaw) {
+inline std::optional<std::array<float, 2>> turn_animated(const AnimatedTurn& t, double pitch, double yaw,
+                                                         const AnimatedAxes& axes = {}) {
     if (!valid_animated(t) || !std::isfinite(pitch) || !std::isfinite(yaw)) return {};
-    return std::array<float, 2>{static_cast<float>(t.yaw + limit_pitch(t.yaw, yaw, t.yaw_min, t.yaw_max)),
-                                static_cast<float>(t.pitch + limit_pitch(t.pitch, -pitch, t.pitch_min, t.pitch_max))};
+    const double first = yaw * axes.yaw_right + pitch * axes.yaw_up, second = yaw * axes.pitch_right + pitch * axes.pitch_up;
+    return std::array<float, 2>{static_cast<float>(t.yaw + limit_pitch(t.yaw, first, t.yaw_min, t.yaw_max)),
+                                static_cast<float>(t.pitch + limit_pitch(t.pitch, second, t.pitch_min, t.pitch_max))};
 }
 
 // The camera the game shows: GetCurrentCameraIncludingOverride's choice. Its first camera that is neither starting (state 1)

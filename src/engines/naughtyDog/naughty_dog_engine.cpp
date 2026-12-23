@@ -174,10 +174,22 @@ struct Scene {
     Camera camera{};
     Angles angles{};
     double low_pitch = 0, high_pitch = 0;
-    double low_yaw = 0, high_yaw = 0;  // the animated camera's only
     double nominal_fov = 0;
     bool held = false;  // the game shows something and ignores the stick (game_holds_view)
 };
+
+// Where the animated camera's two angles move the view in this scene; nothing when it can't be read (no turn then).
+std::optional<AnimatedAxes> read_animated_axes(uintptr_t camera) {
+    const Layout& l = *g_layout;
+    if (!l.animated_frame) return AnimatedAxes{};
+    uintptr_t stick = 0;
+    uint8_t around = 0;
+    if (!mem::rd(camera + l.animated_stick, stick) || !mem::rd(camera + l.animated_around, around)) return {};
+    if (stick && !around) return AnimatedAxes{-1, 0, 0, -1};  // turned in the view's own frame: left and down
+    std::array<float, 4> frame{}, view{};
+    if (!mem::rd(camera + l.animated_frame, frame) || !mem::rd(camera + l.animated_view, view)) return {};
+    return animated_axes(frame, view);
+}
 
 // Sample after the game's camera update, on that camera's own thread. The worker must not try to qualify a
 // camera from separate reads while its source fields and render copies are being changed by the game.
@@ -185,11 +197,6 @@ const char* read_scene(Camera camera, Scene& scene) {
     if (camera.mode == Mode::animated) {
         AnimatedTurn turn{};
         if (!mem::rd(camera.object + g_layout->animated_turn, turn) || !valid_animated(turn)) return "animated camera turn";
-        scene.angles = {turn.yaw, -turn.pitch};
-        scene.low_yaw = turn.yaw_min;
-        scene.high_yaw = turn.yaw_max;
-        scene.low_pitch = -turn.pitch_max;
-        scene.high_pitch = -turn.pitch_min;
         scene.camera = camera;
         return nullptr;
     }
@@ -385,11 +392,10 @@ public:
         return frame;
     }
 
-    void limit_turn(double& pitch, double& yaw) override {
-        if (scene_.camera.object)
+    void limit_turn(double& pitch, double& /*yaw*/) override {
+        // The animated camera's angles are limited as they are written (turn_animated): their directions change with the scene.
+        if (scene_.camera.object && scene_.camera.mode != Mode::animated)
             pitch = limit_pitch(scene_.angles.pitch, pitch, scene_.low_pitch, scene_.high_pitch);
-        if (scene_.camera.mode == Mode::animated)
-            yaw = limit_pitch(scene_.angles.yaw, yaw, scene_.low_yaw, scene_.high_yaw);
     }
 
     bool apply(double pitch, double yaw) override {
@@ -553,7 +559,8 @@ private:
         if (camera.mode == Mode::animated) {
             AnimatedTurn state{};
             if (!mem::rd(self + g_layout->animated_turn, state)) return false;
-            const auto next = turn_animated(state, turn.pitch, turn.yaw);
+            const auto axes = read_animated_axes(self);
+            const auto next = axes ? turn_animated(state, turn.pitch, turn.yaw, *axes) : std::nullopt;
             if (!next) return false;
             std::lock_guard lock(mutex_);
             return eligible() && mem::guarded_store(self + g_layout->animated_turn, next->data(), sizeof *next);
