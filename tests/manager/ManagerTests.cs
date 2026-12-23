@@ -585,6 +585,14 @@ public sealed class ManagerTests : IDisposable
         // The published file itself must always parse, with no id used twice: a seen id hides the second.
         var published = Online.ParseNotices(File.ReadAllText(Here("online-notices.json")), new(1, 16, 0), default);
         Assert.Equal(published.Count, published.Select(n => n.Id).Distinct().Count());
+        Assert.All(published.SelectMany(n => n.Translations?.Keys.ToArray() ?? []), code => Assert.Contains(code, Texts.Languages.Select(l => l.Code)));
+        // The buttons a translation names in bold are called so in the window.
+        foreach (var notice in published)
+            foreach (var code in notice.Translations?.Keys.ToArray() ?? [])
+                Assert.All(Bold(notice.In(code).Text), name => Assert.Contains(name, Bold(notice.Text).Select(n => Texts.Table.TryGetValue(n, out var row) ? row[code] : n)));
+        static IEnumerable<string> Bold(string text) => Markdown.Parse(text).SelectMany(l => l.Spans).Where(s => s.Bold).Select(s => s.Text);
+        var translated = Online.ParseNotices("""[ { "id": "a", "title": "A", "text": "x", "translations": { "ru": { "title": "Б" }, "de": null } } ]""", new(1, 16, 0), default)[0];
+        Assert.Equal(("Б", "x", "A", "A"), (translated.In("ru").Title, translated.In("ru").Text, translated.In("de").Title, translated.In("fr").Title));
     }
 
     [Fact]
@@ -762,6 +770,8 @@ public sealed class ManagerTests : IDisposable
         var buttons = GameSettings.All.Single(s => s.Key == "GyroOffButtons");
         Assert.Equal(("", ""), (buttons.Problem("rb, Triangle"), buttons.Problem("")));
         Assert.Contains("\"Foo\"", buttons.Problem("RB,Foo"));
+        var y = PadButtons.Index("Y");
+        Assert.Equal(("Y", "RB,Y", "RB,Foo", ""), (PadButtons.Toggle("", y), PadButtons.Toggle("RB, ", y), PadButtons.Toggle("RB, triangle,Foo,Y", y), PadButtons.Toggle("Y", y)));
         var levels = GameSettings.All.Single(s => s.Key == "ZoomLevelsFOV");
         Assert.Equal("", levels.Problem("55, 30.5"));
         Assert.Contains("\"x\"", levels.Problem("55,x"));

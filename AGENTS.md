@@ -192,9 +192,10 @@ Key rules:
     (`{0}`; `Catalog.Sentences` splits them). **A new or changed sentence there needs its row**: a test fails on a missing or
     incomplete one. A sentence without a row shows in English.
   - `src/manager/online-notices.json`: notices shown once at start, read from `main` on GitHub, so a push there publishes them to
-    every user. A list of `{"id", "title", "text", "url", "date", "until", "min_version", "max_version"}`; only `id` (never
+    every user. A list of `{"id", "title", "text", "url", "date", "until", "min_version", "max_version", "translations"}`; only `id` (never
     reused) and `title` are required, dates are `YYYY-MM-DD`. `text` takes **bold**, *italic*, lists and line breaks (`\n` or
-    `<br/>`), nothing else of markdown (`Markdown.cs`). Give passing notices an `until` so the list doesn't grow.
+    `<br/>`), nothing else of markdown (`Markdown.cs`). `translations` is `{"ru": {"title", "text"}}` by language code;
+    a missing one shows in English. Give passing notices an `until` so the list doesn't grow.
   - `GYRO4ALL_MANAGER_DATA=<folder>`: another data folder instead of `%LOCALAPPDATA%\Gyro4AllManager`, for testing.
 - `tests/`: unit tests of the parts that need no game (`profile_tests.cpp`, target `gyro4all_tests`, never shipped).
 - `bench/`: benchmark method and results.
