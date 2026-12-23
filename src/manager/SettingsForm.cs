@@ -5,6 +5,7 @@
 using System.Globalization;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Gyro4AllManager.Core;
@@ -65,6 +66,7 @@ sealed class SettingsForm : StackPanel
         var label = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = Tr(setting.Label), TextWrapping = TextWrapping.Wrap } } };
         var help = fromProfile ? Tr("Set by this game's profile: change it there (Profile button).") : Tr(setting.Help) + (setting.Restart ? " " + Tr(GameSettings.RestartHelp) : "");
         if (help.Length > 0) label.Children.Add(new TextBlock { Text = help, Classes = { "Dim" }, FontSize = 12 });
+        if (setting.Kind == SettingKind.Buttons) label.VerticalAlignment = reset.VerticalAlignment = VerticalAlignment.Top;  // a tall row
         Grid.SetColumn(control, 1);
         Grid.SetColumn(reset, 2);
         var grid = new Grid
@@ -94,11 +96,32 @@ sealed class SettingsForm : StackPanel
                 return List(setting.Choices, v => Math.Max(0, Array.FindIndex(setting.Choices, c => Text.Same(c.Value, v.Trim()))));
             case SettingKind.Button:
                 return List([("", Tr("(none)")), .. PadButtons.Names.Select(n => (n[0], string.Join(" / ", n.Take(2))))], v => PadButtons.Index(v) + 1);
+            case SettingKind.Buttons:
+                return ButtonList(setting);
             default:
                 var box = new TextBox();
                 box.TextChanged += (_, _) => Refresh();
                 return (box, () => (box.Text ?? "").Trim(), v => box.Text = v);
         }
+    }
+
+    /// <summary>A box to type the names in, and below it every button of the pad: a click adds it to the box or takes it out.</summary>
+    (Control, Func<string>, Action<string>) ButtonList(Setting setting)
+    {
+        var box = new TextBox();
+        AutomationProperties.SetName(box, Tr(setting.Label));
+        var buttons = PadButtons.Names.Select(n => new ToggleButton { Content = string.Join(" / ", n.Take(2)), FontSize = 12, Padding = new(6, 4) }).ToArray();
+        void Mark() { for (var i = 0; i < buttons.Length; i++) buttons[i].IsChecked = PadButtons.Has(box.Text ?? "", i); }
+        void Put(string value) { box.Text = value; Mark(); }
+        box.TextChanged += (_, _) => { Mark(); Refresh(); };
+        var pad = new WrapPanel { ItemSpacing = 4, LineSpacing = 4 };
+        for (var i = 0; i < buttons.Length; i++)
+        {
+            var button = i;
+            buttons[i].Click += (_, _) => Put(PadButtons.Toggle(box.Text ?? "", button));
+            pad.Children.Add(buttons[i]);
+        }
+        return (new StackPanel { Spacing = 8, Children = { box, pad } }, () => (box.Text ?? "").Trim(), Put);
     }
 
     (Control, Func<string>, Action<string>) List((string Value, string Label)[] choices, Func<string, int> find)

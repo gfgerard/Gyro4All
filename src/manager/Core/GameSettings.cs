@@ -47,6 +47,11 @@ public static class PadButtons
     ];
 
     public static int Index(string name) => Array.FindIndex(Names, n => n.Contains(name.Trim(), StringComparer.OrdinalIgnoreCase));
+    static string[] Split(string list) => list.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+    public static bool Has(string list, int button) => Split(list).Any(n => Index(n) == button);
+    /// <summary>The comma-separated list without the button, by any of its names, or with it at the end.</summary>
+    public static string Toggle(string list, int button) =>
+        string.Join(",", Has(list, button) ? Split(list).Where(n => Index(n) != button) : Split(list).Append(Names[button][0]));
     public static bool IsTrigger(string name) => Index(name) is 0 or 1;
 }
 

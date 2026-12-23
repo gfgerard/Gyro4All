@@ -22,7 +22,12 @@ public sealed record Notice
     public DateOnly? Until { get; init; }
     public Version? MinVersion { get; init; }
     public Version? MaxVersion { get; init; }
+    /// <summary>By Texts.Languages' code. What a language doesn't have shows in English.</summary>
+    public Dictionary<string, NoticeText?>? Translations { get; init; }
+    public Notice In(string language) => Translations?.GetValueOrDefault(language) is { } own ? this with { Title = own.Title ?? Title, Text = own.Text ?? Text } : this;
 }
+
+public sealed record NoticeText(string? Title = null, string? Text = null);
 
 public sealed record Update(Version Version, string Url, long Size, string Sha256, string Page);
 

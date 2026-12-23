@@ -884,7 +884,7 @@ public sealed partial class MainWindow : Window
         foreach (var notice in notices)
         {
             // Every user gets the same notices at start: whatever is wrong with one, the manager must not close.
-            try { list.Children.Add(NoticeCard(notice)); }
+            try { list.Children.Add(NoticeCard(notice.In(Texts.Language))); }
             catch (Exception e) { Log.Write($"notice {notice.Id}: {e}"); }
         }
         await AskAsync(Tr("Notices"), new ScrollViewer { Content = list, Width = 720, MaxHeight = 560 }, close: Tr("Close"));
