@@ -24,8 +24,8 @@
 //
 // The camera kinds (classes from RED4ext.SDK and the exe's RTTI names):
 // - on foot: gameFPPCameraComponent on the PlayerPuppet;
-// - car / motorcycle in third person: vehicleTPPCameraComponent, whose owner entity is a vehicleCarBaseObject (or another
-//   vehicleBaseObject) or a vehicleBikeBaseObject; in first person: the player's FPP camera while a vehicle camera exists;
+// - car / motorcycle in third person: vehicleTPPCameraComponent, owned by the PlayerPuppet, with a handle to its vehicle
+//   (vehicleCarBaseObject or another vehicleBaseObject, or vehicleBikeBaseObject); in first person: the player's FPP camera while a vehicle camera exists;
 // - cinematics: any other active camera (scene cameras, vehicleCinematicCameraComponent, gameWorldSpaceBlendCamera
 //   blends, photo mode's free camera): no gyro.
 // Which component is active is found by matching: the active camera data's orientation against the world orientation
@@ -33,8 +33,8 @@
 // offsets where each class keeps it are learnt at runtime and logged.
 //
 // In first person the gyro writes the view's own sources (constants below): on foot the body's yaw and the look node's
-// pitch; seated in a vehicle, only with a weapon drawn, the look node's yaw and pitch (off while driving). The vehicles' third-person cameras aren't matched yet (the
-// view counts as a cinematic there), and nothing turns in cinematics. The look node is written from the game thread while the animation graph runs on worker
+// pitch; seated in a vehicle, only with a weapon drawn, the look node's yaw and pitch (off while driving). In the vehicles'
+// third-person camera, also only with a weapon drawn, it writes that camera's own yaw and pitch. Nothing turns in cinematics. The look node is written from the game thread while the animation graph runs on worker
 // threads, so a frame's turn can rarely be lost to the game's own update of it.
 #include "red.hpp"
 
@@ -171,6 +171,7 @@ constexpr uint32_t kWeaponDrawnView = 4;
 // the type's address with bit 0 set when the value is inline, 0 when never set, then the value) and its own name at +0xD0.
 constexpr uintptr_t kSystemBlackboards = 0x48, kBoardFields = 0x48, kBoardValues = 0x58, kBoardName = 0xD0;
 constexpr uint32_t kMaxBoardFields = 64;
+constexpr ULONGLONG kUnknownCameraMs = 15000;  // an active camera not recognised for this long: not found
 constexpr int kBoardRetryFrames = 120;  // between searches for the blackboards while one isn't there
 constexpr uint64_t kOverlayBoards[] = {h("UI_QuickSlotsData"), h("UIGameData"), h("UI_ComDevice")};
 struct OverlayFlag {
@@ -185,6 +186,22 @@ constexpr OverlayFlag kOverlayFlags[] = {
     {2, h("ContactsActive"), "phone contacts"},
     {2, h("SmsMessengerActive"), "phone messages"},
 };
+// Seated, the FPP camera recentres the look by itself: after +0x3FC seconds without camera input (counted at +0x404; the gyro's
+// writes aren't input) it sends its animation graph `input_reset_speed` = +0x3F8, and any input sends 0 (MODLOG 2026-12-23).
+constexpr uintptr_t kFppRecentreSpeed = 0x3F8, kFppRecentreDelay = 0x3FC, kFppIdleTime = 0x404;
+
+// vehicleTPPCameraComponent (not reflected; 2.51, matched against the camera while driving, and the code that adds the
+// stick to them): the pitch grows downwards and stays within its limits; the yaw grows to the left (-180 to 180) from a
+// direction the game moves. kTppOrientation is the resulting world orientation. Stick input also zeroes the idle time and
+// the recentring's progress: the game recentres the view once the idle time passes the vehicle's delay (2.9 s). The two
+// look-back flags are set while looking back; kTppAiming goes from 0 to 1 while aiming with a weapon.
+constexpr uintptr_t kTppVehicle = 0x320, kTppOrientation = 0x3B0, kTppPitch = 0x400, kTppYaw = 0x404;
+constexpr uintptr_t kTppIdleTime = 0x4D0, kTppRecentred = 0x500, kTppLookBack = 0x504, kTppLookBackEnding = 0x507;
+constexpr uintptr_t kTppPitchMin = 0x538, kTppPitchMax = 0x53C, kTppAiming = 0x278;
+constexpr uintptr_t kVehicleRecentreDelay = 0x5BC;  // vehicleBaseObject
+constexpr float kTppRecentreDelay = 2.9f;           // when it can't be read
+// apply_tpp: a turn is deliberate from this many degrees, net, over about the fade time (some 5 degrees a second).
+constexpr double kTppDeliberateTurn = 1.5, kTppTurnFadeMs = 300;
 constexpr int kSeatedNudgeFrames = 6;   // stick frames shown when a weapon is drawn in the seat
 constexpr float kSeatedNudge = 0.2f;    // their deflection, alternating sides
 constexpr float kRecentreMinYaw = 3, kRecentreStep = 0.15f;  // the look yaw going back to 0 on its own (degrees/frame)
@@ -194,6 +211,7 @@ constexpr float kLookYawLimit = 177.5f;
 constexpr double kPi = 3.14159265358979323846;
 
 uintptr_t g_base = 0, g_end = 0;  // the exe's image
+std::atomic<bool> g_engine_missing{false};    // the address lookup failed: no scene in this session
 std::atomic<uintptr_t> g_engine_global{0};  // address of the CGameEngine* global, 0 until resolved (or never)
 
 bool in_exe(uintptr_t p) { return p >= g_base && p < g_end; }
@@ -331,6 +349,7 @@ DWORD WINAPI resolve_thread(void* param) {
         log("red: CGameEngine global at %s (address file)", mem::module_offset(g_base + rva).c_str());
     }
     delete path;
+    if (!g_engine_global) g_engine_missing = true;
     return 0;
 }
 
@@ -552,11 +571,12 @@ public:
         } else {
             delete param;
             log("red: can't start the address lookup (error %lu): no scene (gyro as right stick)", GetLastError());
+            g_engine_missing = true;
         }
     }
 
     std::vector<ViewInfo> views() const override {
-        return {{1, "On foot", 0, true}, {2, "Car", 1, true}, {3, "Motorcycle", 1, true},
+        return {{1, "On foot", 0, true}, {2, "Vehicle 3rd person aim", 1, true},
                 {4, "On foot (weapon drawn)", 1, true}};
     }
 
@@ -584,21 +604,23 @@ public:
         }
         switch (kind) {
             case Kind::Cinematic: f.view_id = 0; break;
-            case Kind::Car: f.view_id = 2; break;
-            case Kind::Motorcycle: f.view_id = 3; break;
+            case Kind::Car:
+            case Kind::Motorcycle: f.view_id = 2; break;
             default: f.view_id = 1; break;  // on foot, or not identified (yet)
         }
         // On foot with a weapon in hand: a view of its own, which inherits the on-foot one. A player can then give the
         // gyro its own activation there (e.g. off on the empty-handed view, held or always on here). Nothing changes
         // until that view is configured: an inherited view has the on-foot settings.
         if (kind == Kind::OnFoot && on_foot_weapon_drawn()) f.view_id = kWeaponDrawnView;
-        // In first person (on foot, or seated in a vehicle) the gyro writes the view's sources; in the vehicles' third
-        // person cameras (not found yet) it is the right stick.
-        const std::string why = fpp_ ? resolve_sources() : std::string("not in first person");
+        // In first person (on foot, or seated in a vehicle) and in the vehicles' third-person camera the gyro writes the
+        // view's sources.
+        const std::string why = fpp_ ? resolve_sources() : tpp_ ? resolve_tpp() : std::string("not in first person");
         sources_ok_ = why.empty();
-        const std::string mode = !sources_ok_ ? why : other_ ? "other" : chair_ ? "chair" : seated_ ? "seated" : "on foot";
+        const std::string mode = !sources_ok_ ? why : tpp_ ? "third person" : other_ ? "other" : chair_ ? "chair" : seated_ ? "seated" : "on foot";
         if (mode != sources_why_) {
-            if (sources_ok_ && other_)
+            if (sources_ok_ && tpp_)
+                log("red: writing the view: the vehicle's third-person camera at %s", mem::module_offset(tpp_).c_str());
+            else if (sources_ok_ && other_)
                 log("red: writing the view: state not known, look yaw and pitch at %s (%.2f) within its limits",
                     mem::module_offset(look_).c_str(), look_pitch());
             else if (sources_ok_ && chair_)
@@ -612,6 +634,8 @@ public:
                     mem::module_offset(look_).c_str(), look_pitch());
             else if (fpp_)
                 log("red: can't write the first-person view (%s): gyro off", why.c_str());
+            else if (tpp_)
+                log("red: third-person vehicle camera: gyro off (%s)", why.c_str());
             sources_why_ = mode;
         }
         f.no_camera = !sources_ok_;
@@ -623,16 +647,17 @@ public:
         }
         // Seated in a vehicle (first person): no gyro and no stick fallback while driving; with a weapon drawn (aiming
         // from the seat) the look yaw and pitch are written, never the stick.
-        const bool drawn = fpp_ && seated_ && seated_weapon_drawn();
+        const bool drawn = fpp_ && seated_ && seated_weapon_drawn(fpp_);
         if (fpp_ && seated_ && drawn != logged_drawn_) {
             log("red: seated, weapon %s: gyro %s", drawn ? "drawn" : "holstered", drawn ? "on" : "off");
             logged_drawn_ = drawn;
             nudge_frames_ = drawn ? kSeatedNudgeFrames : 0;
         }
-        // Seated with a weapon drawn, the game recentres the look yaw past some angle until it sees the right stick,
-        // and again after the vehicle accelerates: show it a few frames of stick (alternating sides so the view doesn't
-        // turn) when the weapon is drawn and whenever the yaw starts going back to the centre on its own.
+        // Seated with a weapon drawn, the game never gets to recentre the look: its idle time is kept at 0. A recentring
+        // that had already started only stops with stick input: show the game a few frames of it (alternating sides so the
+        // view doesn't turn) when the weapon is drawn, and if the yaw still goes back to the centre on its own.
         if (drawn && sources_ok_) {
+            hold_recentre();
             float now = 0;
             if (rd(look_ + kLookYaw, now)) {
                 if (nudge_cooldown_ > 0) --nudge_cooldown_;
@@ -656,8 +681,8 @@ public:
             f.stick_nudge_x = (nudge_frames_ % 2) ? kSeatedNudge : -kSeatedNudge;
             --nudge_frames_;
         }
-        // The vehicles' third-person cameras: no sources found, and no gyro or stick fallback while driving.
-        if (!fpp_ && (kind == Kind::Car || kind == Kind::Motorcycle)) {
+        // The vehicles' third-person camera without a weapon drawn (or not written now): no gyro nor stick fallback.
+        if (tpp_ && !sources_ok_) {
             f.view_id = 0;
             f.no_camera = false;
         }
@@ -677,6 +702,11 @@ public:
             f.view_id = 0;
             f.no_camera = false;
         }
+        // Menus and loading have no camera yet: "camera not found" only when the game's global is missing, or when no camera
+        // has been recognised after a while of play (a game update moved something).
+        const ULONGLONG now_ms = GetTickCount64();
+        if (!active || cursor_ || kind != Kind::Unknown) unknown_since_ = now_ms;
+        f.no_camera_for_now = f.no_camera && !g_engine_missing && now_ms - unknown_since_ < kUnknownCameraMs;
         if (kind != Kind::Cinematic)
             if (auto z = zoom_fov()) f.zoom_fov = *z;
         // The weapon drawn view stands in for the on-foot (default) one, so the sensitivity profiles and the manual zoom
@@ -691,6 +721,13 @@ public:
     // Keeps the pitch within the FPP camera's limits (the look node clamps to its own, the same +-80 in 2.50).
     void limit_turn(double& pitch, double& yaw) override {
         if (!sources_ok_) return;
+        if (tpp_) {  // its pitch grows downwards
+            float now = 0, lo = 0, hi = 0;
+            if (!rd(tpp_ + kTppPitch, now) || !rd(tpp_ + kTppPitchMin, lo) || !rd(tpp_ + kTppPitchMax, hi)) return;
+            if (pitch > 0) pitch = std::fmax(0.0, std::fmin(pitch, double(now) - lo));
+            else pitch = std::fmin(0.0, std::fmax(pitch, double(now) - hi));
+            return;
+        }
         if (chair_ && yaw != 0) {
             float now = 0, left = 0, right = 0;  // the yaw grows to the left: a right turn lowers it, down to `right`
             if (rd(look_ + kLookYaw, now) && rd(fpp_ + kFppYawMaxLeft, left) && rd(fpp_ + kFppYawMaxRight, right) &&
@@ -716,6 +753,7 @@ public:
 
     bool apply(double pitch, double yaw) override {
         if (!sources_ok_) return false;
+        if (tpp_) return apply_tpp(pitch, yaw);
         if (chair_ && node_frozen_) return true;  // the turn is dropped (note_node)
         bool ok = true;
         if (yaw != 0 && (seated_ || chair_)) {
@@ -759,7 +797,8 @@ public:
         if (cursor_) return "view=menu (cursor)";
         if (overlay_) return std::string("view=") + overlay_ + " (gyro off)";
         return std::string("view=") + kind_name(kind_) + active_desc_ +
-               (!sources_ok_ ? (fpp_ ? " (gyro off: " + sources_why_ + ")" : std::string(" (gyro as right stick)"))
+               (!sources_ok_ ? (fpp_ || tpp_ ? " (gyro off: " + sources_why_ + ")" : std::string(" (gyro as right stick)"))
+                : tpp_      ? std::string(" (weapon drawn: camera yaw + pitch)")
                 : other_    ? std::string(" (state not known: look yaw + pitch)")
                 : chair_    ? std::string(" (chair: look yaw + pitch)")
                 : seated_   ? std::string(" (seated: look yaw + pitch)")
@@ -817,9 +856,89 @@ private:
 
     // Seated with a weapon out: two FPP camera values (not reflected) that are 10 / 50 while driving and 0 with a
     // weapon drawn in the seat (sound-cued sampling, confirmed in game; MODLOG 2026-11-04).
-    bool seated_weapon_drawn() const {
+    static bool seated_weapon_drawn(uintptr_t fpp) {
         float a = 1, b = 1;
-        return rd(fpp_ + kFppSeatedCombatA, a) && rd(fpp_ + kFppSeatedCombatB, b) && a == 0 && b == 0;
+        return rd(fpp + kFppSeatedCombatA, a) && rd(fpp + kFppSeatedCombatB, b) && a == 0 && b == 0;
+    }
+
+    // The vehicles' third-person camera: "" when it can be written, else why not. Whether a weapon is drawn is read from the
+    // player's own (first-person) camera, which keeps those values up to date meanwhile.
+    std::string resolve_tpp() {
+        const uintptr_t owner = owner_of(tpp_);
+        if (!is_a(owner, h("PlayerPuppet"))) return "not the player's camera";
+        if (owner != tpp_owner_ || class_hash(tpp_player_camera_) != h("gameFPPCameraComponent")) {
+            tpp_player_camera_ = 0;
+            tpp_owner_ = owner;
+            each_handle(owner + kEntityComponents, 2048, [&](uintptr_t c) {
+                if (!tpp_player_camera_ && class_hash(c) == h("gameFPPCameraComponent")) tpp_player_camera_ = c;
+            });
+        }
+        uint32_t seated = 0;
+        if (!tpp_player_camera_ || !rd(tpp_player_camera_ + kFppSeated, seated)) return "the weapon state can't be read";
+        if (seated != 1 || !seated_weapon_drawn(tpp_player_camera_)) return "no weapon drawn";
+        float pitch = 0, yaw = 0, lo = 0, hi = 0, idle = 0, recentred = 0;
+        if (!rd(tpp_ + kTppPitch, pitch) || !rd(tpp_ + kTppYaw, yaw) || !rd(tpp_ + kTppPitchMin, lo) ||
+            !rd(tpp_ + kTppPitchMax, hi) || !rd(tpp_ + kTppIdleTime, idle) || !rd(tpp_ + kTppRecentred, recentred))
+            return "the camera can't be read";
+        if (!(lo >= -90 && lo < hi && hi <= 90 && pitch >= lo - 1 && pitch <= hi + 1 && fabs(yaw) <= 181 && idle >= 0 &&
+              recentred >= 0 && recentred <= 1))
+            return "the camera's angles aren't where expected";
+        // Once per camera, against the orientation the game made of them (a frame older than a stick turn at most).
+        if (tpp_ != trusted_tpp_) {
+            double camera_pitch, camera_yaw;
+            angles(active_.q, camera_pitch, camera_yaw);
+            if (!(fabs(camera_pitch + pitch) < 3)) return "the camera's pitch isn't where expected";
+            trusted_tpp_ = tpp_;
+        }
+        return "";
+    }
+
+    // The gyro's turn, as the game adds the stick's. The game's recentring while driving stays, except while the player aims
+    // with the gyro: with the aim button held, any turn restarts the time to the recentring; without it only a deliberate
+    // one does, not the hands' tremor. Once the recentring is under way, the tremor isn't written either: it would shift the
+    // view the game is bringing back.
+    bool apply_tpp(double pitch, double yaw) {
+        uint8_t back = 0, ending = 0;
+        float p = 0, y = 0, aiming = 0, idle = 0, delay = 0;
+        if (!rd(tpp_ + kTppLookBack, back) || !rd(tpp_ + kTppLookBackEnding, ending) || !rd(tpp_ + kTppPitch, p) ||
+            !rd(tpp_ + kTppYaw, y) || !rd(tpp_ + kTppAiming, aiming) || !rd(tpp_ + kTppIdleTime, idle))
+            return false;
+        if (back || ending) return true;  // looking back: the turn is dropped
+        // The net turn of the last moments (a tremor cancels itself out).
+        const ULONGLONG now = GetTickCount64();
+        const double fade = exp(-double(now - tpp_turned_at_) / kTppTurnFadeMs);
+        tpp_turned_at_ = now;
+        tpp_turn_[0] = tpp_turn_[0] * fade + pitch;
+        tpp_turn_[1] = tpp_turn_[1] * fade + yaw;
+        if (aiming > 0 || hypot(tpp_turn_[0], tpp_turn_[1]) >= kTppDeliberateTurn) {
+            const float zero = 0;
+            if (!store(tpp_ + kTppIdleTime, &zero, sizeof zero) || !store(tpp_ + kTppRecentred, &zero, sizeof zero)) return false;
+        } else {
+            const uintptr_t vehicle = rdp(tpp_ + kTppVehicle);
+            if (!rd(vehicle + kVehicleRecentreDelay, delay) || !(delay > 0 && delay <= 60)) delay = kTppRecentreDelay;
+            if (idle >= delay) return true;
+        }
+        p = float(p - pitch);
+        y = float(half_turn(y - yaw));
+        const bool ok = (pitch == 0 || store(tpp_ + kTppPitch, &p, sizeof p)) && (yaw == 0 || store(tpp_ + kTppYaw, &y, sizeof y));
+        if (ok) note_own_turn(fabs(yaw) + fabs(pitch));
+        return ok;
+    }
+
+    // Keeps the game's timer for recentring the seated look (constants above) from running out. Only while the values look
+    // like that timer.
+    void hold_recentre() {
+        float speed = 0, delay = 0, idle = 0;
+        const bool ok = rd(fpp_ + kFppRecentreSpeed, speed) && rd(fpp_ + kFppRecentreDelay, delay) &&
+                        rd(fpp_ + kFppIdleTime, idle) && speed >= 0 && speed <= 1000 && delay > 0 && delay <= 60 && idle >= 0 &&
+                        idle < 1e6f;
+        const float zero = 0;
+        const bool held = ok && (idle == 0 || store(fpp_ + kFppIdleTime, &zero, sizeof zero));
+        const int state = held ? 1 : 0;
+        if (state == recentre_held_) return;
+        recentre_held_ = state;
+        if (held) log("red: seated aim: the game's recentring held off (speed %.1f after %.1f s without input)", speed, delay);
+        else log("red: seated aim: the game's recentring timer isn't where expected (%.2f %.2f %.2f)", speed, delay, idle);
     }
 
     // Finds the player's weapon slot (constants above): the entSlotComponent whose +0x07C and +0x0AC agree, cached per
@@ -1126,6 +1245,13 @@ private:
         double lo = 0, hi = 0;
     };
     uintptr_t orientation_offset(const Candidate& c, bool matched_last_frame = false) {
+        // Known for the vehicles' third-person camera. Learning took its local or parent orientation (+0xD0, +0xF0), which
+        // only match while it looks straight ahead: the view read as a cinematic everywhere else.
+        if (c.cls == h("vehicleTPPCameraComponent")) {
+            float q[4];
+            const double least = matched_last_frame ? std::fmin(kContinueDot, dot_within(kContinueDegrees + own_turn())) : kSameDot;
+            return rd(c.component + kTppOrientation, q) && same_orientation(q, active_.q, least) ? kTppOrientation : 0;
+        }
         uintptr_t kept_off = 0;
         if (const auto it = orientation_at_.find(c.cls); it != orientation_at_.end()) {
             float q[4];
@@ -1235,6 +1361,7 @@ private:
         const bool fpp = hit && hit->cls == h("gameFPPCameraComponent");
         fpp_ = fpp ? hit->component : 0;
         fpp_owner_ = fpp ? hit->owner : 0;
+        tpp_ = hit && hit->cls == h("vehicleTPPCameraComponent") ? hit->component : 0;
         if (!hit) {
             active_desc_.clear();
             // Until some camera has matched once, an unmatched one is more likely a missing scan than a cinematic.
@@ -1244,7 +1371,7 @@ private:
         const auto vehicle_kind = [&](uintptr_t vehicle) {
             return is_a(vehicle, h("vehicleBikeBaseObject")) ? Kind::Motorcycle : Kind::Car;
         };
-        if (hit->cls == h("vehicleTPPCameraComponent")) return vehicle_kind(hit->owner);
+        if (tpp_) return vehicle_kind(rdp(tpp_ + kTppVehicle));
         if (hit->cls == h("gameFPPCameraComponent")) {
             if (!vehicle_camera) return Kind::OnFoot;
             // First person in a vehicle: the vehicle whose camera is listed.
@@ -1274,10 +1401,16 @@ private:
     // The on-foot sources: the active FPP camera and its owner, the player's mover, the body and the look node state.
     uintptr_t fpp_ = 0, fpp_owner_ = 0, mover_ = 0, mover_owner_ = 0, body_ = 0, look_ = 0;
     uintptr_t trusted_body_ = 0, trusted_look_ = 0, trusted_seated_look_ = 0;
+    // The vehicles' third-person camera while active, its player and that player's own camera (resolve_tpp).
+    uintptr_t tpp_ = 0, tpp_owner_ = 0, tpp_player_camera_ = 0, trusted_tpp_ = 0;
+    double tpp_turn_[2] = {};  // apply_tpp: the recent net turn, pitch and yaw
+    ULONGLONG tpp_turned_at_ = 0;
     uintptr_t slot_ = 0, slot_owner_ = 0;                  // the player's weapon slot (weapon_slot_state)
     bool weapon_drawn_ = false, weapon_readable_ = false;  // on foot: the weapon state last logged
     bool logged_drawn_ = false;
     int nudge_frames_ = 0, nudge_cooldown_ = 0, recentre_logs_ = 0;
+    ULONGLONG unknown_since_ = 0;  // read_frame: since when a camera is active that isn't recognised
+    int recentre_held_ = -1;  // hold_recentre: the last result logged
     float last_yaw_ = 0;
     bool have_last_yaw_ = false;
     bool seated_ = false;  // seated in a vehicle in first person: the look node turns the head  // sources whose values matched the camera once

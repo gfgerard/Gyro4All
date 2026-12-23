@@ -15,6 +15,47 @@ or gyro to stick.
 - Verified in Mafia II (Steam, ReShade, Steam Controller 28DE:1302 through Steam Input): the user sees the panel again and the
   gyro works; the log says `is D3D11`, `D3D11 renderer ready ... (feature level B000)`. Call of Juarez (DX10) not run again.
 
+## 2026-12-23: Cyberpunk 2077: gyro in the vehicles' third-person camera, weapon drawn only
+
+- `vehicleTPPCameraComponent` (camera system `+0x48`, 2.51). Recorded read-only at 30 Hz in a car (`games/Cyberpunk2077/tpp_sampler.py`,
+  `tpp_check.py`), then read in the exe:
+  - `+0x3B0` its world orientation (within 0.05 degrees of the active camera in 3000 samples). `+0xD0`/`+0xF0`, which the learning
+    kept, only match while it looks straight ahead: the view read as `cinematic` the rest of the time.
+  - `+0x400` pitch, down positive, limits `+0x538`/`+0x53C` (-28/80). `+0x404` yaw, left positive, relative to the direction `+0x4F0`.
+  - `+0x4D0` time without input, `+0x500` the recentring's progress (0 to 1). `+0x504`..`+0x507` looking back. `+0x278` 0 to 1 with a
+    1.5x zoom, only with a weapon out: taken as aiming.
+  - `+0x320` handle to the vehicle; its `+0x5BC` is the recentring's delay (2.9 s). The component's owner is the PlayerPuppet, not the
+    vehicle, so motorcycles were taken for cars.
+- Stick input goes in at `exe+0x265f4a0`: yaw added, pitch subtracted and clamped, `+0x4D0` and `+0x500` zeroed. `exe+0x265f770` makes
+  the camera from them and recentres once the vehicle's delay has passed.
+- Weapon drawn: `+0x454`/`+0x460` of the player's FPP camera, as in the first-person seat: 0 in all samples with the weapon slot at 3,
+  not 0 in all with it at 2 (in a vehicle 3 is a weapon out; on foot 3 is empty hands).
+- `red_engine.cpp`: the gyro writes the same fields, in one view, `Vehicle 3rd person aim` (id 2, was Car; Motorcycle, id 3, removed); off without a weapon drawn or looking back. The
+  game's recentring stays while driving: a gyro turn restarts its time only while aiming (`+0x278`) or when the turn is deliberate
+  (1.5 degrees net in about 0.3 s, a guess to tune).
+- In game, in a car (log, build before the views were merged): recognised at once, on and off with the weapon, turns applied, and the
+  aiming zoom (camera system `+0x53C`, up to 1.49x) reached the zoom compensation. **Not confirmed**: whether the recentring behaves
+  as intended, motorcycles, the merged view.
+
+## 2026-12-23: Cyberpunk 2077: the seated view's recentring held off at its timer
+
+- Aiming from a vehicle seat in first person, the look yaw went back to 0 every ~1.5 s: the stick nudge (2026-11-04) only reacted
+  once it had started, after losing up to tens of degrees.
+- **Cause** (static, 2.51 `exe+0x20f38b0`, called from the FPP camera's input function `exe+0x20ef960`): with `headingLocked`
+  (`+0x3F6`), a speed `+0x3F8` above 0, the flag `+0x408` and no camera input this frame, `+0x404` adds up the time; at `+0x3FC`
+  seconds it sends the animation graph the input `input_reset_speed` = `+0x3F8`. Any input zeroes `+0x404` and sends 0. The gyro
+  writes the look node, so for the game there is no input.
+- **Measured** (read-only recording, 60 Hz): speed 3.0 in the seat, delay 1.0 s driving and 1.5 s with a weapon drawn; from the
+  moment the timer runs out the yaw decays by 3.02 per second (median of 192 samples).
+- **Fix** (`red_engine.cpp`, `hold_recentre`): `+0x404` written to 0 every frame while seated with a weapon drawn. The nudge stays for
+  a recentring already started when the weapon is drawn (the graph keeps its last speed until there is input) and as a safety net.
+- Not the cause: `+0x454`/`+0x460` and `+0x444..+0x450` only soften the look near its limits; `resetYawSpeed` of the node's inputs
+  (FPP `+0x360`, `+0x78`) stays 0 meanwhile.
+- Also fixed: with `StickFallback=0` the "camera wasn't found" notice came up at every start, in the menu. The module now sets
+  `no_camera_for_now`, except when the address lookup fails or an active camera isn't recognised for 15 s of play.
+- Builds, unit tests pass. In game, aiming from the car seat no longer recentres (no log of that session was kept); the notice
+  no longer comes up at start (log). Tool: `games/Cyberpunk2077/recentre_sampler.py`.
+
 ## 2026-12-22: Cyberpunk 2077: the weapon wheel and pop-ups through the game's blackboards
 
 - The game's blackboards can be read by name. `gameBlackboardSystem` (a game system) `+0x48` = DynArray<Handle<blackboard>> (90 of
