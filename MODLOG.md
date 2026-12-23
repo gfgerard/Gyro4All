@@ -3,6 +3,15 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-23: Gyro4All Manager: games of the new Epic launcher
+
+- The Epic Games Launcher rewritten in 2026 (seen: 0.139.0, per user in `%LOCALAPPDATA%\Epic Games\Launcher`) writes no
+  `Manifests\*.item` or `LauncherInstalled.dat` entry for what it installs, so those games weren't listed. It writes
+  `HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\EpicGames-<AppName>` (`DisplayName`, `InstallLocation`,
+  `EpicAppId` = `namespace:item:AppName`), now read by `Core/Stores.cs`. Games installed with the former launcher have no such
+  key but keep their `.item`: both are read. The launcher's own list is
+  `%LOCALAPPDATA%\com.epicgames.eglv2\installations.jsonl` (append-only, without the games' names): not used.
+
 ## 2026-12-22: Mafia II: Definitive Edition: F10 opened a panel that didn't show (since v1.16.0)
 
 - Symptom (Steam, with ReShade as `dxgi.dll`): the gyro works, F10 is received and the log says `panel open`, nothing on

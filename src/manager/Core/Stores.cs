@@ -140,6 +140,13 @@ public sealed class Scanner(Catalog catalog, ManagerSettings settings)
 
     void Epic()
     {
+        // The launcher rewritten in 2026 writes no .item for what it installs, only its entry in Windows' list of apps. The games of the
+        // former one keep their .item.
+        EachKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", (name, key) =>
+        {
+            var id = Value(key, "EpicAppId");  // namespace:item:AppName
+            if (name.StartsWith("EpicGames-") && id.Length > 0) Add(Value(key, "DisplayName"), "Epic", Value(key, "InstallLocation"), EpicLink(id), id.Split(':')[^1]);
+        }, RegistryHive.CurrentUser);
         var manifests = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Epic", "EpicGamesLauncher", "Data", "Manifests");
         if (!Directory.Exists(manifests)) return;
         EachRecord(manifests, "*.item", file =>
@@ -147,8 +154,10 @@ public sealed class Scanner(Catalog catalog, ManagerSettings settings)
             using var item = JsonDocument.Parse(File.ReadAllText(file));
             string Value(string key) => item.RootElement.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
             var app = Value("AppName");
-            Add(Value("DisplayName"), "Epic", Value("InstallLocation"), app.Length > 0 ? $"com.epicgames.launcher://apps/{Uri.EscapeDataString(app)}?action=launch&silent=true" : "", app);
+            Add(Value("DisplayName"), "Epic", Value("InstallLocation"), app.Length > 0 ? EpicLink(app) : "", app);
         });
+
+        static string EpicLink(string id) => $"com.epicgames.launcher://apps/{Uri.EscapeDataString(id)}?action=launch&silent=true";
     }
 
     void Gog() => EachKey(@"SOFTWARE\GOG.com\Games", (id, key) =>
@@ -223,10 +232,10 @@ public sealed class Scanner(Catalog catalog, ManagerSettings settings)
         }
     }
 
-    static void EachKey(string path, Action<string, RegistryKey> visit)
+    static void EachKey(string path, Action<string, RegistryKey> visit, RegistryHive hive = RegistryHive.LocalMachine)
     {
-        using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32);
-        using var root = machine.OpenSubKey(path);
+        using var hiveKey = RegistryKey.OpenBaseKey(hive, RegistryView.Registry32);
+        using var root = hiveKey.OpenSubKey(path);
         foreach (var name in root?.GetSubKeyNames() ?? [])
         {
             using var key = root!.OpenSubKey(name);
