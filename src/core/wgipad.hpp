@@ -4,13 +4,13 @@
 
 #pragma once
 // The game's Windows.Gaming.Input reads (Gamepad and RawGameController GetCurrentReading): GyroLib's Start + Back panel
-// shortcut kept from them (menu_chord_filter.hpp). Unity 6 reads its gamepads this way, and SDL's WGI driver. Only once
+// shortcut kept from them (menu_chord_filter.hpp), and an idle controller while the panel has it. Unity 6 reads its gamepads this way, and SDL's WGI driver. Only once
 // the game has loaded Windows.Gaming.Input.dll; the classes' vtables are found on a worker thread of Gyro4All's own (its
 // own Windows Runtime apartment, never the game thread's) as soon as a controller is connected.
 
 namespace gyro4all::wgipad {
 
-// Game thread, once per frame: whether the shortcut can open the panel.
-void frame(bool menu_chord);
+// Game thread, once per frame: whether the shortcut can open the panel, and whether the panel has the controller.
+void frame(bool menu_chord, bool neutral);
 
 }  // namespace gyro4all::wgipad

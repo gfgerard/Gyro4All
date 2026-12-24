@@ -323,8 +323,8 @@ private:
         const std::string scene = owner ? call_text(owner, "get_scene_file_path") : std::string();
         const Variant argument = Variant::object(camera);
         Variant path;
-        if (!scene.empty() && call(owner, "get_path_to", path, {&argument})) return scene + "::" + path.text();
-        return call_text(camera, "get_path");
+        if (!scene.empty() && call(owner, "get_path_to", path, {&argument})) return stable_path(scene + "::" + path.text());
+        return stable_path(call_text(camera, "get_path"));
     }
 
     void new_camera(ObjectId id) {
@@ -367,7 +367,7 @@ private:
         std::wstring unused;
         for (int i = 1; i <= kMaxCameras; ++i) {
             const std::wstring section = i == 1 ? L"Godot" : L"Godot." + std::to_wstring(i);
-            const std::string camera = settings::profile_string(section.c_str(), L"Camera");
+            const std::string camera = stable_path(settings::profile_string(section.c_str(), L"Camera"));
             if (camera == key_ || camera == narrow(wide(key_))) return section;
             if (camera.empty() && unused.empty()) unused = section;
         }
@@ -381,6 +381,10 @@ private:
         if (section.empty()) return;
         const std::wstring& path = settings::profile_path();
         CreateDirectoryW(path.substr(0, path.find_last_of(L"\\/")).c_str(), nullptr);
+        std::wstring text = wide(key_);
+        for (int axis = 0; axis < 2; ++axis) text += wide(targets_text(targets(axis)));
+        if (std::any_of(text.begin(), text.end(), [](wchar_t c) { return c > 127; }) && !settings::make_utf16(path))
+            log("godot: the profile couldn't be made UTF-16: this camera's names may not be recognised next time");
         WritePrivateProfileStringW(section.c_str(), L"Camera", wide(key_).c_str(), path.c_str());
         for (int axis = 0; axis < 2; ++axis)
             if (!view_.axis[axis].empty())

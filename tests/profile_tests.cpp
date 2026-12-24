@@ -7,6 +7,7 @@
 // stick_response.cpp), stick camera (stick_camera.cpp), sensor-time pacing (sensor_pacer.cpp), the Unity profile and
 // aim-camera verdict (unity_profile.cpp, unity_aim.hpp) and zoom compensation (zoom.hpp). Built with Gyro4All (target
 // gyro4all_tests); run with tools/test-gyro4all.sh.
+#include "settings.hpp"
 #include "camera_match.hpp"
 #include "com.hpp"
 #include "decima.hpp"
@@ -1692,6 +1693,27 @@ void test_split() {
     CHECK(tabs.size() == 1 && tabs[0] == "Clamp");
 }
 
+// A profile with names outside the system's code page keeps them, and what it already had.
+void test_make_utf16() {
+    const std::wstring path = temp_profile(L"utf16");
+    write_file(path, "; note\r\n[Gyro4All]\r\nXInput=0\r\n");
+    const wchar_t camera[] = L"res://\u73a9\u5bb6.tscn::\u5934/Camera3D";
+    for (int i = 0; i < 2; ++i) {  // twice: already UTF-16
+        CHECK(settings::make_utf16(path));
+        CHECK(WritePrivateProfileStringW(L"Godot", L"Camera", camera, path.c_str()));
+        wchar_t read[128] = {};
+        GetPrivateProfileStringW(L"Godot", L"Camera", L"", read, 128, path.c_str());
+        CHECK(std::wstring(read) == camera);
+        CHECK(GetPrivateProfileIntW(L"Gyro4All", L"XInput", 5, path.c_str()) == 0);
+    }
+    DeleteFileW(path.c_str());
+    CHECK(settings::make_utf16(path));  // no file yet
+    CHECK(WritePrivateProfileStringW(L"Godot", L"Camera", camera, path.c_str()));
+    wchar_t read[128] = {};
+    GetPrivateProfileStringW(L"Godot", L"Camera", L"", read, 128, path.c_str());
+    CHECK(std::wstring(read) == camera);
+}
+
 void test_godot_match() {
     using namespace gyro4all::godot;
     constexpr double rad = 3.14159265358979323846 / 180;
@@ -1713,6 +1735,13 @@ void test_godot_match() {
     CHECK(f.follows() && f.scale == -rad);
     f.add(Yaw, 0, 1);  // moved while the camera didn't
     CHECK(!f.follows());
+    // Godot's automatic names: the number changes between sessions.
+    CHECK(stable_path("/root/Main/@Camera3D@23") == "/root/Main/@Camera3D@*");
+    CHECK(stable_path("/root/@Node3D@7/Head/Camera3D") == "/root/@Node3D@*/Head/Camera3D");
+    CHECK(stable_path("res://a.tscn::@Node3D@7/@Camera3D@8") == "res://a.tscn::@Node3D@*/@Camera3D@*");
+    CHECK(stable_path(stable_path("/root/@Camera3D@23")) == "/root/@Camera3D@*");
+    CHECK(stable_path("res://me@home@2.tscn::Head/Camera3D2") == "res://me@home@2.tscn::Head/Camera3D2");
+    CHECK(stable_path("/root/@Odd@name/@") == "/root/@Odd@name/@" && stable_path("").empty());
     LookCheck menu, wrong;
     for (int i = 0; i < 100; ++i) CHECK(!menu.add(0, 5));  // only the value moves: no evidence
     for (int i = 0; i < 100; ++i) CHECK(!menu.add(5, 5));
@@ -3236,6 +3265,7 @@ void run_hooks_tests(int& checks, int& failed);  // hooks_tests.cpp
 
 int main() {
     test_godot_match();
+    test_make_utf16();
     test_menu_chord();
     test_menu_chord_filter();
     test_slot_set_aside();

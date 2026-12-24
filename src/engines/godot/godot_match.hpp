@@ -48,6 +48,23 @@ inline double follow_scale(int axis, double turned, double change) {
     return 0;
 }
 
+// A path without the numbers of Godot's automatic node names ("@Camera3D@23" -> "@Camera3D@*"): they count the nodes made
+// before, so they change between levels and sessions.
+inline std::string stable_path(const std::string& path) {
+    std::string out;
+    for (size_t i = 0; i < path.size();) {
+        const bool starts = path[i] == '@' && (i == 0 || path[i - 1] == '/' || path[i - 1] == ':');
+        const size_t end = std::min(path.find('/', i), path.size()), number = starts ? path.find('@', i + 1) : end;
+        if (starts && number + 1 < end && path.find_first_not_of("0123456789", number + 1) >= end) {
+            out.append(path, i, number + 1 - i).append("*");
+            i = end;
+        } else {
+            out += path[i++];
+        }
+    }
+    return out;
+}
+
 // Two snapshots in a row in the same scale: a value that follows the camera.
 struct Follower {
     static constexpr int kHits = 2;

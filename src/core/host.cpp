@@ -389,8 +389,13 @@ void mark_touch_sensors() {
 // physical identity. GyroLib's readers keep an association made by the host when they refresh their controllers.
 // Under a game's official Steam Input layout Steam makes no virtual pad: the second one is then the endpoint of the
 // game's own Steam Input ("Steam Input controller", The Last of Us Part II), joined the same way when it is the only one.
+// That endpoint may be another controller's (a DualSense through Steam Input beside the Steam Controller): the type Steam
+// gives it tells, legacy_steam::other_makers_pad.
 // Within one family of controllers (products), the real one has no Steam handle and the virtual one has one. Their IDs
 // can differ: Steam's virtual pad for a Steam Controller on Bluetooth (28DE:1303) reports the wired one's (28DE:1302).
+namespace legacy_steam {
+bool other_makers_pad();
+}
 void join_with_virtual_pad(gl_context* ctx, gl_sdl* reader, std::span<const std::uint16_t> products, const char* name) {
     uint64_t real = 0, virtual_pad = 0;
     int reals = 0, virtual_pads = 0, api_pads = 0, count = 0;
@@ -430,6 +435,7 @@ void join_with_virtual_pad(gl_context* ctx, gl_sdl* reader, std::span<const std:
         gl_endpoint e{};  // already another controller's (a Steam Deck next to a Steam Controller): left there
         if (gl_get_endpoint(ctx, i, &e) == GL_OK && e.connected && e.id != virtual_pad && e.physical_id == virtual_group) return;
     }
+    if (through_api && legacy_steam::other_makers_pad()) return;
     if (gl_associate_endpoint(ctx, virtual_pad, real_group) == GL_OK)
         log("gyro: %s joined with %s (one controller in the panel)",
             through_api ? "the game's Steam Input controller" : "Steam's virtual pad", name);
@@ -1393,6 +1399,34 @@ bool read_motion(uint64_t handle, MotionData* m) {
     }
 }
 
+using InputType_t = int(__cdecl*)(void* input, uint64_t handle);
+int input_type(InputType_t type, uint64_t handle) {
+    __try {
+        return type(g_input, handle);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_faulted = true;
+        return 0;
+    }
+}
+
+// Whether the only controller of the game's Steam Input is known to be no Valve one (ESteamInputType: 2-3 Xbox, 5-13
+// PlayStation, Switch and mobile). Unknown, generic and newer types say nothing: false, as when it can't be asked.
+bool other_makers_pad() {
+    uint64_t all[16] = {};
+    if (!g_input || !g_connected || connected(all) != 1) return false;
+    const HMODULE steam = GetModuleHandleW(L"" G4A_STEAM_API);
+    const auto type = steam ? reinterpret_cast<InputType_t>(GetProcAddress(steam, "SteamAPI_ISteamInput_GetInputTypeForHandle"))
+                            : nullptr;
+    if (!type) return false;
+    const int kind = input_type(type, all[0]);
+    const bool other = kind == 2 || kind == 3 || (kind >= 5 && kind <= 13);
+    static int logged = -1;
+    if (std::exchange(logged, kind) != kind)
+        log("gyro: the game's Steam Input controller is of type %d: %s", kind,
+            other ? "another maker's, not joined with the Valve one" : "may be the Valve one");
+    return other;
+}
+
 uint32_t GL_CALL handles(void*, uint64_t* out, uint32_t capacity) {
     uint64_t all[16] = {};  // STEAM_INPUT_MAX_COUNT
     const int n = std::clamp(connected(all), 0, 16);
@@ -2269,7 +2303,7 @@ void frame() {
         nativepad::set_menu_chord(shortcut);
         dinputpad::set_menu_chord(shortcut);
         legacy_steam::g_chord_enabled.store(shortcut, std::memory_order_relaxed);
-        wgipad::frame(shortcut);
+        wgipad::frame(shortcut, neutral);
     }
     const bool real_buttons = xinput::set_buttons(pad, buttons.hide, buttons.tap);
     const bool native_buttons = nativepad::set_buttons(buttons.hide, buttons.tap);

@@ -419,8 +419,14 @@ HRESULT STDMETHODCALLTYPE hk_get_data(void* device, DWORD object_size, LPDIDEVIC
     }
     note_read(*pad, "GetDeviceData");
     if (SUCCEEDED(hr) && data) note_call(*pad, false, caller, data, object_size);
-    if (SUCCEEDED(hr) && count && !(flags & DIGDD_PEEK) && g_neutral.load(std::memory_order_relaxed)) *count = 0;
-    else if (SUCCEEDED(hr) && data && count && !(flags & DIGDD_PEEK)) {
+    if (SUCCEEDED(hr) && count && !(flags & DIGDD_PEEK) && g_neutral.load(std::memory_order_relaxed)) {
+        *count = 0;
+        // The releases of Start and Back are dropped with the rest: the filter starts again with both up. data_shown stays:
+        // a press the game was given gets its release on the first read after the panel.
+        std::lock_guard lock(pad->mutex);
+        pad->chord = {};
+        pad->data_down = 0;
+    } else if (SUCCEEDED(hr) && data && count && !(flags & DIGDD_PEEK)) {
         std::lock_guard lock(pad->mutex);
         filter_chord_data(*pad, object_size, data, *count, capacity);
     }

@@ -23,9 +23,10 @@
 //
 // The wagon's Gatling gun has its own camera, not an orbit one: an object named "Gatling_Camera" (vtable exe+0x1c58d18)
 // that keeps the yaw at +0x40 and copies of the pitch (+0x90) and of its position (+0x100). The pitch it reads is a
-// variable of the camera scripts' current state (see below). The gun's camera is shown while its position is the render
-// camera's (exe+0x22f8330); the gyro's turn is then written to those two values (radians; write tests, MODLOG
-// 2026-12-15).
+// variable of the camera scripts' current state (see below). The gyro's turn is written to those two values (radians; write
+// tests, MODLOG 2026-12-15) while the gun's scripted camera (also "Gatling_Camera", vtable exe+0x1cac890, update
+// exe+0x4245e0) updates. Its position is the render camera's (exe+0x22f8330) only at rest: in play the two part for a frame
+// or for many seconds (MODLOG 2026-12-24), so that match is only the second sign of the gun, kept with a margin.
 //
 // The game's cameras are scripted (CMX, `game\camera.rpf`): one object each, {vtable, name}, all updated through slot
 // +0x70 (list in MODLOG 2026-12-23). While one runs, +0xb8 points to the scripts' state: {previous, current, game}, each a
@@ -88,6 +89,8 @@ constexpr uintptr_t kWeaponWheel = 0x7b273df;
 constexpr uintptr_t kRenderEye = 0x22f8330;  // the render camera's world position
 // The Gatling gun's camera: its object and fields, and the arena it is searched in.
 constexpr uintptr_t kGatlingVtable = 0x1c58d18, kGatlingName = 0x150, kGatlingYaw = 0x40, kGatlingEye = 0x100;
+constexpr double kGatlingEnter = 0.05, kGatlingLeave = 1.0;  // from the render camera's position
+constexpr uintptr_t kGunVtable = 0x1cac890, kGunUpdate = 0x4245e0;  // the gun's scripted camera
 constexpr uintptr_t kArenaBegin = 0xe000000, kArenaEnd = 0x10000000;
 // The cover camera, and the camera scripts' state (see the header).
 constexpr uintptr_t kCoverVtable = 0x1cac410, kCoverUpdate = 0x41c3e0;
@@ -104,13 +107,15 @@ constexpr ULONGLONG kStuckMs = 30000;  // a weapon wheel "open" this long is a s
 constexpr float kUnzoomedFov = 55.517078f;  // vertical degrees, on foot
 
 using UpdateFn = uintptr_t (*)(void* camera, void* a2, void* a3, void* a4);
-UpdateFn g_original = nullptr, g_cover_original = nullptr;
+UpdateFn g_original = nullptr, g_cover_original = nullptr, g_gun_original = nullptr;
 uintptr_t g_base = 0;
 Engine::FrameFn g_frame = nullptr;  // the core's gyro frame (Engine::extra_frames)
 
 // The gyro's whole turn so far (radians; yaw turns right, pitch up), added by apply; the camera takes what it hasn't.
 std::atomic<double> g_total_yaw{0}, g_total_pitch{0};
 std::atomic<ULONGLONG> g_last_update{0};
+std::atomic<ULONGLONG> g_gun_update{0};  // the Gatling gun's scripted camera
+std::atomic<uint64_t> g_gun_updates{0};
 std::atomic<DWORD> g_hook_thread{0};
 std::atomic<uint64_t> g_updates{0}, g_turns{0};
 std::atomic<uintptr_t> g_script_state{0};  // the camera scripts' state, from the last camera updated
@@ -291,6 +296,15 @@ uintptr_t hooked_cover_update(void* camera, void* a2, void* a3, void* a4) {
     return g_cover_original(camera, a2, a3, a4);
 }
 
+// The gyro frame's own writes (RdrEngine::apply) turn the gun: here only the sign that its camera runs.
+uintptr_t hooked_gun_update(void* camera, void* a2, void* a3, void* a4) {
+    note_script_state(reinterpret_cast<uintptr_t>(camera));
+    g_gun_update = GetTickCount64();
+    g_gun_updates.fetch_add(1, std::memory_order_relaxed);
+    if (g_frame) g_frame();
+    return g_gun_original(camera, a2, a3, a4);
+}
+
 // The arena's addresses that hold `value` (8-byte aligned).
 std::vector<uintptr_t> arena_find(uintptr_t value) {
     std::vector<uintptr_t> found;
@@ -306,13 +320,21 @@ std::vector<uintptr_t> arena_find(uintptr_t value) {
 // The wagon Gatling gun's camera: the yaw is its own, the pitch is the scripts' current one.
 class Gatling {
 public:
-    // The gun's camera is the one rendered now.
-    bool shown() {
+    // The gun's camera is in use: its scripted camera runs, or its position is the render camera's.
+    bool shown(bool running) {
+        // Each time the gun is taken its object is looked for again: another gun, or a load, may have another one.
+        if (object_ && ((running && !running_) || !is_gun(object_))) {
+            object_ = 0;
+            next_search_ = 0;
+        }
+        running_ = running;
         if (!object_) search();
-        V3 eye{}, render{};
-        if (!object_ || !read3(object_ + kGatlingEye, eye) || !read3(g_base + kRenderEye, render)) return false;
-        const V3 d = eye - render;
-        return dot(d, d) < 0.05 * 0.05;
+        if (!object_ || running) {
+            matched_ = false;
+            return object_ != 0;
+        }
+        matched_ = distance(object_) < (matched_ ? kGatlingLeave : kGatlingEnter);
+        return matched_;
     }
 
     // Radians, yaw right.
@@ -325,20 +347,45 @@ public:
     }
 
 private:
+    static bool is_gun(uintptr_t at) {
+        uintptr_t vtable = 0;
+        char name[15] = {};
+        return mem::rd(at, vtable) && vtable == g_base + kGatlingVtable &&
+               mem::guarded_copy(name, at + kGatlingName, sizeof name) &&
+               std::memcmp(name, "Gatling_Camera", sizeof name) == 0;
+    }
+
+    // From the render camera's position.
+    static double distance(uintptr_t at) {
+        V3 eye{}, render{};
+        if (!read3(at + kGatlingEye, eye) || !read3(g_base + kRenderEye, render)) return HUGE_VAL;
+        const V3 d = eye - render;
+        return std::sqrt(dot(d, d));
+    }
+
+    // The gun's camera nearest to the render camera.
     void search() {
         const ULONGLONG now = GetTickCount64();
         if (now < next_search_) return;
         next_search_ = now + kSearchEveryMs;
+        int count = 0;
+        double nearest = 0;
         for (const uintptr_t found : arena_find(g_base + kGatlingVtable)) {
-            char name[15] = {};
-            if (!mem::guarded_copy(name, found + kGatlingName, sizeof name)) continue;
-            if (std::memcmp(name, "Gatling_Camera", sizeof name) != 0) continue;
-            object_ = found;
-            log("rdr: the Gatling gun's camera at exe+%#llx", static_cast<unsigned long long>(object_ - g_base));
-            return;
+            if (!is_gun(found)) continue;
+            const double d = distance(found);
+            if (count++ == 0 || d < nearest) {
+                object_ = found;
+                nearest = d;
+            }
         }
+        if (!object_ || object_ == logged_) return;
+        logged_ = object_;
+        log("rdr: the Gatling gun's camera at exe+%#llx (%d found, %.2f from the render camera)",
+            static_cast<unsigned long long>(object_ - g_base), count, nearest);
     }
 
+    uintptr_t logged_ = 0;
+    bool running_ = false, matched_ = false;
     uintptr_t object_ = 0;
     ULONGLONG next_search_ = 0;
 };
@@ -362,10 +409,19 @@ public:
         if (state_ == 0) install();
         ++frames_;
         const bool shown = state_ > 0 && GetTickCount64() - g_last_update.load() <= kIdleMs;
-        const bool turret = state_ > 0 && !shown && gatling_.shown();
+        const bool gun_runs = state_ > 0 && GetTickCount64() - g_gun_update.load() <= kIdleMs;
+        const bool gun = state_ > 0 && !shown && gatling_.shown(gun_runs);
+        // Without the scripts' pitch (no hooked camera has updated since the load) the gyro goes as right stick.
+        const bool turret = gun && script_variable(kCurrent, kPitchVar);
+        if (gun && !turret && !pitch_warned_) {
+            pitch_warned_ = true;
+            log("rdr: Gatling gun camera shown, but its pitch isn't known yet: gyro as right stick");
+        }
         if (turret != turret_) {
             turret_ = turret;
-            log("rdr: Gatling gun camera %s", turret ? "shown: the gyro turns it" : "left");
+            log("rdr: Gatling gun camera %s", !turret    ? "left"
+                                              : gun_runs ? "shown (it updates): the gyro turns it"
+                                                         : "shown (at the render camera): the gyro turns it");
         }
         if (shown != shown_) {
             shown_ = shown;
@@ -433,12 +489,13 @@ public:
     std::string status_scene() const override {
         if (state_ <= 0) return "view=default (rdr: no hook, gyro as right stick)";
         return "view=default rdr: " + std::to_string(g_updates.load()) + " camera updates, " +
-               std::to_string(g_turns.load()) + " turned by the gyro, " + std::to_string(turret_turns_) + " turret turns, " + std::to_string(frames_) + " gyro frames, fov " +
+               std::to_string(g_turns.load()) + " turned by the gyro, " + std::to_string(turret_turns_) + " turret turns, " +
+               std::to_string(g_gun_updates.load()) + " turret updates, " + std::to_string(frames_) + " gyro frames, fov " +
                std::to_string(fov_) + " of " + std::to_string(kUnzoomedFov);
     }
 
     void status_details() override {
-        g_updates = g_turns = 0;
+        g_updates = g_turns = g_gun_updates = 0;
         frames_ = turret_turns_ = 0;
     }
 
@@ -487,6 +544,14 @@ private:
             log("rdr: cover camera update hooked (vtable exe+%#llx)", static_cast<unsigned long long>(kCoverVtable));
         else
             log("rdr: cover camera not hooked (gyro as right stick there)");
+        uintptr_t gun = 0;
+        g_gun_original = reinterpret_cast<UpdateFn>(g_base + kGunUpdate);
+        if (mem::rd(g_base + kGunVtable + kUpdateSlot, gun) && gun == g_base + kGunUpdate &&
+            rtti::patch_slot(g_base + kGunVtable, int(kUpdateSlot / sizeof(void*)),
+                             reinterpret_cast<void*>(&hooked_gun_update)))
+            log("rdr: Gatling gun camera update hooked (vtable exe+%#llx)", static_cast<unsigned long long>(kGunVtable));
+        else
+            log("rdr: Gatling gun camera not hooked (known by its position only)");
     }
 
     int state_ = 0;  // 0 = not tried, 1 = hooked, -1 = no hook
@@ -494,7 +559,7 @@ private:
     bool wheel_ = false;  // the weapon wheel is open
     uint64_t frames_ = 0, turret_turns_ = 0;
     Gatling gatling_;
-    bool turret_ = false;
+    bool turret_ = false, pitch_warned_ = false;
     float fov_ = 0;
     ULONGLONG wheel_since_ = 0;
     bool wheel_stuck_ = false;

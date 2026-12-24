@@ -3,6 +3,48 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-24: RDR Gatling gun: the gyro flickered between the camera and the right stick (#214)
+
+- In the mission "Mexican Caesar" (Steam build, 1.18.0) the gun's camera went `shown` / `left` 1017 times, half of the `shown`
+  spells 8 ms or less, with gaps of up to 40 s in which no orbit or cover camera updated either. Each time the gyro moved
+  between the camera and the stick fallback (or nothing, with the fallback off).
+- Cause: the gun counted as in use only while its position (`+0x100`) was within 5 cm of the render camera's
+  (`exe+0x22f8330`), checked anew every gyro frame. The log has no distances, so why the two part isn't known (shake or a
+  frame's lag would explain the short gaps, not the long ones).
+- Fix: slot `+0x70` of the gun's scripted camera (vtable `exe+0x1cac890`, update `exe+0x4245e0`) is replaced, and the gun is in
+  use while it updates, as for the orbit and cover cameras. It also keeps the scripts' state current, for the pitch. The
+  position stays as a second sign: from 5 cm, kept up to 1 m.
+- The gun's object is looked for again each time that camera starts, taking the one nearest to the render camera: it was
+  searched once per session, the first found, though its address changes.
+- New log lines: `rdr: Gatling gun camera update hooked`, `shown (it updates)` or `shown (at the render camera)`, and
+  `N turret updates` in the status line (0 while on the gun: its scripted camera isn't this one).
+- Builds x64 and x86, unit tests pass. In game (Epic build, DualSense over USB without Steam Input): one `shown
+  (it updates)` and one `left` for 43 s on the gun, no change to the stick fallback meanwhile, and about 128 updates a second
+  of the scripted camera in the 22 s the status line covers.
+
+## 2026-12-24: Fixes from a code review: controller reads, Godot search, RDR Gatling gun
+
+- XInput (`xinput.cpp`): `filter_chord` hides or gives back Start/Back as time passes, with the same `dwPacketNumber`, and games
+  that skip a number they have seen (SDL's XInput reader) lost the press. Each change of the filter's answer now adds to the
+  translated controller's packet number.
+- XInput (`pending_slot`, DOOM Eternal): a flight stick or pedals kept an idle controller connected all session. After 5 s
+  of frames without a controller of GyroLib's, the slot is no longer answered; a pad plugged in later is still shown.
+- Windows.Gaming.Input (`wgipad.cpp`): reads are idle while the panel has the controller. `RawGameController` axes have no known
+  layout: they go back to their last reading at rest (each near 0.5 or 0), and stay as they are if none was seen.
+- Buffered DirectInput (`dinputpad.cpp`): the events dropped under the panel left `data_down` and the filter with Start and Back
+  held. Both start again there; `data_shown` stays, so a press the game was given still gets its release.
+- Steam Controller joined through the game's own Steam Input: not when `GetInputTypeForHandle` gives another maker's type
+  (2, 3, 5 to 13). GyroLib names every such endpoint "Steam Input controller", so the name tells nothing. Unknown types
+  still join.
+- Godot search (`godot_search.cpp`): it ends when the 6 test rounds of the missing axis are used up, or after 12 scans in which
+  nothing followed the camera (`godot: search: ...: given up for this camera`). It stops the gyro at most 30 times
+  between test rounds, and while a test waits for the camera to rest it only stops it 0.6 s at a time.
+- Godot profiles: `WritePrivateProfileStringW` turns names outside the system's code page into `?`. `settings::make_utf16`
+  makes the profile UTF-16 first, keeping what it had. `stable_path` writes automatic names as `@Camera3D@*`, also when comparing with
+  keys saved before.
+- RDR Gatling gun: turned directly only while the scripts' pitch variable resolves; until then the gyro goes as right stick, with a log line.
+- Builds x64 and x86, unit tests pass (`stable_path`, `make_utf16` added). Not tested in any game.
+
 ## 2026-12-24: Gyro4All Manager: faster start and scan, Linux paths
 
 - `DirectoryInfo.LinkTarget` opens every folder: half of a warm scan (152 ms for 6106 folders, 0.3 ms for `Attributes`).

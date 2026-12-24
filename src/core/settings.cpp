@@ -307,6 +307,35 @@ void set_string(const wchar_t* key, const wchar_t* value) {
     }
 }
 
+bool make_utf16(const std::wstring& path) {
+    std::string bytes;
+    if (GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES) {
+        std::ifstream in(path.c_str(), std::ios::binary);
+        if (!in) return false;
+        bytes.assign(std::istreambuf_iterator<char>(in), {});
+        if (in.bad()) return false;
+        if (bytes.starts_with("\xFF\xFE")) return true;
+    }
+    std::wstring text(1, wchar_t(0xFEFF));
+    if (!bytes.empty()) {
+        const int n = MultiByteToWideChar(CP_ACP, 0, bytes.data(), int(bytes.size()), nullptr, 0);
+        if (n <= 0) return false;
+        text.resize(size_t(n) + 1);
+        MultiByteToWideChar(CP_ACP, 0, bytes.data(), int(bytes.size()), text.data() + 1, n);
+    }
+    const std::wstring temp = path + L".tmp";
+    bool written = false;
+    {
+        std::ofstream out(temp.c_str(), std::ios::binary | std::ios::trunc);
+        out.write(reinterpret_cast<const char*>(text.data()), std::streamsize(text.size() * sizeof(wchar_t)));
+        out.close();
+        written = !out.fail();
+    }
+    if (written && MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
+    DeleteFileW(temp.c_str());
+    return false;
+}
+
 std::string profile_setting(const wchar_t* key) {
     std::wstring value;
     return read(g_profile_path, key, value) ? narrow(value) : std::string{};
