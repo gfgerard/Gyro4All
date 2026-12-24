@@ -4,23 +4,24 @@ This file provides guidance to AI code agents when working with code in this rep
 
 ## Project
 
-Gyro4All (formerly GyroUE; renamed in 0.9.0) is a gyro-aiming mod for PC games, today Unreal Engine (UE4/UE5) ones:
+Gyro4All (formerly GyroUE; renamed in 0.9.0) is a gyro-aiming mod for PC games on many engines (Unreal, Unity, Godot, RE Engine,
+REDengine and others, one folder each in `src/engines/`):
 DualSense (and other SDL-supported pads) motion sensors turn the in-game camera, with no per-game code in the common
 case. Older MODLOG entries and files from users still say GyroUE: Gyro4All migrates an old `GyroUE\` folder on its
 first start and still reads `[GyroUE]` INI sections (`src/core/settings.cpp`). How it works today:
 - gyro math and controller input come from **GyroLib** (https://github.com/lud-berthe/GyroLib, MIT;
   reviewed at v1.2.2, now pinned to **1.5.0** in `tools/gyrolib-sdk.sh`); we write the engine side;
 - Gyro4All is a **standalone system-DLL proxy** (`winmm.dll`, which also exports all of `version.dll` and can
-  be renamed to it) with its own Unreal reflection reader. It needs no UE4SS: UE4SS was only the loader of
+  be renamed to it) with its own reader for each engine. It needs no UE4SS: UE4SS was only the loader of
   the first prototype (MODLOG 2026-10-08) and is not used or shipped;
-- most UE games turn the camera through the reflected `PlayerController.ControlRotation`, so the generic
+- Unreal: most games turn the camera through the reflected `PlayerController.ControlRotation`, so the generic
   view needs no profile;
-- per-game differences (custom cameras, vehicles, auto-recentering) go in small per-game INI profiles
+- Unreal: per-game differences (custom cameras, vehicles, auto-recentering) go in small per-game INI profiles
   (`profiles/<exe stem>.ini`), not code. The camera probe (`Probe=1`) finds and writes them.
 - The code is split into an engine-neutral **core** (`src/core/`: loader, hooks, GyroLib wiring, XInput
   translation, native pad handling, overlay, notices, settings, the per-frame host) and one **engine module**
-  per game engine (`src/engines/<engine>/`, today only `unrealEngine/`), behind the `Engine` interface
-  (`src/core/engine.hpp`). Only `src/engines/unrealEngine/` knows Unreal. All modules are linked into the one
+  per game engine (`src/engines/<engine>/`), behind the `Engine` interface
+  (`src/core/engine.hpp`). Only the modules know an engine. The modules of each build (x64, x86) are linked into its one
   `winmm.dll`; the engine is picked per game at startup (detection, or `Engine=` in `Gyro4All.ini`).
 
 Read these first:
@@ -71,7 +72,7 @@ DualSense --HID--> SDL3 (inside gyrolib.dll)
           --> GyroLib: calibration, gravity fusion, gyro space, smoothing, curves, activation,
                        views (contexts), flick stick, settings panel
           --> gl_update(now, host_state, view) -> out.yaw_degrees / out.pitch_degrees
-          --> Gyro4All (winmm.dll proxy), on the game thread once per frame (end of the PeekMessageW pump):
+          --> Gyro4All (winmm.dll proxy), on the game thread once per frame (end of the message pump, or the engine's own hook):
               core (src/core/): GyroLib, gate (focus, pause, cursor, view), XInput / native pad, status
               engine module (src/engines/<engine>/, through Engine): the rest; for Unreal (unrealEngine/):
                 engine  <- GUObjectArray / FNamePool found by shape, reflection layout detected at runtime
@@ -84,7 +85,8 @@ DualSense --HID--> SDL3 (inside gyrolib.dll)
 ```
 
 Key rules:
-- All GyroLib calls on **one owner thread**: the game thread, from the `PeekMessageW` hook (`dllmain.cpp`).
+- All GyroLib calls on **one owner thread**, the game thread: the one that pumps window messages (`PeekMessageW` and
+  `PeekMessageA` hooks, `dllmain.cpp`), or the one an engine module runs the frame on (`Engine::frame_source`).
   The `gl_context` is created lazily on the first frame (`core/host.cpp`, `start_gyro`), never in `DllMain`;
   `DllMain` only registers hooks and reads (or creates) `Gyro4All.ini` and the profile. Exception: the DX12
   panel's render calls run on Gyro4All's own render worker thread (`overlay.cpp`), because UE moves
@@ -110,7 +112,7 @@ Key rules:
   ported to 32-bit games, each layout from the pointer size, never x64 offsets; the rest get `engines/generic/`, the gyro
   as right-stick input). Unreal (UE4) and Unity are in it with their camera probes; keep their code building for both.
 - `src/core/`: engine-neutral (CMake object library `gyro_core`).
-  - `dllmain.cpp`: entry point, engine selection and the per-frame `PeekMessageW` hook. `proxy.cpp`/`proxy.def`:
+  - `dllmain.cpp`: entry point, engine selection and the per-frame `PeekMessageW` and `PeekMessageA` hooks. `proxy.cpp`/`proxy.def`:
     forwarding to the System32 DLL with the proxy's own name (`winmm.dll` or `version.dll`).
   - `engine.hpp`/`engine.cpp`: the `Engine` interface every engine module implements, and `select_engine`.
   - `host.cpp`: the per-frame logic: GyroLib, the gyro gate (focus, pause, cursor, view), XInput/native pad,
@@ -125,9 +127,11 @@ Key rules:
     header-only, unit-tested.
   - `xinput.cpp`: the SDL controller shown to the game as XInput. `nativepad.cpp`: the game's own
     PlayStation pad access (Sony's pad library), for `XInput=2` and native flick stick.
-  - `overlay.cpp`: GyroLib's DX12 settings panel. `notify.cpp`: on-screen notices (GDI); their texts in the panel's
+  - `overlay.cpp`: the hooks that draw the settings panel: GyroLib's own in DX12, `gyro4all.dll` (`src/panel/`) in the rest. `notify.cpp`: on-screen notices (GDI); their texts in the panel's
     languages are in `notice_text.hpp` (one row per notice, `notice::text<Id>(args)`), never a literal in `notify::show`. `deps.cpp`:
     Visual C++ runtime check before loading GyroLib. `log.cpp`, `perf.cpp`.
+- `src/panel/`: `gyro4all.dll`, loaded by `winmm.dll` when the panel is on: GyroLib's panel in DX9, DX10, DX11, Vulkan and
+  OpenGL games, and Gyro4All's own settings window (`settings_ui.cpp`, texts in `settings_text.hpp`) in those and DX12.
 - `src/engines/mgs4/`: Metal Gear Solid 4 (Master Collection), Konami's own engine (object library `gyro_mgs4`): the two
   aiming cameras' functions hooked through their RTTI vtables (`PL_PLG_CAM_TPS` slot 11, `PL_SUBCAM_NORMAL` slot 4),
   the gyro added to their angles. SteamStub exe: hooked on the first gyro frame.
@@ -161,7 +165,8 @@ Key rules:
 - `profiles/`: per-game INI profiles, `<exe stem>.ini` (format in `docs/ADVANCED.md`, "Game profiles").
 - `docs/`: user documentation, shipped in the release zip.
 - `games/<Game>/`: per-game modding plan (look for MODDING_PLAN.md) notes and scripts (git-ignored).
-- `third_party/`: the GyroLib SDK and MinHook (git-ignored; versions in MODLOG).
+- `third_party/`: the GyroLib SDKs, MinHook, ImGui and Vulkan-Headers (git-ignored; versions in `tools/fetch-deps.sh` and
+  `tools/gyrolib-sdk.sh`).
 - `tools/`: build, package, deploy, benchmark and test tools (see Tooling). Engine-specific debug and camera-finding
   tools go in `tools/<engine>/` (same names as `src/engines/`), each with a `README.md` of step-by-step instructions:
   `tools/reEngine/` (`tdbdump.py`, `camera_finder.lua`), `tools/unrealEngine/` and `tools/unity/` (the built-in camera probes),
@@ -200,7 +205,7 @@ Key rules:
 - `tests/`: unit tests of the parts that need no game (`profile_tests.cpp`, target `gyro4all_tests`, never shipped).
 - `bench/`: benchmark method and results.
 - `build/release/`: installable release zips, `Gyro4All-v<version>.zip` (git-ignored, like all of `build/`).
-- In a game's `Binaries\Win64`: `winmm.dll` (or `version.dll`) and `Gyro4All\` with `gyrolib.dll`,
+- In a game's `Binaries\Win64`: `winmm.dll` (or `version.dll`) and `Gyro4All\` with `gyrolib.dll`, `gyro4all.dll`,
   `profiles\`, `Gyro4All.ini` (mod settings) and `gyrolib.ini` (GyroLib settings), both created on first run,
   and the logs (`Gyro4All.log`, `Gyro4All-probe.log`).
 
@@ -209,7 +214,7 @@ Key rules:
 - `um` (universal-modder CLI) is on PATH: `um scan "<game>"`, `um backup ...`, `um win ...` (launch,
   screenshot, drive the game), `um publish check`.
 - Visual Studio 2026 Community (v18, MSVC 14.51, cl 19.51). VS's bundled `cmake` and `ninja` are on the
-  user PATH (added 2026-10-08; needs an app/terminal restart to show up). `cl`/`link` are not, because
+  user PATH. `cl`/`link` are not, because
   they also need `INCLUDE`/`LIB`: run them through `tools\vsdev.cmd`, which loads `vcvars64.bat` and then
   runs its arguments, e.g. `cmd //c 'tools\vsdev.cmd cl /nologo /EHsc foo.cpp'` from Git Bash.
   CMake with the default Visual Studio generator finds MSVC by itself; `-G Ninja` needs `vsdev.cmd`.
@@ -241,7 +246,7 @@ Key rules:
   `tools/gyrolib-sdk.sh`, run `tools/fetch-deps.sh`, rebuild, and redeploy (users keep their `gyrolib.ini`).
 - CI (`.github/workflows/`): `build.yml` (reusable: fetch-deps, build, unit tests, package on `windows-2025`),
   `pr.yml` (every pull request to `main` and each push to one; publishes nothing), `release.yml` (manual) and
-  `nightly.yml` (03:00 UTC, rolling `nightly` prerelease, skipped when the default branch hasn't changed). The runners
+  `nightly.yml` (once a day, rolling `nightly` prerelease, skipped when the default branch hasn't changed). The runners
   build with their own Visual Studio, not the one on the dev PC.
 
 ## Releases
@@ -253,7 +258,7 @@ Every time you build a new version of Gyro4All, also produce its release zip:
    Never hard-code the version anywhere else.
 2. Run `bash tools/package-gyro4all.sh`. It builds, checks that `winmm.dll` carries that exact version,
    and writes `build/release/Gyro4All-v<version>.zip` and `build/release/SHA256SUMS.txt` (its SHA256). Extract the zip into a game's
-   `<Project>\Binaries\Win64` folder: `winmm.dll` plus `Gyro4All\` (`gyrolib.dll`, all `profiles/`,
+   `<Project>\Binaries\Win64` folder: `winmm.dll` plus `Gyro4All\` (`gyrolib.dll`, `gyro4all.dll`, all `profiles/`,
    `licenses/`, and `readme/` with `README.md` and `docs/` (`TROUBLESHOOTING.md`, `ADVANCED.md`, `CREDITS.md`, `GAMES.md`), as in the repository). It ships no `gyrolib.ini` or `Gyro4All.ini` (both created on first run), so users keep
    their settings when they update.
 3. Record the new version and what changed in `MODLOG.md`.
