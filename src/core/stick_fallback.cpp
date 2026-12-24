@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #include "stick_fallback.hpp"
 
 #include "log.hpp"
@@ -60,7 +64,8 @@ void StickFallback::frame_blind(bool on, uint64_t now_ns) {
     ++frames_;
 }
 
-void StickFallback::frame(bool known, double pitch, double yaw, uintptr_t camera, bool player_stick, uint64_t now_ns) {
+void StickFallback::frame(bool known, double pitch, double yaw, uintptr_t camera, bool player_stick, uint64_t now_ns,
+                          double game_yaw) {
     if (blind_) {
         blind_ = false;
         if (on_) stop("the engine has a camera hook now");
@@ -83,15 +88,15 @@ void StickFallback::frame(bool known, double pitch, double yaw, uintptr_t camera
         last_ns_ = now_ns;
     }
     // Last frame's direct write: undone if the angles are where the camera would be without it, kept if where it would
-    // be with it (both after the turn our own stick should have made); neither, or the player's stick moving: no verdict.
+    // be with it (both after the turn our own stick or the game itself should have made); neither, or the player's stick moving: no verdict.
     // While the fallback runs, the stick's own turn in that frame is taken as last frame's (the stick still carries
     // the gyro's turn on a probe frame, so it stays steady; no model or lag needed).
     // Judged on yaw alone: the game's pitch limit stops the pitch part of a write as if it were undone (RDR2: looking
     // up or down against the limit started the fallback, MODLOG 2026-11-03), and yaw has no limit.
     if (write_.valid && write_.camera == camera && !player_stick) {
-        const double stick_yaw = on_ ? last_turn_yaw_ : 0;
+        const double other_yaw = on_ ? last_turn_yaw_ : game_yaw;
         const double step = std::abs(write_.yaw);
-        const double base_yaw = write_.pre_yaw + stick_yaw;
+        const double base_yaw = write_.pre_yaw + other_yaw;
         const double undone = std::abs(wrap180(yaw - base_yaw)), kept = std::abs(wrap180(yaw - base_yaw - write_.yaw));
         if (step > kMinStep && (undone < 0.5 * step || kept < 0.5 * step)) note_write(undone < kept);
     }

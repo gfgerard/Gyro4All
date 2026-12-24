@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Finds the game's copies of the right stick's X axis: floats that are ~0 with the stick released, positive while it is
 # held right and negative while held left (whole private memory, read-only). Audio cues: 1 low beep = release the
 # stick; 2 beeps = push it fully right (to the edge, steady until the next beep); 4 beeps = push it fully left the same

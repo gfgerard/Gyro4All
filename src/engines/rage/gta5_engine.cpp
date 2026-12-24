@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // RAGE: Grand Theft Auto V Enhanced (games/GTA5Enhanced/, MODLOG 2026-12-06). Story Mode only, with BattlEye turned off
 // in the Rockstar Games Launcher: never GTA Online. The exe's code is encrypted at rest (anti-tamper): no debugger.
 //

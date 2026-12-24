@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // Diagnostics for finding a camera in a new game: which code writes a given address. WriteWatch=<hex address> in
 // Gyro4All.ini (re-read every 500 ms while the game runs, so an address found with an external tool can be set
@@ -22,8 +26,10 @@
 
 namespace gyro4all::writewatch {
 
-// DllMain (host_configure), when WriteWatch is set: starts the watcher thread.
-void start();
+// DllMain (host_configure), when WriteWatch is set: starts the watcher thread. module: an engine's diagnostic build starts
+// it itself: its requests are served without WriteWatch=on, and the stack scan looks for that module's code (a game
+// whose code is in a DLL) instead of the exe's.
+void start(uintptr_t module = 0);
 
 // An engine's named address for WriteWatch (e.g. "cam"), any thread, before or after start(). fn runs on the watcher
 // thread and returns the object's current address, 0 = none now. Up to 4 names.

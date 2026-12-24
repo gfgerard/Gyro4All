@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #include "host.hpp"
 
 #include "deps.hpp"
@@ -5,6 +9,8 @@
 #include "fov.hpp"
 #include "hooks.hpp"
 #include "log.hpp"
+#include "menu_chord_filter.hpp"
+#include "menu_chord.hpp"
 #include "longpress.hpp"
 #include "com.hpp"
 #include "dinputpad.hpp"
@@ -22,9 +28,11 @@
 #include "settings.hpp"
 #include "settings_text.hpp"
 #include "thread_value.hpp"
+#include "trigger_trace.hpp"
 #include "util.hpp"
 #include "crashlog.hpp"
 #include "writewatch.hpp"
+#include "wgipad.hpp"
 #include "xinput.hpp"
 #include "zoom.hpp"
 
@@ -47,6 +55,7 @@
 #include <exception>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -60,8 +69,10 @@ namespace {
 
 Engine* g_engine = nullptr;
 
-std::optional<gyrolib::Context> g_gyro;
-std::optional<gyrolib::SdlInput> g_input;
+// Never destroyed: at exit their destructors ran in winmm.dll's unload, after gyrolib.dll and SDL3.dll had unloaded and
+// the other threads were gone, and never returned, so the game's process stayed (Proton: Steam showed it running).
+std::optional<gyrolib::Context>& g_gyro = *new std::optional<gyrolib::Context>;
+std::optional<gyrolib::SdlInput>& g_input = *new std::optional<gyrolib::SdlInput>;
 // GyroLib's bridge to the game's own Steam Input (steam_api64.dll, already initialized and updated by the game): the
 // gyro of a controller Steam Input hides from SDL, when the game reads Steam Input itself and Steam makes no virtual
 // pad for GyroLib's isolated reader (Monster Hunter Wilds). Created once the game has loaded steam_api64.dll.
@@ -284,7 +295,12 @@ bool profile_button_down(SDL_Gamepad* pad, int button, int trigger_threshold = k
     return SDL_GetGamepadButton(pad, SDL_GamepadButton(button));
 }
 
+// Valve's controllers with a gyro (SDL's controller_list.h): the Steam Deck's own, the 2026 Steam Controller (wired,
+// Bluetooth and its two dongles) and the 2015 one (wired, two Bluetooth IDs and its dongle).
 constexpr std::uint16_t kValveVendorId = 0x28DE;
+constexpr std::array<std::uint16_t, 1> kSteamDeckProducts = {0x1205};
+constexpr std::array<std::uint16_t, 4> kSteamControllerProducts = {0x1302, 0x1303, 0x1304, 0x1305};
+constexpr std::array<std::uint16_t, 4> kClassicSteamControllerProducts = {0x1102, 0x1105, 0x1106, 0x1142};
 
 // We mark the Steam Controller's capacitive buttons on its SDL joystick: the stick touches (raw 19 left, 18 right)
 // and the grips (raw 21 left, 20 right), so GyroLib offers its STICK TOUCH and GRIP SENSOR activations for them.
@@ -292,9 +308,8 @@ constexpr std::uint16_t kValveVendorId = 0x28DE;
 // a grip when this property is set. GyroLib's patched SDL already sets them for the Steam Controller, also in the sensor
 // worker that reads it under Steam Input (out of our reach here); the Steam Deck has only this.
 void mark_pad_touch_sensors(SDL_Gamepad* pad) {
-    // Only the Steam Controller (2026: wired, Bluetooth and its two dongles) and the Steam Deck, which maps its stick
-    // touches the same way and has no grips (SDL's controller_list.h and SDL_gamepad.c).
-    constexpr std::array<std::uint16_t, 5> kSteamControllerProducts = {0x1302, 0x1303, 0x1304, 0x1305, 0x1205};
+    // Only the Steam Controller and the Steam Deck, which maps its stick touches the same way and has no grips (SDL's
+    // controller_list.h and SDL_gamepad.c).
     // We name the sensors by their raw joystick buttons and only mark a pair when the pad's mapping has it,
     // because Steam's virtual pad reports the same IDs with a different button layout.
     struct SensorPair {
@@ -312,7 +327,8 @@ void mark_pad_touch_sensors(SDL_Gamepad* pad) {
     }};
 
     if (!pad || SDL_GetGamepadVendor(pad) != kValveVendorId ||
-        std::ranges::find(kSteamControllerProducts, SDL_GetGamepadProduct(pad)) == kSteamControllerProducts.end()) {
+        (std::ranges::find(kSteamControllerProducts, SDL_GetGamepadProduct(pad)) == kSteamControllerProducts.end() &&
+         std::ranges::find(kSteamDeckProducts, SDL_GetGamepadProduct(pad)) == kSteamDeckProducts.end())) {
         return;
     }
 
@@ -364,54 +380,62 @@ void mark_touch_sensors() {
     SDL_free(ids);
 }
 
-// Under Wine/Proton a Steam Deck's own controller read through hidraw (PROTON_ENABLE_HIDRAW) reaches GyroLib's SDL as a
-// controller of its own, with its gyro, next to Steam's virtual pad for it ("Steam Controller": the Deck's IDs, a Steam
-// handle, no sensors). The panel then lists two controllers, the Deck not being under Steam Input (no Steam Input mouse row)
-// and the virtual pad having no gyro. GyroLib pairs a virtual pad with the controller behind it only for its isolated
-// sensor reader's controllers, so we join the two into one, as that pairing would: the virtual pad's endpoint takes the Deck's
-// physical identity. GyroLib's SDL keeps an association made by the host when it refreshes its pads.
-// Only the Steam Deck: the physical controller is 28DE:1205 without a Steam handle, the virtual one 28DE:1205 with one.
-void join_steam_deck_with_virtual_pad(gl_context* ctx, gl_sdl* reader) {
-    constexpr std::uint16_t kSteamDeckProduct = 0x1205;
-    static const bool wine = host::under_wine();
-    static uint64_t next_scan_ns = 0;
-    if (!wine) return;
-    const uint64_t now_ns = SDL_GetTicksNS();
-    if (now_ns < next_scan_ns) return;
-    next_scan_ns = now_ns + 500'000'000;  // GyroLib's own enumeration period
-    uint64_t deck = 0, virtual_pad = 0;
-    int decks = 0, virtual_pads = 0, count = 0;
+// Under Wine/Proton a Valve controller read through hidraw (PROTON_ENABLE_HIDRAW: the Steam Deck's own, or a Steam
+// Controller) reaches GyroLib's SDL as a controller of its own, with its gyro, next to Steam's virtual pad for it
+// ("Steam Controller": a Steam handle, no sensors). The panel then lists two controllers, the real one not being under
+// Steam Input (no Steam Input mouse row) and the virtual pad having no gyro. GyroLib pairs a virtual pad with the
+// controller behind it only for its isolated sensor reader's controllers, so we join the two into one, as that pairing
+// would: the virtual pad's endpoint takes the real controller's physical identity. GyroLib's SDL keeps an association
+// made by the host when it refreshes its pads.
+// Within one family of controllers (products), the real one has no Steam handle and the virtual one has one. Their IDs
+// can differ: Steam's virtual pad for a Steam Controller on Bluetooth (28DE:1303) reports the wired one's (28DE:1302).
+void join_with_virtual_pad(gl_context* ctx, gl_sdl* reader, std::span<const std::uint16_t> products, const char* name) {
+    uint64_t real = 0, virtual_pad = 0;
+    int reals = 0, virtual_pads = 0, count = 0;
     SDL_JoystickID* ids = SDL_GetGamepads(&count);
     if (!ids) return;
     for (int i = 0; i < count; ++i) {
         SDL_Gamepad* pad = SDL_GetGamepadFromID(ids[i]);
-        if (!pad || SDL_GetGamepadVendor(pad) != kValveVendorId || SDL_GetGamepadProduct(pad) != kSteamDeckProduct) continue;
+        if (!pad || SDL_GetGamepadVendor(pad) != kValveVendorId ||
+            std::ranges::find(products, SDL_GetGamepadProduct(pad)) == products.end()) continue;
         const uint64_t endpoint = gl_sdl_endpoint_for_instance(reader, ids[i]);
         if (!endpoint) continue;
         if (SDL_GetGamepadSteamHandle(pad)) {
             virtual_pad = endpoint;
             ++virtual_pads;
         } else {
-            deck = endpoint;
-            ++decks;
+            real = endpoint;
+            ++reals;
         }
     }
     SDL_free(ids);
-    if (decks != 1 || virtual_pads != 1) return;  // none of them, or no telling which belongs to which
-    uint64_t deck_group = 0, virtual_group = 0;
+    if (reals != 1 || virtual_pads != 1) return;  // none of them, or no telling which belongs to which
+    uint64_t real_group = 0, virtual_group = 0;
     for (uint32_t i = 0, n = gl_endpoint_count(ctx); i < n; ++i) {
         gl_endpoint e{};
         if (gl_get_endpoint(ctx, i, &e) != GL_OK || !e.connected) continue;
-        if (e.id == deck) deck_group = e.physical_id;
+        if (e.id == real) real_group = e.physical_id;
         if (e.id == virtual_pad) virtual_group = e.physical_id;
     }
-    if (!deck_group || !virtual_group || deck_group == virtual_group) return;
-    if (gl_associate_endpoint(ctx, virtual_pad, deck_group) == GL_OK)
-        log("gyro: Wine: Steam's virtual pad joined with the Steam Deck's own controller (one controller in the panel)");
+    if (!real_group || !virtual_group || real_group == virtual_group) return;
+    if (gl_associate_endpoint(ctx, virtual_pad, real_group) == GL_OK)
+        log("gyro: Wine: Steam's virtual pad joined with %s (one controller in the panel)", name);
+}
+
+void join_valve_pads_with_virtual_pads(gl_context* ctx, gl_sdl* reader) {
+    static const bool wine = host::under_wine();
+    static uint64_t next_scan_ns = 0;
+    if (!wine) return;
+    const uint64_t now_ns = SDL_GetTicksNS();
+    if (now_ns < next_scan_ns) return;
+    next_scan_ns = now_ns + 500'000'000;  // GyroLib's own enumeration period
+    join_with_virtual_pad(ctx, reader, kSteamDeckProducts, "the Steam Deck's own controller");
+    join_with_virtual_pad(ctx, reader, kSteamControllerProducts, "the Steam Controller itself");
+    join_with_virtual_pad(ctx, reader, kClassicSteamControllerProducts, "the classic Steam Controller itself");
 }
 
 // A pad of GyroLib's selected controller that is Steam's virtual pad (it has a Steam handle): the controller is under
-// Steam Input even when the pad Gyro4All reads is its physical one (join_steam_deck_with_virtual_pad).
+// Steam Input even when the pad Gyro4All reads is its physical one (join_with_virtual_pad).
 bool selected_group_under_steam_input(gl_context* ctx, gl_sdl* reader) {
     static uint64_t next_scan_ns = 0;
     static bool result = false;
@@ -483,6 +507,10 @@ struct Delivery {
         if (rotation) ++turned, spread += new_samples == 0;
     }
 } g_delivery;
+
+// TriggerTrace=1 in Gyro4All.ini: one log line per trigger hold (trigger_trace.hpp).
+bool g_trigger_trace = false;
+std::array<gyro4all::TriggerTrace, 2> g_trigger_traces;
 
 // Motion trace (MotionTrace=1 in Gyro4All.ini; a number over 1: that many seconds instead of 30): per-sample and
 // per-frame timing in Gyro4All\motion-trace.csv,
@@ -715,12 +743,21 @@ void log_wine_environment() {
 // The panel language matching Windows' display language, for a first start (no gyrolib.ini yet): GyroLib's languages
 // only, English for any other. A saved gyrolib.ini keeps the player's own choice (its ui.language overrides this).
 const char* windows_language() {
-    switch (PRIMARYLANGID(GetUserDefaultUILanguage())) {
+    const LANGID language = GetUserDefaultUILanguage();
+    switch (PRIMARYLANGID(language)) {
     case LANG_FRENCH: return "fr";
     case LANG_GERMAN: return "de";
     case LANG_SPANISH: return "es";
     case LANG_ITALIAN: return "it";
     case LANG_PORTUGUESE: return "pt";
+    case LANG_RUSSIAN: return "ru";
+    case LANG_CHINESE:  // Simplified only: GyroLib has no Traditional Chinese
+        switch (SUBLANGID(language)) {
+        case SUBLANG_NEUTRAL:
+        case SUBLANG_CHINESE_SIMPLIFIED:
+        case SUBLANG_CHINESE_SINGAPORE: return "zh-CN";
+        default: return "en";
+        }
     default: return "en";
     }
 }
@@ -1444,9 +1481,42 @@ int g_digital_slot = -1, g_analog_slot = -1;
 VDigital_t g_vdigital = nullptr;
 VAnalog_t g_vanalog = nullptr;
 
+// GyroLib's Start + Back panel shortcut kept from the game's reads of its Start and Back actions (menu_chord_filter.hpp):
+// the two actions (0 = unknown), whether the shortcut can open the panel, and a filter per controller.
+std::atomic<uint64_t> g_chord_start{0}, g_chord_back{0};
+std::atomic<bool> g_chord_enabled{false};
+std::mutex g_chord_mutex;
+struct ChordPad {
+    uint64_t handle = 0;
+    MenuChordFilter filter;
+};
+ChordPad g_chord_pads[16];
+
 DigitalData* __fastcall hk_vdigital(void* self G4A_THIS_EDX, DigitalData* ret, uint64_t handle, uint64_t action) {
-    DigitalData* r = com::original_of(self, g_digital_slot, g_vdigital)(self G4A_EDX, ret, handle, action);
-    if (!t_ours && g_block_game.load(std::memory_order_relaxed) && r) r->state = false;
+    const auto original = com::original_of(self, g_digital_slot, g_vdigital);
+    DigitalData* r = original(self G4A_EDX, ret, handle, action);
+    if (t_ours || !r) return r;
+    if (g_block_game.load(std::memory_order_relaxed)) r->state = false;
+    const uint64_t start = g_chord_start.load(std::memory_order_relaxed), back = g_chord_back.load(std::memory_order_relaxed);
+    if (!action || !start || !back || start == back || (action != start && action != back)) return r;
+    DigitalData other{};
+    original(self G4A_EDX, &other, handle, action == start ? back : start);
+    const uint32_t mine = action == start ? MenuChordFilter::kStart : MenuChordFilter::kBack;
+    const uint32_t theirs = mine ^ (MenuChordFilter::kStart | MenuChordFilter::kBack);
+    const uint32_t down = (r->state ? mine : 0) | (other.state ? theirs : 0);
+    MenuChordFilter::Result f;
+    {
+        std::lock_guard lock(g_chord_mutex);
+        ChordPad* pad = nullptr;
+        for (ChordPad& p : g_chord_pads)
+            if (p.handle == handle) pad = &p;
+        for (ChordPad& p : g_chord_pads)
+            if (!pad && !p.handle) pad = &p, p.handle = handle;
+        if (!pad) return r;
+        f = pad->filter.update(down, g_chord_enabled.load(std::memory_order_relaxed), MenuChordFilter::now_ms());
+    }
+    if (f.hide & mine) r->state = false;
+    if ((f.tap & mine) && !g_block_game.load(std::memory_order_relaxed)) r->state = r->active = true;
     return r;
 }
 // A brief right-stick touch the game gets (camera_waits_for_stick): until this time, this deflection.
@@ -1534,6 +1604,10 @@ bool actions_ready() {
             ++found;
     if (!found) return false;
     g_actions_ready = true;
+    for (size_t i = 0; i < std::size(kButtons); ++i) {  // the panel shortcut's actions (hk_vdigital)
+        if (kButtons[i].ordinal == SDL_GAMEPAD_BUTTON_START && g_digital_actions[i]) g_chord_start = g_digital_actions[i];
+        if (kButtons[i].ordinal == SDL_GAMEPAD_BUTTON_BACK && g_digital_actions[i]) g_chord_back = g_digital_actions[i];
+    }
     log("gyro: Steam Input controls: %d of %zu of the game's action handles found", found, std::size(kButtons) + kAnalogs);
     return true;
 }
@@ -1718,6 +1792,59 @@ bool new_steam_frame() {
     return changed;
 }
 
+// The modern GyroLib Steam bridge supplies motion only. Read an opted-in game's menu actions even when its motion
+// data has not advanced. Steam Input reports the two actions on the same controller for the shortcut.
+void poll_menu_chord(gl_context* ctx, Engine::SteamMenuActions actions, bool focused, bool panel_changed) {
+    static MenuChord chord;
+    static uint64_t start_action = 0, back_action = 0;
+    static ULONGLONG next_lookup = 0;
+    bool available = false, any_pressed = false, both_pressed = false;
+    if (actions.start && actions.back && g_input && !g_faulted && focused && overlay::available() && gl_get_gamepad_menu_shortcut(ctx)) {
+        const ULONGLONG now = GetTickCount64();
+        if ((!start_action || !back_action) && now >= next_lookup) {
+            next_lookup = now + 1000;
+            const HMODULE steam = GetModuleHandleW(L"" G4A_STEAM_API);
+            if (steam) {
+                g_digital_handle = reinterpret_cast<ActionHandle_t>(
+                    GetProcAddress(steam, "SteamAPI_ISteamInput_GetDigitalActionHandle"));
+                g_digital = reinterpret_cast<Digital_t>(
+                    GetProcAddress(steam, "SteamAPI_ISteamInput_GetDigitalActionData"));
+            }
+            if (g_digital_handle && g_digital && guarded([&] {
+                    start_action = g_digital_handle(g_input, actions.start);
+                    back_action = g_digital_handle(g_input, actions.back);
+                }) && start_action && back_action) {
+                log("panel: Steam Input Start + Back actions ready (%s + %s)", actions.start, actions.back);
+                g_chord_start = start_action;
+                g_chord_back = back_action;
+                // The game's own reads of the two actions (hk_vdigital); the old Steamworks route hooked them already.
+                const auto analog = steam ? GetProcAddress(steam, "SteamAPI_ISteamInput_GetAnalogActionData") : nullptr;
+                if (g_digital_slot < 0 && analog)
+                    hook_game_reads(reinterpret_cast<void*>(g_digital), reinterpret_cast<void*>(analog));
+            }
+        }
+        if (start_action && back_action && start_action != back_action) {
+            uint64_t handles[16]{};
+            const int count = std::clamp(connected(handles), 0, 16);
+            for (int i = 0; i < count; ++i) {
+                DigitalData start{}, back{};
+                if (!guarded([&] {
+                        start = g_digital(g_input, handles[i], start_action);
+                        back = g_digital(g_input, handles[i], back_action);
+                    }) || !start.active || !back.active) continue;
+                available = true;
+                any_pressed |= start.state || back.state;
+                both_pressed |= start.state && back.state;
+            }
+        }
+    }
+    if (chord.update(available, any_pressed, both_pressed) && !panel_changed) {
+        const bool open = !gl_panel_open(ctx);
+        gl_set_panel_open(ctx, open ? 1 : 0);
+        log("panel: Steam Input Start + Back %s", open ? "opened the panel" : "closed the panel");
+    }
+}
+
 // The interface from the old route, in its own frame: an access violation inside the game's Steam DLL turns the reader off
 // instead of closing the game.
 void* query_input(Handle_t user, FindInterface_t find) {
@@ -1786,6 +1913,19 @@ void warn_hidden_controller(bool focused) {
     notify::show(notice::text<notice::Id::SteamInputOfficialLayout>(), 15);
 }
 
+// GyroLib's reader calls into the game's Steam DLL, and not every one is Steam's: GOG's Steam wrapper faults on the first
+// call (Mullet Mad Jack, GOG). The reader is dropped then, and left undestroyed: its state is unknown after the fault.
+int32_t poll_runtime(uint64_t now_ns) {
+    __try {
+        return gl_steam_runtime_poll(g_steam, now_ns, ++g_steam_frame);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_steam = nullptr;
+        g_next_steam_check = ~0ull;
+        log("gyro: Steam Input reader off: access violation in the game's " G4A_STEAM_API);
+        return GL_UNAVAILABLE;
+    }
+}
+
 // Game thread, after the SDL poll and before gl_update, once per frame (the game updates Steam once per frame too).
 void poll_steam(uint64_t now_ns) {
     if (!g_steam && !legacy_steam::g_reader) {
@@ -1814,7 +1954,7 @@ void poll_steam(uint64_t now_ns) {
     if ((legacy_steam::g_reader || g_steam) && !legacy_steam::new_steam_frame()) return;
     legacy_steam::g_now_ns = now_ns;
     const int32_t r = legacy_steam::g_reader ? gl_steam_poll(legacy_steam::g_reader, now_ns, ++g_steam_frame)
-                                             : gl_steam_runtime_poll(g_steam, now_ns, ++g_steam_frame);
+                                             : poll_runtime(now_ns);
     if (legacy_steam::g_reader && r == GL_OK) legacy_steam::submit_triggers(g_gyro->get(), legacy_steam::g_reader);
     if (legacy_steam::g_reader)
         panel_host::set_steam_pad(legacy_steam::g_pads_connected > 0 && legacy_steam::g_nav_seen, legacy_steam::g_nav_buttons,
@@ -1922,7 +2062,7 @@ void frame() {
         log("profile: %s", label.c_str());
     }
     g_input->poll(now_ns);
-    join_steam_deck_with_virtual_pad(g_gyro->get(), g_input->get());
+    join_valve_pads_with_virtual_pads(g_gyro->get(), g_input->get());
     // GyroLib's SDL reader errors, its isolated sensor reader's first (under Steam Input it reads the hidden controller's
     // gyro): logged when they change.
     {
@@ -1936,7 +2076,23 @@ void frame() {
     poll_steam(now_ns);
     const uint32_t active_view = profile ? profile : f.view_id;
     report_zoom(f, active_view, default_view, now_ns);
+    const auto menu_actions = g_steam ? g_engine->steam_menu_actions() : Engine::SteamMenuActions{};
+    const bool poll_menu_actions = menu_actions.start && menu_actions.back;
+    const bool panel_was_open = poll_menu_actions && gl_panel_open(g_gyro->get());
     const gl_output out = g_gyro->update(now_ns, host, active_view);
+    if (poll_menu_actions)
+        legacy_steam::poll_menu_chord(g_gyro->get(), menu_actions, host.focused,
+                                    panel_was_open != (gl_panel_open(g_gyro->get()) != 0));
+    if (g_trigger_trace) {
+        gl_trigger_input t{};
+        gl_get_trigger_input(g_gyro->get(), &t);
+        for (int side = 0; side < 2; ++side) {
+            const uint32_t bit = side ? GL_RIGHT : GL_LEFT;
+            const std::string line = g_trigger_traces[size_t(side)].update(
+                now_ns, (t.available & bit) != 0, side ? t.right : t.left, gl_get_trigger_label(g_gyro->get(), bit));
+            if (!line.empty()) log("%s", line.c_str());
+        }
+    }
     // GyroLib's flick stick needs the game's own right-stick rotation suppressed: possible for the controller shown to
     // the game as XInput, or when the game reads the controller itself through a checked report layout.
     SDL_Gamepad* pad = xinput::selected_gamepad(g_gyro->get(), g_input->get(), out);
@@ -2010,11 +2166,22 @@ void frame() {
         m.panel_mouse = (panel_capture & GL_OVERLAY_CAPTURE_MOUSE) != 0;
         m.legacy_steam = legacy_steam::g_reader && legacy_steam::g_pads_connected > 0;
         m.group_steam = selected_group_under_steam_input(g_gyro->get(), g_input->get());
+        if (m.legacy_steam || m.group_steam || (pad && SDL_GetGamepadSteamHandle(pad))) nativepad::steam_input_seen();
         steammouse::frame(m, mouse_pitch, mouse_yaw);
     }
     // Long-press blocking: the activation button's press is held back from the game, or given to it as a short tap,
     // wherever the game reads that controller through a path Gyro4All can change.
     const longpress::Mask buttons = longpress::frame(g_gyro->get(), pad, now_ns, host.focused && !neutral, g_long_press);
+    // GyroLib's Start + Back panel shortcut is kept from the game on each of its reads (menu_chord_filter.hpp), not
+    // here: games read on their own threads, ahead of this frame, so a frame-level hide comes after the press.
+    {
+        const bool shortcut = host.focused && !neutral && overlay::available() && gl_get_gamepad_menu_shortcut(g_gyro->get());
+        xinput::set_menu_chord(shortcut);
+        nativepad::set_menu_chord(shortcut);
+        dinputpad::set_menu_chord(shortcut);
+        legacy_steam::g_chord_enabled.store(shortcut, std::memory_order_relaxed);
+        wgipad::frame(shortcut);
+    }
     const bool real_buttons = xinput::set_buttons(pad, buttons.hide, buttons.tap);
     const bool native_buttons = nativepad::set_buttons(buttons.hide, buttons.tap);
     // Stick camera: in gameplay (the gyro's camera gate, focus, no pause, no panel), unless GyroLib's flick stick uses the
@@ -2162,7 +2329,8 @@ void frame() {
                 notify::show(phase == 0 ? notice::text<notice::Id::FallbackTestStick>() : notice::text<notice::Id::FallbackTestDirect>(), 4);
             }
         }
-        g_stick_fallback.frame(known, view_pitch, view_yaw, camera, player_stick, now_ns);
+        g_stick_fallback.frame(known, view_pitch, view_yaw, camera, player_stick, now_ns,
+                                known ? g_engine->game_yaw_turn() : 0);
     }
     // The stick camera's turn goes with the gyro's (one write; the engine's follow check sees both); the stick fallback
     // judges and owes the gyro's share only.
@@ -2310,6 +2478,8 @@ void host_configure(Engine& engine) {
     g_trace.wanted = trace != 0;
     g_trace.seconds = trace > 1 ? trace : 30;
     if (g_trace.wanted) log("settings: MotionTrace=%d (%d s from the first gameplay frame)", trace, g_trace.seconds);
+    g_trigger_trace = settings::get(L"TriggerTrace", 0) != 0;
+    if (g_trigger_trace) log("settings: TriggerTrace=1 (one line per trigger hold: how much it moves while held)");
     // On-screen notices (camera check, probe progress); Notices=0 keeps them in the log only.
     const bool notices = settings::get(L"Notices", 1) != 0;
     log("settings: Notices=%d (Gyro4All.ini, the game's profile overrides)", notices ? 1 : 0);
@@ -2348,6 +2518,7 @@ void host_configure(Engine& engine) {
     xs.trace = settings::get(L"XInputTrace", 0) != 0;
     xs.export_hooks = engine.managed_input();
     xs.refuse_wgi = engine.wgi_falls_back_to_xinput();
+    xs.xinput_only = engine.reads_xinput_only();
     xs.window_class = engine.window_class();
     xs.controllers_changed = [] { g_engine->controllers_changed(); };
     xinput::install(xs);

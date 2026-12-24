@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 """Inspect a RUNNING Unreal Engine 3 game (64-bit) for Gyro4All's Unreal3 module (src/engines/unrealEngine3/): its
 reflection (objects, names, properties), the player's scene and camera rotation, and which fields change with a menu.
 Nothing is fixed per game: GObjects, the UObject layout, the name table (BioWare's SFXName chunks or UE3's GNames), the

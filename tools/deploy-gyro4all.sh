@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Generic Gyro4All installer for any UE4/UE5 game.
 #   bash tools/deploy-gyro4all.sh "<game>/<Project>/Binaries/Win64"          install / update
 #   bash tools/deploy-gyro4all.sh "<game>/<Project>/Binaries/Win64" remove   uninstall
@@ -42,6 +46,8 @@ case "$ARCH" in
   x86) SDK="$GYROLIB_SDK_X86"; BUILD="$ROOT/build/Gyro4All-x86" ;;
   *) echo "ARCH=$ARCH: x64 or x86"; exit 1 ;;
 esac
+# Far Cry 3's diagnostic build (tools/build-gyro4all.sh).
+if [ "${FC3_DIAG:-0}" = 1 ]; then BUILD="$BUILD-fc3diag"; fi
 # Our proxy: Gyro4All, or GyroUE (its former name), by the version line in the DLL.
 ours() { grep -aqsE '(Gyro4All|GyroUE) [0-9]+\.[0-9]+\.[0-9]+ in ' "$1"; }
 
@@ -70,6 +76,7 @@ mkdir -p "$WIN64/Gyro4All/licenses"
 cp "$SDK/share/doc/GyroLib/licenses/"* "$WIN64/Gyro4All/licenses/"
 cp "$SDK/share/doc/GyroLib/sdl-changes/README-GyroLib.md" "$WIN64/Gyro4All/licenses/SDL-CHANGES.md"
 cp "$ROOT/LICENSE.txt" "$WIN64/Gyro4All/licenses/Gyro4All-LICENSE.txt"
+cp "$ROOT/COPYING.md" "$WIN64/Gyro4All/licenses/Gyro4All-COPYING.md"
 cp "$ROOT/third_party/minhook-1.3.4/LICENSE.txt" "$WIN64/Gyro4All/licenses/MinHook-LICENSE.txt"  # linked into the proxy DLL
 if [ -f "$ROOT/profiles/$STEM.ini" ]; then cp "$ROOT/profiles/$STEM.ini" "$WIN64/Gyro4All/profiles/"; echo "profile: $STEM.ini"
 else echo "profile: none (generic ControlRotation view)"; fi

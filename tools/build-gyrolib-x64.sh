@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Builds the x64 GyroLib SDK from the pinned source (tools/gyrolib-sdk.sh), with the options of GyroLib's official SDK and
 # the patched SDL3.dll that GyroLib keeps in its repository. Result: $GYROLIB_SDK (git-ignored).
 set -euo pipefail

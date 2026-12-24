@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The manager's logic (src/manager/Core), without its window. Run by tools/build-manager.sh. Never shipped. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Gyro4AllManager.Tests</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\manager\Core\*.cs" LinkBase="Core" />
+    <None Include="..\..\src\manager\games.json;..\..\docs\GAMES.md;..\..\src\manager\online-notices.json;..\..\src\panel\settings_ui.cpp;..\..\src\panel\settings_text.hpp;..\..\src\manager\MainWindow.axaml" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="..\..\src\manager\texts.json" LogicalName="texts.json" />
+    <EmbeddedResource Include="..\..\src\manager\notes.json" LogicalName="notes.json" />
+    <None Include="..\..\src\manager\*.cs;..\..\src\manager\Core\*.cs" LinkBase="sources" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+</Project>

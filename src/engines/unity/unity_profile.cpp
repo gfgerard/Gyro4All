@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #include "unity_profile.hpp"
 
 #include "log.hpp"
@@ -71,6 +75,7 @@ UnityProfile load_unity_profile(const std::wstring& path) {
     profile.object_name = setting(path, L"ObjectName");
     profile.yaw_object_name = setting(path, L"YawObjectName");
     profile.camera_field = setting(path, L"CameraField");
+    profile.zoom_camera_field = setting(path, L"ZoomCameraField");
     profile.path = split(setting(path, L"PitchYawPath"), '.');
     profile.pitch_path = split(setting(path, L"PitchPath"), '.');
     profile.yaw_path = split(setting(path, L"YawPath"), '.');

@@ -1,0 +1,1685 @@
+{
+  "Works (tested on the Steam version)": {
+    "fr": "Fonctionne (testé, version : Steam)",
+    "de": "Funktioniert (getestet, Version: Steam)",
+    "es": "Funciona (probado, versión: Steam)",
+    "it": "Funziona (provato, versione: Steam)",
+    "pt": "Funciona (testado, versão: Steam)",
+    "ru": "Работает (проверено, версия: Steam)",
+    "zh-CN": "可用（已测试版本：Steam）"
+  },
+  "Install in {0}, next to {1}.": {
+    "fr": "Installez dans {0}, à côté de {1}.",
+    "de": "Installiere in {0}, neben {1}.",
+    "es": "Instala en {0}, junto a {1}.",
+    "it": "Installa in {0}, accanto a {1}.",
+    "pt": "Instale em {0}, ao lado de {1}.",
+    "ru": "Установите в {0}, рядом с {1}.",
+    "zh-CN": "安装到 {0}，与 {1} 放在一起。"
+  },
+  "Works": {
+    "fr": "Fonctionne",
+    "de": "Funktioniert",
+    "es": "Funciona",
+    "it": "Funziona",
+    "pt": "Funciona",
+    "ru": "Работает",
+    "zh-CN": "可用"
+  },
+  "Install next to {0} in the game's main folder.": {
+    "fr": "Installez à côté de {0}, dans le dossier principal du jeu.",
+    "de": "Installiere neben {0} im Hauptordner des Spiels.",
+    "es": "Instala junto a {0}, en la carpeta principal del juego.",
+    "it": "Installa accanto a {0}, nella cartella principale del gioco.",
+    "pt": "Instale ao lado de {0}, na pasta principal do jogo.",
+    "ru": "Установите рядом с {0} в главной папке игры.",
+    "zh-CN": "安装到游戏主文件夹，与 {0} 放在一起。"
+  },
+  "Rename {0} and {1} in that folder (e.g. to {2}: incompatible old VC++ runtime shipped).": {
+    "fr": "Renommez {0} et {1} dans ce dossier (p. ex. en {2} : le jeu fournit un ancien runtime VC++ incompatible).",
+    "de": "Benenne {0} und {1} in diesem Ordner um (z. B. in {2}: das Spiel bringt eine alte, inkompatible VC++-Laufzeit mit).",
+    "es": "Renombra {0} y {1} en esa carpeta (p. ej. a {2}: el juego trae una versión antigua e incompatible del runtime de VC++).",
+    "it": "Rinomina {0} e {1} in quella cartella (ad es. in {2}: il gioco include un vecchio runtime VC++ incompatibile).",
+    "pt": "Renomeie {0} e {1} nessa pasta (p. ex. para {2}: o jogo traz um runtime do VC++ antigo e incompatível).",
+    "ru": "Переименуйте {0} и {1} в этой папке (например, в {2}: с игрой идёт старая несовместимая библиотека VC++).",
+    "zh-CN": "请重命名该文件夹中的 {0} 和 {1}（例如改为 {2}：游戏自带的旧版 VC++ 运行库不兼容）。"
+  },
+  "Works (tested on the Epic version)": {
+    "fr": "Fonctionne (testé, version : Epic)",
+    "de": "Funktioniert (getestet, Version: Epic)",
+    "es": "Funciona (probado, versión: Epic)",
+    "it": "Funziona (provato, versione: Epic)",
+    "pt": "Funciona (testado, versão: Epic)",
+    "ru": "Работает (проверено, версия: Epic)",
+    "zh-CN": "可用（已测试版本：Epic）"
+  },
+  "32-bit: use the x86 release ({0}).": {
+    "fr": "32 bits : utilisez la version x86 ({0}).",
+    "de": "32-Bit: Nimm die x86-Version ({0}).",
+    "es": "32 bits: usa la versión x86 ({0}).",
+    "it": "32 bit: usa la versione x86 ({0}).",
+    "pt": "32 bits: use a versão x86 ({0}).",
+    "ru": "32-битная игра: используйте версию x86 ({0}).",
+    "zh-CN": "32 位游戏：请使用 x86 版本（{0}）。"
+  },
+  "Install next to {0}, in the game's {1} folder.": {
+    "fr": "Installez à côté de {0}, dans le dossier {1} du jeu.",
+    "de": "Installiere neben {0} im Ordner {1} des Spiels.",
+    "es": "Instala junto a {0}, en la carpeta {1} del juego.",
+    "it": "Installa accanto a {0}, nella cartella {1} del gioco.",
+    "pt": "Instale ao lado de {0}, na pasta {1} do jogo.",
+    "ru": "Установите рядом с {0} в папке игры {1}.",
+    "zh-CN": "安装到 {0} 旁边，即游戏的 {1} 文件夹。"
+  },
+  "Needs the profile provided.": {
+    "fr": "Nécessite le profil fourni.",
+    "de": "Braucht das mitgelieferte Profil.",
+    "es": "Necesita el perfil incluido.",
+    "it": "Richiede il profilo incluso.",
+    "pt": "Precisa do perfil incluído.",
+    "ru": "Нужен профиль из комплекта.",
+    "zh-CN": "需要附带的配置文件。"
+  },
+  "Works (tested on the EA app version, Game Pass)": {
+    "fr": "Fonctionne (testé, version : EA app, Game Pass)",
+    "de": "Funktioniert (getestet, Version: EA app, Game Pass)",
+    "es": "Funciona (probado, versión: EA app, Game Pass)",
+    "it": "Funziona (provato, versione: EA app, Game Pass)",
+    "pt": "Funciona (testado, versão: EA app, Game Pass)",
+    "ru": "Работает (проверено, версия: EA app, Game Pass)",
+    "zh-CN": "可用（已测试版本：EA app，Game Pass）"
+  },
+  "Turn off the EA app's in-game overlay for the game (it freezes on start otherwise).": {
+    "fr": "Désactivez l'overlay de l'EA app pour ce jeu (sinon il se fige au démarrage).",
+    "de": "Schalte das In-Game-Overlay der EA app für das Spiel aus (sonst friert es beim Start ein).",
+    "es": "Desactiva para este juego la superposición de la EA app (si no, se congela al arrancar).",
+    "it": "Disattiva l'overlay dell'EA app per il gioco (altrimenti si blocca all'avvio).",
+    "pt": "Desligue a sobreposição do EA app para o jogo (senão ele congela ao iniciar).",
+    "ru": "Отключите внутриигровой оверлей EA app для этой игры (иначе она зависает при запуске).",
+    "zh-CN": "请为该游戏关闭 EA app 的游戏内覆盖界面（否则启动时会卡死）。"
+  },
+  "Move the right stick once in game to start the gyro.": {
+    "fr": "Bougez une fois le stick droit en jeu pour démarrer le gyro.",
+    "de": "Bewege im Spiel einmal den rechten Stick, um das Gyro zu starten.",
+    "es": "Mueve una vez el stick derecho dentro del juego para que arranque el giroscopio.",
+    "it": "Muovi una volta lo stick destro nel gioco per avviare il giroscopio.",
+    "pt": "Mova o analógico direito uma vez no jogo para iniciar o giroscópio.",
+    "ru": "Один раз сдвиньте правый стик в игре, чтобы гироскоп заработал.",
+    "zh-CN": "进入游戏后拨动一次右摇杆以启动陀螺仪。"
+  },
+  "On foot only so far (vehicles not tested).": {
+    "fr": "À pied seulement pour l'instant (véhicules non testés).",
+    "de": "Bisher nur zu Fuß (Fahrzeuge nicht getestet).",
+    "es": "Por ahora solo a pie (vehículos sin probar).",
+    "it": "Per ora solo a piedi (veicoli non provati).",
+    "pt": "Por enquanto só a pé (veículos não testados).",
+    "ru": "Пока только пешком (транспорт не проверен).",
+    "zh-CN": "目前仅限步行（载具未测试）。"
+  },
+  "Campaign only: never play multiplayer with it (PunkBuster).": {
+    "fr": "Campagne uniquement : ne jouez jamais en multijoueur avec (PunkBuster).",
+    "de": "Nur Kampagne: Spiele damit nie den Mehrspielermodus (PunkBuster).",
+    "es": "Solo campaña: nunca juegues al multijugador con él (PunkBuster).",
+    "it": "Solo campagna: non giocare mai in multigiocatore con Gyro4All (PunkBuster).",
+    "pt": "Só campanha: nunca jogue o multijogador com ele (PunkBuster).",
+    "ru": "Только кампания: никогда не играйте с ним в мультиплеер (PunkBuster).",
+    "zh-CN": "仅限战役：切勿用它玩多人模式（PunkBuster）。"
+  },
+  "Move the right stick once in game to start the gyro (again after cutscenes).": {
+    "fr": "Bougez une fois le stick droit en jeu pour démarrer le gyro (et de nouveau après les cinématiques).",
+    "de": "Bewege im Spiel einmal den rechten Stick, um das Gyro zu starten (nach Zwischensequenzen erneut).",
+    "es": "Mueve una vez el stick derecho dentro del juego para que arranque el giroscopio (y otra vez tras las cinemáticas).",
+    "it": "Muovi una volta lo stick destro nel gioco per avviare il giroscopio (e di nuovo dopo i filmati).",
+    "pt": "Mova o analógico direito uma vez no jogo para iniciar o giroscópio (e de novo após as cenas).",
+    "ru": "Один раз сдвиньте правый стик в игре, чтобы гироскоп заработал (и снова после роликов).",
+    "zh-CN": "进入游戏后拨动一次右摇杆以启动陀螺仪（过场动画后需再次拨动）。"
+  },
+  "Off in vehicles.": {
+    "fr": "Désactivé dans les véhicules.",
+    "de": "In Fahrzeugen aus.",
+    "es": "Desactivado en vehículos.",
+    "it": "Disattivato nei veicoli.",
+    "pt": "Desligado em veículos.",
+    "ru": "В транспорте отключён.",
+    "zh-CN": "在载具中关闭。"
+  },
+  "Single-player only: never play online co-op with it.": {
+    "fr": "Solo uniquement : ne jouez jamais en coop en ligne avec.",
+    "de": "Nur Einzelspieler: Spiele damit nie Online-Koop.",
+    "es": "Solo para un jugador: nunca juegues al cooperativo en línea con él.",
+    "it": "Solo giocatore singolo: non giocare mai in co-op online con Gyro4All.",
+    "pt": "Só para um jogador: nunca jogue o cooperativo online com ele.",
+    "ru": "Только одиночная игра: никогда не играйте с ним в онлайн-кооператив.",
+    "zh-CN": "仅限单人：切勿用它玩在线合作模式。"
+  },
+  "Works (GOG version, DX10.": {
+    "fr": "Fonctionne (version GOG, DX10.",
+    "de": "Funktioniert (GOG-Version, DX10.",
+    "es": "Funciona (versión de GOG, DX10.",
+    "it": "Funziona (versione GOG, DX10.",
+    "pt": "Funciona (versão GOG, DX10.",
+    "ru": "Работает (версия GOG, DX10.",
+    "zh-CN": "可用（GOG 版，DX10。"
+  },
+  "No controller support, needs a remapper.)": {
+    "fr": "Pas de prise en charge des manettes : un remappeur est nécessaire.)",
+    "de": "Keine Controller-Unterstützung, braucht einen Remapper.)",
+    "es": "Sin soporte de mando: necesita un remapeador.)",
+    "it": "Nessun supporto per i controller: serve un remapper.)",
+    "pt": "Sem suporte a controle: precisa de um remapeador.)",
+    "ru": "Контроллеры не поддерживаются, нужна программа переназначения.)",
+    "zh-CN": "不支持手柄，需要按键映射工具。）"
+  },
+  "Install next to {0} and {1}.": {
+    "fr": "Installez à côté de {0} et {1}.",
+    "de": "Installiere neben {0} und {1}.",
+    "es": "Instala junto a {0} y {1}.",
+    "it": "Installa accanto a {0} e {1}.",
+    "pt": "Instale ao lado de {0} e {1}.",
+    "ru": "Установите рядом с {0} и {1}.",
+    "zh-CN": "安装到 {0} 和 {1} 旁边。"
+  },
+  "No gyro in duels and no zoom compensation.": {
+    "fr": "Pas de gyro dans les duels ni de compensation du zoom.",
+    "de": "Kein Gyro in Duellen und kein Zoom-Ausgleich.",
+    "es": "Sin giroscopio en los duelos y sin compensación del zoom.",
+    "it": "Niente giroscopio nei duelli e nessuna compensazione dello zoom.",
+    "pt": "Sem giroscópio nos duelos e sem compensação de zoom.",
+    "ru": "Нет гироскопа в дуэлях и нет компенсации зума.",
+    "zh-CN": "决斗中没有陀螺仪，也没有缩放补偿。"
+  },
+  "Works (tested on the GOG version)": {
+    "fr": "Fonctionne (testé, version : GOG)",
+    "de": "Funktioniert (getestet, Version: GOG)",
+    "es": "Funciona (probado, versión: GOG)",
+    "it": "Funziona (provato, versione: GOG)",
+    "pt": "Funciona (testado, versão: GOG)",
+    "ru": "Работает (проверено, версия: GOG)",
+    "zh-CN": "可用（已测试版本：GOG）"
+  },
+  "Install next to {0}.": {
+    "fr": "Installez à côté de {0}.",
+    "de": "Installiere neben {0}.",
+    "es": "Instala junto a {0}.",
+    "it": "Installa accanto a {0}.",
+    "pt": "Instale ao lado de {0}.",
+    "ru": "Установите рядом с {0}.",
+    "zh-CN": "安装到 {0} 旁边。"
+  },
+  "Duels not supported": {
+    "fr": "Duels non pris en charge",
+    "de": "Duelle werden nicht unterstützt",
+    "es": "Los duelos no son compatibles",
+    "it": "Duelli non supportati",
+    "pt": "Duelos não suportados",
+    "ru": "Дуэли не поддерживаются",
+    "zh-CN": "不支持决斗"
+  },
+  "Works (tested on the Steam version, DX12)": {
+    "fr": "Fonctionne (testé, version : Steam, DX12)",
+    "de": "Funktioniert (getestet, Version: Steam, DX12)",
+    "es": "Funciona (probado, versión: Steam, DX12)",
+    "it": "Funziona (provato, versione: Steam, DX12)",
+    "pt": "Funciona (testado, versão: Steam, DX12)",
+    "ru": "Работает (проверено, версия: Steam, DX12)",
+    "zh-CN": "可用（已测试版本：Steam，DX12）"
+  },
+  "DX11 ({0}) not tested.": {
+    "fr": "DX11 ({0}) non testé.",
+    "de": "DX11 ({0}) nicht getestet.",
+    "es": "DX11 ({0}) sin probar.",
+    "it": "DX11 ({0}) non provato.",
+    "pt": "DX11 ({0}) não testado.",
+    "ru": "DX11 ({0}) не проверен.",
+    "zh-CN": "DX11（{0}）未测试。"
+  },
+  "Works (tested on the EA app version, 1.2.1, 64-bit)": {
+    "fr": "Fonctionne (testé, version : EA app, 1.2.1, 64 bits)",
+    "de": "Funktioniert (getestet, Version: EA app, 1.2.1, 64-Bit)",
+    "es": "Funciona (probado, versión: EA app, 1.2.1, 64 bits)",
+    "it": "Funziona (provato, versione: EA app, 1.2.1, 64 bit)",
+    "pt": "Funciona (testado, versão: EA app, 1.2.1, 64 bits)",
+    "ru": "Работает (проверено, версия: EA app, 1.2.1, 64-битная)",
+    "zh-CN": "可用（已测试版本：EA app，1.2.1，64 位）"
+  },
+  "64-bit only.": {
+    "fr": "64 bits uniquement.",
+    "de": "Nur 64-Bit.",
+    "es": "Solo 64 bits.",
+    "it": "Solo 64 bit.",
+    "pt": "Só 64 bits.",
+    "ru": "Только 64-битная версия.",
+    "zh-CN": "仅限 64 位。"
+  },
+  "Rename {0}.": {
+    "fr": "Renommez {0}.",
+    "de": "Benenne {0} um.",
+    "es": "Renombra {0}.",
+    "it": "Rinomina {0}.",
+    "pt": "Renomeie {0}.",
+    "ru": "Переименуйте {0}.",
+    "zh-CN": "请重命名 {0}。"
+  },
+  "Works (tested on the GOG version, patch 2.50, and the Steam version, patch 2.51)": {
+    "fr": "Fonctionne (testé, version : GOG (patch 2.50) et Steam (patch 2.51))",
+    "de": "Funktioniert (getestet, Version: GOG (Patch 2.50) und Steam (Patch 2.51))",
+    "es": "Funciona (probado, versión: GOG (parche 2.50) y Steam (parche 2.51))",
+    "it": "Funziona (provato, versione: GOG (patch 2.50) e Steam (patch 2.51))",
+    "pt": "Funciona (testado, versão: GOG (patch 2.50) e Steam (patch 2.51))",
+    "ru": "Работает (проверено, версия: GOG (патч 2.50) и Steam (патч 2.51))",
+    "zh-CN": "可用（已测试版本：GOG（补丁 2.50）和 Steam（补丁 2.51））"
+  },
+  "With RED4ext installed (it uses {0}), install Gyro4All as {1} (rename {2}).": {
+    "fr": "Si RED4ext est installé (il utilise {0}), installez Gyro4All sous le nom {1} (renommez {2}).",
+    "de": "Ist RED4ext installiert (es nutzt {0}), installiere Gyro4All als {1} (benenne {2} um).",
+    "es": "Con RED4ext instalado (usa {0}), instala Gyro4All como {1} (renombra {2}).",
+    "it": "Con RED4ext installato (usa {0}), installa Gyro4All come {1} (rinomina {2}).",
+    "pt": "Com o RED4ext instalado (ele usa {0}), instale o Gyro4All como {1} (renomeie {2}).",
+    "ru": "Если установлен RED4ext (он использует {0}), установите Gyro4All как {1} (переименуйте {2}).",
+    "zh-CN": "如果装有 RED4ext（它使用 {0}），请将 Gyro4All 安装为 {1}（重命名 {2}）。"
+  },
+  "Gyro on foot and when aiming from a car seat with a weapon drawn; off while driving.": {
+    "fr": "Gyro à pied et en visant depuis le siège d'une voiture, arme en main ; désactivé en conduisant.",
+    "de": "Gyro zu Fuß und beim Zielen vom Autositz mit gezogener Waffe; beim Fahren aus.",
+    "es": "Giroscopio a pie y al apuntar desde el asiento de un coche con un arma en la mano; desactivado al conducir.",
+    "it": "Giroscopio a piedi e quando miri dal sedile di un'auto con un'arma in mano; disattivato alla guida.",
+    "pt": "Giroscópio a pé e ao mirar do banco de um carro com uma arma na mão; desligado ao dirigir.",
+    "ru": "Гироскоп работает пешком и при прицеливании с сиденья машины с оружием в руках; за рулём отключён.",
+    "zh-CN": "步行时以及在车内座位上持武器瞄准时可用陀螺仪；驾驶时关闭。"
+  },
+  "On foot with a weapon in hand it switches to the On foot (weapon drawn) view, which inherits the on-foot one: set the gyro's activation there to gate it on the weapon (off for the empty-handed view).": {
+    "fr": "À pied, arme en main, il passe à la vue \"On foot (weapon drawn)\", qui hérite de celle à pied : réglez-y l'activation du gyro pour la lier à l'arme (désactivé dans la vue mains vides).",
+    "de": "Zu Fuß mit einer Waffe in der Hand wechselt es zur Ansicht \"On foot (weapon drawn)\", die von der Ansicht zu Fuß erbt: Stelle dort die Aktivierung des Gyros ein, um es an die Waffe zu binden (aus in der Ansicht ohne Waffe).",
+    "es": "A pie con un arma en la mano cambia a la vista \"On foot (weapon drawn)\", que hereda de la de a pie: ajusta ahí la activación del giroscopio para que dependa del arma (desactivado en la vista sin arma).",
+    "it": "A piedi con un'arma in mano passa alla vista \"On foot (weapon drawn)\", che eredita da quella a piedi: imposta lì l'attivazione del giroscopio per legarlo all'arma (disattivo nella vista a mani vuote).",
+    "pt": "A pé com uma arma na mão ele muda para a visão \"On foot (weapon drawn)\", que herda da visão a pé: ajuste ali a ativação do giroscópio para depender da arma (desativado na visão de mãos vazias).",
+    "ru": "Пешком с оружием в руках включается вид \"On foot (weapon drawn)\", который наследует настройки пешего вида: задайте там активацию гироскопа, чтобы он зависел от оружия (для вида с пустыми руками — «Выкл.»).",
+    "zh-CN": "步行并手持武器时会切换到“On foot (weapon drawn)”视图，它继承步行视图的设置：在该视图中设置陀螺仪的启用方式，即可让它随武器启用（空手视图设为“关”）。"
+  },
+  "Single-player only.": {
+    "fr": "Solo uniquement.",
+    "de": "Nur Einzelspieler.",
+    "es": "Solo para un jugador.",
+    "it": "Solo giocatore singolo.",
+    "pt": "Só para um jogador.",
+    "ru": "Только одиночная игра.",
+    "zh-CN": "仅限单人。"
+  },
+  "Aim has its own view in settings.": {
+    "fr": "La visée a sa propre vue dans les réglages.",
+    "de": "Zielen hat eine eigene Ansicht in den Einstellungen.",
+    "es": "Apuntar tiene su propia vista en los ajustes.",
+    "it": "La mira ha una vista propria nelle impostazioni.",
+    "pt": "A mira tem uma visão própria nos ajustes.",
+    "ru": "У прицеливания свой вид в настройках.",
+    "zh-CN": "瞄准在设置中有单独的视图。"
+  },
+  "Bike has its own {0} view in the {1} panel: set its Activation to Off to keep the gyro off on the bike.": {
+    "fr": "La moto a sa propre vue {0} dans le panneau {1} : mettez son activation sur Désactivé pour ne pas avoir de gyro à moto.",
+    "de": "Das Motorrad hat eine eigene Ansicht {0} im Panel {1}: Stelle deren Aktivierung auf Aus, um dort kein Gyro zu haben.",
+    "es": "La moto tiene su propia vista {0} en el panel {1}: pon su activación en Desactivado para no usar el giroscopio en la moto.",
+    "it": "La moto ha una vista propria {0} nel pannello {1}: imposta la sua attivazione su Disattivo per non avere il giroscopio in moto.",
+    "pt": "A moto tem uma visão própria {0} no painel {1}: ponha a ativação dela em Desativado para não usar o giroscópio na moto.",
+    "ru": "У мотоцикла свой вид {0} в панели {1}: поставьте его активацию на «Выкл.», чтобы на мотоцикле гироскоп не работал.",
+    "zh-CN": "摩托车在 {1} 面板中有单独的 {0} 视图：将其启用方式设为“关”，骑车时就不使用陀螺仪。"
+  },
+  "Install in {0}.": {
+    "fr": "Installez dans {0}.",
+    "de": "Installiere in {0}.",
+    "es": "Instala en {0}.",
+    "it": "Installa in {0}.",
+    "pt": "Instale em {0}.",
+    "ru": "Установите в {0}.",
+    "zh-CN": "安装到 {0}。"
+  },
+  "Works (tested on the Epic version & Steam)": {
+    "fr": "Fonctionne (testé, version : Epic et Steam)",
+    "de": "Funktioniert (getestet, Version: Epic und Steam)",
+    "es": "Funciona (probado, versión: Epic y Steam)",
+    "it": "Funziona (provato, versione: Epic e Steam)",
+    "pt": "Funciona (testado, versão: Epic e Steam)",
+    "ru": "Работает (проверено, версия: Epic и Steam)",
+    "zh-CN": "可用（已测试版本：Epic 和 Steam）"
+  },
+  "Install next to {0}/{1} in the game's main folder.": {
+    "fr": "Installez à côté de {0}/{1}, dans le dossier principal du jeu.",
+    "de": "Installiere neben {0}/{1} im Hauptordner des Spiels.",
+    "es": "Instala junto a {0}/{1}, en la carpeta principal del juego.",
+    "it": "Installa accanto a {0}/{1}, nella cartella principale del gioco.",
+    "pt": "Instale ao lado de {0}/{1}, na pasta principal do jogo.",
+    "ru": "Установите рядом с {0}/{1} в главной папке игры.",
+    "zh-CN": "安装到游戏主文件夹，与 {0}/{1} 放在一起。"
+  },
+  "Install next to the exe in {0}.": {
+    "fr": "Installez à côté de l'exe, dans {0}.",
+    "de": "Installiere neben der Exe in {0}.",
+    "es": "Instala junto al exe, en {0}.",
+    "it": "Installa accanto all'exe, in {0}.",
+    "pt": "Instale ao lado do exe, em {0}.",
+    "ru": "Установите рядом с exe в {0}.",
+    "zh-CN": "安装到 {0} 中的 exe 旁边。"
+  },
+  "Works (tested on the GOG version, 1.19)": {
+    "fr": "Fonctionne (testé, version : GOG, 1.19)",
+    "de": "Funktioniert (getestet, Version: GOG, 1.19)",
+    "es": "Funciona (probado, versión: GOG, 1.19)",
+    "it": "Funziona (provato, versione: GOG, 1.19)",
+    "pt": "Funciona (testado, versão: GOG, 1.19)",
+    "ru": "Работает (проверено, версия: GOG, 1.19)",
+    "zh-CN": "可用（已测试版本：GOG，1.19）"
+  },
+  "Works (tested on the Steam version, Vulkan and OpenGL)": {
+    "fr": "Fonctionne (testé, version : Steam, Vulkan et OpenGL)",
+    "de": "Funktioniert (getestet, Version: Steam, Vulkan und OpenGL)",
+    "es": "Funciona (probado, versión: Steam, Vulkan y OpenGL)",
+    "it": "Funziona (provato, versione: Steam, Vulkan e OpenGL)",
+    "pt": "Funciona (testado, versão: Steam, Vulkan e OpenGL)",
+    "ru": "Работает (проверено, версия: Steam, Vulkan и OpenGL)",
+    "zh-CN": "可用（已测试版本：Steam，Vulkan 和 OpenGL）"
+  },
+  "Install in the game's main folder, next to {0} and {1}.": {
+    "fr": "Installez dans le dossier principal du jeu, à côté de {0} et {1}.",
+    "de": "Installiere im Hauptordner des Spiels, neben {0} und {1}.",
+    "es": "Instala en la carpeta principal del juego, junto a {0} y {1}.",
+    "it": "Installa nella cartella principale del gioco, accanto a {0} e {1}.",
+    "pt": "Instale na pasta principal do jogo, ao lado de {0} e {1}.",
+    "ru": "Установите в главную папку игры, рядом с {0} и {1}.",
+    "zh-CN": "安装到游戏主文件夹，与 {0} 和 {1} 放在一起。"
+  },
+  "Gyro turns off in the pause menu, the map and during glory kills.": {
+    "fr": "Le gyro se désactive dans le menu pause, sur la carte et pendant les exécutions (glory kills).",
+    "de": "Das Gyro ist im Pausenmenü, auf der Karte und bei Glory Kills aus.",
+    "es": "El giroscopio se desactiva en el menú de pausa, en el mapa y durante las ejecuciones (glory kills).",
+    "it": "Il giroscopio si disattiva nel menu di pausa, nella mappa e durante le glory kill.",
+    "pt": "O giroscópio desliga no menu de pausa, no mapa e durante as execuções (glory kills).",
+    "ru": "Гироскоп отключается в меню паузы, на карте и во время добиваний (glory kills).",
+    "zh-CN": "在暂停菜单、地图和荣耀击杀期间陀螺仪关闭。"
+  },
+  "Campaign only: never play multiplayer or SnapMap online with it.": {
+    "fr": "Campagne uniquement : ne jouez jamais en multijoueur ni à SnapMap en ligne avec.",
+    "de": "Nur Kampagne: Spiele damit nie online den Mehrspielermodus oder SnapMap.",
+    "es": "Solo campaña: nunca juegues al multijugador ni a SnapMap en línea con él.",
+    "it": "Solo campagna: non giocare mai in multigiocatore o a SnapMap online con Gyro4All.",
+    "pt": "Só campanha: nunca jogue o multijogador nem o SnapMap online com ele.",
+    "ru": "Только кампания: никогда не играйте с ним онлайн в мультиплеер или SnapMap.",
+    "zh-CN": "仅限战役：切勿用它在线玩多人模式或 SnapMap。"
+  },
+  "Turn Steam Input off for the game.": {
+    "fr": "Désactivez Steam Input pour le jeu.",
+    "de": "Schalte Steam Input für das Spiel aus.",
+    "es": "Desactiva Steam Input para el juego.",
+    "it": "Disattiva Steam Input per il gioco.",
+    "pt": "Desligue o Steam Input para o jogo.",
+    "ru": "Отключите Steam Input для игры.",
+    "zh-CN": "请为该游戏关闭 Steam 输入。"
+  },
+  "Campaign only: never play BattleMode online with it.": {
+    "fr": "Campagne uniquement : ne jouez jamais à BattleMode en ligne avec.",
+    "de": "Nur Kampagne: Spiele damit nie online BattleMode.",
+    "es": "Solo campaña: nunca juegues a BattleMode en línea con él.",
+    "it": "Solo campagna: non giocare mai a BattleMode online con Gyro4All.",
+    "pt": "Só campanha: nunca jogue o BattleMode online com ele.",
+    "ru": "Только кампания: никогда не играйте с ним онлайн в BattleMode.",
+    "zh-CN": "仅限战役：切勿用它在线玩 BattleMode。"
+  },
+  "For the controller, set {0} in the game's {1} files (they ship as {2}: with a PlayStation pad the camera looks up and spins).": {
+    "fr": "Pour la manette, mettez {0} dans les fichiers {1} du jeu (ils sont fournis avec {2} : avec une manette PlayStation, la caméra regarde vers le haut et tourne sur elle-même).",
+    "de": "Für den Controller setze {0} in den Dateien {1} des Spiels (ausgeliefert mit {2}: mit einem PlayStation-Controller schaut die Kamera nach oben und dreht sich).",
+    "es": "Para el mando, pon {0} en los archivos {1} del juego (vienen con {2}: con un mando de PlayStation la cámara mira hacia arriba y gira sola).",
+    "it": "Per il controller, imposta {0} nei file {1} del gioco (sono forniti con {2}: con un controller PlayStation la visuale guarda in alto e gira da sola).",
+    "pt": "Para o controle, ponha {0} nos arquivos {1} do jogo (eles vêm com {2}: com um controle de PlayStation a câmera olha para cima e gira sozinha).",
+    "ru": "Для контроллера задайте {0} в файлах игры {1} (изначально там {2}: с контроллером PlayStation камера смотрит вверх и вращается).",
+    "zh-CN": "要使用手柄，请在游戏的 {1} 文件中设置 {0}（默认是 {2}：使用 PlayStation 手柄时视角会朝上并不停旋转）。"
+  },
+  "Install in {0}, next to {1}, renamed to {2} (tested that way; the default {3} should load too, untested).": {
+    "fr": "Installez dans {0}, à côté de {1}, renommé en {2} (testé ainsi ; le {3} par défaut devrait aussi se charger, non testé).",
+    "de": "Installiere in {0}, neben {1}, umbenannt in {2} (so getestet; das Standard-{3} sollte auch laden, ungetestet).",
+    "es": "Instala en {0}, junto a {1}, renombrado a {2} (probado así; el {3} predeterminado también debería cargar, sin probar).",
+    "it": "Installa in {0}, accanto a {1}, rinominato in {2} (provato così; anche il {3} predefinito dovrebbe caricarsi, non provato).",
+    "pt": "Instale em {0}, ao lado de {1}, renomeado para {2} (testado assim; o {3} padrão também deve carregar, não testado).",
+    "ru": "Установите в {0}, рядом с {1}, переименовав в {2} (проверено так; стандартный {3} тоже должен загружаться, не проверено).",
+    "zh-CN": "安装到 {0}，与 {1} 放在一起，并重命名为 {2}（已这样测试；默认的 {3} 应该也能加载，未测试）。"
+  },
+  "Ranged aim view in the panel.": {
+    "fr": "Vue \"Ranged aim\" dans le panneau.",
+    "de": "Ansicht \"Ranged aim\" im Panel.",
+    "es": "Vista \"Ranged aim\" en el panel.",
+    "it": "Vista \"Ranged aim\" nel pannello.",
+    "pt": "Visão \"Ranged aim\" no painel.",
+    "ru": "Вид \"Ranged aim\" в панели.",
+    "zh-CN": "面板中有“Ranged aim”视图。"
+  },
+  "Gyro only while aiming: Default tab's Activation Mode Off, Ranged aim Always on (tested).": {
+    "fr": "Gyro seulement en visant : mode d'activation sur Désactivé dans l'onglet \"Default\" et sur Toujours actif dans \"Ranged aim\" (testé).",
+    "de": "Gyro nur beim Zielen: Aktivierungsmodus im Tab \"Default\" auf Aus, in \"Ranged aim\" auf Immer an (getestet).",
+    "es": "Giroscopio solo al apuntar: modo de activación en Desactivado en la pestaña \"Default\" y en Siempre activo en \"Ranged aim\" (probado).",
+    "it": "Giroscopio solo quando miri: modalità di attivazione su Disattivo nella scheda \"Default\" e su Sempre attivo in \"Ranged aim\" (provato).",
+    "pt": "Giroscópio só ao mirar: modo de ativação em Desativado na aba \"Default\" e em Sempre ativo em \"Ranged aim\" (testado).",
+    "ru": "Гироскоп только при прицеливании: режим активации «Выкл.» на вкладке \"Default\" и «Всегда включён» в \"Ranged aim\" (проверено).",
+    "zh-CN": "仅在瞄准时使用陀螺仪：将“Default”选项卡的启用模式设为“关”，“Ranged aim”设为“始终开启”（已测试）。"
+  },
+  "Install in {0}, next to {1}, renamed to {2} (tested that way).": {
+    "fr": "Installez dans {0}, à côté de {1}, renommé en {2} (testé ainsi).",
+    "de": "Installiere in {0}, neben {1}, umbenannt in {2} (so getestet).",
+    "es": "Instala en {0}, junto a {1}, renombrado a {2} (probado así).",
+    "it": "Installa in {0}, accanto a {1}, rinominato in {2} (provato così).",
+    "pt": "Instale em {0}, ao lado de {1}, renomeado para {2} (testado assim).",
+    "ru": "Установите в {0}, рядом с {1}, переименовав в {2} (проверено так).",
+    "zh-CN": "安装到 {0}，与 {1} 放在一起，并重命名为 {2}（已这样测试）。"
+  },
+  "Steam's DirectX 11 mode starts a separate copy of the game: install there too, in {0} (tested).": {
+    "fr": "Le mode DirectX 11 de Steam lance une autre copie du jeu : installez aussi là, dans {0} (testé).",
+    "de": "Steams DirectX-11-Modus startet eine eigene Kopie des Spiels: Installiere auch dort, in {0} (getestet).",
+    "es": "El modo DirectX 11 de Steam arranca otra copia del juego: instálalo también ahí, en {0} (probado).",
+    "it": "La modalità DirectX 11 di Steam avvia un'altra copia del gioco: installa anche lì, in {0} (provato).",
+    "pt": "O modo DirectX 11 do Steam inicia outra cópia do jogo: instale lá também, em {0} (testado).",
+    "ru": "Режим DirectX 11 в Steam запускает отдельную копию игры: установите и туда, в {0} (проверено).",
+    "zh-CN": "Steam 的 DirectX 11 模式会启动游戏的另一份副本：也要安装到那里，即 {0}（已测试）。"
+  },
+  "Ranged aim view in the panel while the game is in aim mode, e.g. holding LB; gyro only while aiming: Default tab's Activation Mode Off, Ranged aim Always on": {
+    "fr": "Vue \"Ranged aim\" dans le panneau quand le jeu est en mode visée, p. ex. en maintenant LB ; gyro seulement en visant : mode d'activation sur Désactivé dans l'onglet \"Default\" et sur Toujours actif dans \"Ranged aim\"",
+    "de": "Ansicht \"Ranged aim\" im Panel, solange das Spiel im Zielmodus ist, z. B. beim Halten von LB; Gyro nur beim Zielen: Aktivierungsmodus im Tab \"Default\" auf Aus, in \"Ranged aim\" auf Immer an",
+    "es": "Vista \"Ranged aim\" en el panel mientras el juego está en modo de apuntado, p. ej. al mantener LB; giroscopio solo al apuntar: modo de activación en Desactivado en la pestaña \"Default\" y en Siempre activo en \"Ranged aim\"",
+    "it": "Vista \"Ranged aim\" nel pannello mentre il gioco è in modalità di mira, ad es. tenendo premuto LB; giroscopio solo quando miri: modalità di attivazione su Disattivo nella scheda \"Default\" e su Sempre attivo in \"Ranged aim\"",
+    "pt": "Visão \"Ranged aim\" no painel enquanto o jogo está no modo de mira, p. ex. segurando LB; giroscópio só ao mirar: modo de ativação em Desativado na aba \"Default\" e em Sempre ativo em \"Ranged aim\"",
+    "ru": "Вид \"Ranged aim\" в панели, пока игра в режиме прицеливания, например при удержании LB; гироскоп только при прицеливании: режим активации «Выкл.» на вкладке \"Default\" и «Всегда включён» в \"Ranged aim\"",
+    "zh-CN": "游戏处于瞄准模式时（例如按住 LB），面板中使用“Ranged aim”视图；仅在瞄准时使用陀螺仪：将“Default”选项卡的启用模式设为“关”，“Ranged aim”设为“始终开启”"
+  },
+  "Install in {0}, next to {1} and {2}.": {
+    "fr": "Installez dans {0}, à côté de {1} et {2}.",
+    "de": "Installiere in {0}, neben {1} und {2}.",
+    "es": "Instala en {0}, junto a {1} y {2}.",
+    "it": "Installa in {0}, accanto a {1} e {2}.",
+    "pt": "Instale em {0}, ao lado de {1} e {2}.",
+    "ru": "Установите в {0}, рядом с {1} и {2}.",
+    "zh-CN": "安装到 {0}，与 {1} 和 {2} 放在一起。"
+  },
+  "Apply the 4GB patch to the exe you play with: without it the game runs out of memory and crashes when loading a save.": {
+    "fr": "Appliquez le patch 4 Go (4GB patch) à l'exe avec lequel vous jouez : sans lui, le jeu manque de mémoire et plante au chargement d'une sauvegarde.",
+    "de": "Wende den 4-GB-Patch (4GB patch) auf die Exe an, mit der du spielst: Ohne ihn geht dem Spiel der Speicher aus und es stürzt beim Laden eines Spielstands ab.",
+    "es": "Aplica el parche de 4 GB (4GB patch) al exe con el que juegas: sin él, el juego se queda sin memoria y se cierra al cargar una partida.",
+    "it": "Applica la patch 4 GB (4GB patch) all'exe con cui giochi: senza, il gioco esaurisce la memoria e si chiude al caricamento di un salvataggio.",
+    "pt": "Aplique o patch de 4 GB (4GB patch) ao exe com que você joga: sem ele, o jogo fica sem memória e fecha ao carregar um save.",
+    "ru": "Примените патч 4 ГБ (4GB patch) к exe, с которым играете: без него игре не хватает памяти и она вылетает при загрузке сохранения.",
+    "zh-CN": "请对你所运行的 exe 应用 4GB 补丁（4GB patch）：否则游戏会内存不足，并在读取存档时崩溃。"
+  },
+  "If the game closes on start, load Gyro4All through the x64 Ultimate ASI Loader instead ({0} renamed to {1}).": {
+    "fr": "Si le jeu se ferme au démarrage, chargez plutôt Gyro4All avec Ultimate ASI Loader x64 ({0} renommé en {1}).",
+    "de": "Schließt sich das Spiel beim Start, lade Gyro4All stattdessen über den x64 Ultimate ASI Loader ({0} umbenannt in {1}).",
+    "es": "Si el juego se cierra al arrancar, carga Gyro4All mediante Ultimate ASI Loader x64 ({0} renombrado a {1}).",
+    "it": "Se il gioco si chiude all'avvio, carica Gyro4All tramite Ultimate ASI Loader x64 ({0} rinominato in {1}).",
+    "pt": "Se o jogo fechar ao iniciar, carregue o Gyro4All pelo Ultimate ASI Loader x64 ({0} renomeado para {1}).",
+    "ru": "Если игра закрывается при запуске, загружайте Gyro4All через Ultimate ASI Loader x64 ({0}, переименованный в {1}).",
+    "zh-CN": "如果游戏启动时关闭，请改用 x64 版 Ultimate ASI Loader 加载 Gyro4All（将 {0} 重命名为 {1}）。"
+  },
+  "Disable Ubisoft in-game overlay.": {
+    "fr": "Désactivez l'overlay Ubisoft en jeu.",
+    "de": "Schalte das In-Game-Overlay von Ubisoft aus.",
+    "es": "Desactiva la superposición de Ubisoft en el juego.",
+    "it": "Disattiva l'overlay di Ubisoft nel gioco.",
+    "pt": "Desligue a sobreposição da Ubisoft no jogo.",
+    "ru": "Отключите внутриигровой оверлей Ubisoft.",
+    "zh-CN": "请关闭 Ubisoft 的游戏内覆盖界面。"
+  },
+  "Install in {0}, next to {1}, through the x64 Ultimate ASI Loader named {2}, with {3} renamed to {4}.": {
+    "fr": "Installez dans {0}, à côté de {1}, avec Ultimate ASI Loader x64 nommé {2}, et {3} renommé en {4}.",
+    "de": "Installiere in {0}, neben {1}, über den x64 Ultimate ASI Loader mit dem Namen {2}, und {3} umbenannt in {4}.",
+    "es": "Instala en {0}, junto a {1}, mediante Ultimate ASI Loader x64 con el nombre {2}, y con {3} renombrado a {4}.",
+    "it": "Installa in {0}, accanto a {1}, tramite Ultimate ASI Loader x64 con il nome {2}, e con {3} rinominato in {4}.",
+    "pt": "Instale em {0}, ao lado de {1}, pelo Ultimate ASI Loader x64 com o nome {2}, e com {3} renomeado para {4}.",
+    "ru": "Установите в {0}, рядом с {1}, через Ultimate ASI Loader x64 с именем {2}, переименовав {3} в {4}.",
+    "zh-CN": "安装到 {0}，与 {1} 放在一起，通过命名为 {2} 的 x64 版 Ultimate ASI Loader 加载，并将 {3} 重命名为 {4}。"
+  },
+  "Single-player only: never play multiplayer with it.": {
+    "fr": "Solo uniquement : ne jouez jamais en multijoueur avec.",
+    "de": "Nur Einzelspieler: Spiele damit nie den Mehrspielermodus.",
+    "es": "Solo para un jugador: nunca juegues al multijugador con él.",
+    "it": "Solo giocatore singolo: non giocare mai in multigiocatore con Gyro4All.",
+    "pt": "Só para um jogador: nunca jogue o multijogador com ele.",
+    "ru": "Только одиночная игра: никогда не играйте с ним в мультиплеер.",
+    "zh-CN": "仅限单人：切勿用它玩多人模式。"
+  },
+  "Campaign only, with EasyAntiCheat disabled.": {
+    "fr": "Campagne uniquement, avec EasyAntiCheat désactivé.",
+    "de": "Nur Kampagne, mit ausgeschaltetem EasyAntiCheat.",
+    "es": "Solo campaña, con EasyAntiCheat desactivado.",
+    "it": "Solo campagna, con EasyAntiCheat disattivato.",
+    "pt": "Só campanha, com o EasyAntiCheat desativado.",
+    "ru": "Только кампания, с отключённым EasyAntiCheat.",
+    "zh-CN": "仅限战役，且须禁用 EasyAntiCheat。"
+  },
+  "Only usable with \"snap\" aim assist": {
+    "fr": "Utilisable seulement avec l'aide à la visée \"snap\"",
+    "de": "Nur mit der Zielhilfe \"snap\" brauchbar",
+    "es": "Solo se puede usar con la ayuda de apuntado \"snap\"",
+    "it": "Utilizzabile solo con l'aiuto alla mira \"snap\"",
+    "pt": "Só dá para usar com a assistência de mira \"snap\"",
+    "ru": "Играть можно только с помощью в прицеливании \"snap\"",
+    "zh-CN": "仅在使用“snap”辅助瞄准时可用"
+  },
+  "The gyro starts a few seconds after the main menu appears.": {
+    "fr": "Le gyro démarre quelques secondes après l'apparition du menu principal.",
+    "de": "Das Gyro startet ein paar Sekunden nach Erscheinen des Hauptmenüs.",
+    "es": "El giroscopio arranca unos segundos después de aparecer el menú principal.",
+    "it": "Il giroscopio si avvia qualche secondo dopo la comparsa del menu principale.",
+    "pt": "O giroscópio inicia alguns segundos depois de aparecer o menu principal.",
+    "ru": "Гироскоп включается через несколько секунд после появления главного меню.",
+    "zh-CN": "主菜单出现几秒后陀螺仪才会启动。"
+  },
+  "Never play online with it.": {
+    "fr": "Ne jouez jamais en ligne avec.",
+    "de": "Spiele damit nie online.",
+    "es": "Nunca juegues en línea con él.",
+    "it": "Non giocare mai online con Gyro4All.",
+    "pt": "Nunca jogue online com ele.",
+    "ru": "Никогда не играйте с ним онлайн.",
+    "zh-CN": "切勿用它在线游玩。"
+  },
+  "Install next to {0} in the game's main folder as {1} (rename {2}).": {
+    "fr": "Installez à côté de {0}, dans le dossier principal du jeu, sous le nom {1} (renommez {2}).",
+    "de": "Installiere neben {0} im Hauptordner des Spiels als {1} (benenne {2} um).",
+    "es": "Instala junto a {0}, en la carpeta principal del juego, como {1} (renombra {2}).",
+    "it": "Installa accanto a {0}, nella cartella principale del gioco, come {1} (rinomina {2}).",
+    "pt": "Instale ao lado de {0}, na pasta principal do jogo, como {1} (renomeie {2}).",
+    "ru": "Установите рядом с {0} в главной папке игры как {1} (переименуйте {2}).",
+    "zh-CN": "安装到游戏主文件夹，与 {0} 放在一起，命名为 {1}（重命名 {2}）。"
+  },
+  "32-bit: use the x86 release.": {
+    "fr": "32 bits : utilisez la version x86.",
+    "de": "32-Bit: Nimm die x86-Version.",
+    "es": "32 bits: usa la versión x86.",
+    "it": "32 bit: usa la versione x86.",
+    "pt": "32 bits: use a versão x86.",
+    "ru": "32-битная игра: используйте версию x86.",
+    "zh-CN": "32 位游戏：请使用 x86 版本。"
+  },
+  "Needs win32 Ultimate ASI Loader (included in FusionFix): next to {0}, the ASI Loader's DLL named {1} and Gyro4All's {2} renamed to {3}.": {
+    "fr": "Nécessite Ultimate ASI Loader win32 (inclus dans FusionFix) : à côté de {0}, la DLL de l'ASI Loader nommée {1} et le {2} de Gyro4All renommé en {3}.",
+    "de": "Braucht den win32 Ultimate ASI Loader (in FusionFix enthalten): neben {0} die DLL des ASI Loaders mit dem Namen {1} und {2} von Gyro4All, umbenannt in {3}.",
+    "es": "Necesita Ultimate ASI Loader win32 (incluido en FusionFix): junto a {0}, la DLL del ASI Loader con el nombre {1} y el {2} de Gyro4All renombrado a {3}.",
+    "it": "Richiede Ultimate ASI Loader win32 (incluso in FusionFix): accanto a {0}, la DLL dell'ASI Loader con il nome {1} e il {2} di Gyro4All rinominato in {3}.",
+    "pt": "Precisa do Ultimate ASI Loader win32 (incluído no FusionFix): ao lado de {0}, a DLL do ASI Loader com o nome {1} e o {2} do Gyro4All renomeado para {3}.",
+    "ru": "Нужен Ultimate ASI Loader win32 (входит в FusionFix): рядом с {0} — DLL ASI Loader с именем {1} и {2} от Gyro4All, переименованный в {3}.",
+    "zh-CN": "需要 win32 版 Ultimate ASI Loader（FusionFix 已包含）：在 {0} 旁边放置命名为 {1} 的 ASI Loader DLL，并将 Gyro4All 的 {2} 重命名为 {3}。"
+  },
+  "Gyro off while driving; drive-by shooting has its own Drive-by view (hold L1).": {
+    "fr": "Gyro désactivé en conduisant ; le tir depuis un véhicule a sa propre vue \"Drive-by\" (maintenez L1).",
+    "de": "Gyro beim Fahren aus; Schießen aus dem Fahrzeug hat eine eigene Ansicht \"Drive-by\" (L1 halten).",
+    "es": "Giroscopio desactivado al conducir; disparar desde el vehículo tiene su propia vista \"Drive-by\" (mantén L1).",
+    "it": "Giroscopio disattivato alla guida; sparare dal veicolo ha una vista propria \"Drive-by\" (tieni premuto L1).",
+    "pt": "Giroscópio desligado ao dirigir; atirar do veículo tem uma visão própria \"Drive-by\" (segure L1).",
+    "ru": "За рулём гироскоп отключён; у стрельбы из транспорта свой вид \"Drive-by\" (удерживайте L1).",
+    "zh-CN": "驾驶时陀螺仪关闭；车上射击有单独的“Drive-by”视图（按住 L1）。"
+  },
+  "Story Mode only, with BattlEye disabled (tested on the Steam and Epic versions)": {
+    "fr": "Mode histoire uniquement, avec BattlEye désactivé (testé sur les versions Steam et Epic)",
+    "de": "Nur Story-Modus, mit ausgeschaltetem BattlEye (getestet mit der Steam- und der Epic-Version)",
+    "es": "Solo modo historia, con BattlEye desactivado (probado en las versiones de Steam y Epic)",
+    "it": "Solo modalità storia, con BattlEye disattivato (provato sulle versioni Steam ed Epic)",
+    "pt": "Só modo história, com o BattlEye desativado (testado nas versões Steam e Epic)",
+    "ru": "Только сюжетный режим, с отключённым BattlEye (проверено на версиях Steam и Epic)",
+    "zh-CN": "仅限故事模式，且须禁用 BattlEye（已在 Steam 版和 Epic 版上测试）"
+  },
+  "Turn BattlEye off in the Rockstar Games Launcher and never play GTA Online with it.": {
+    "fr": "Désactivez BattlEye dans le Rockstar Games Launcher et ne jouez jamais à GTA Online avec.",
+    "de": "Schalte BattlEye im Rockstar Games Launcher aus und spiele damit nie GTA Online.",
+    "es": "Desactiva BattlEye en el Rockstar Games Launcher y nunca juegues a GTA Online con él.",
+    "it": "Disattiva BattlEye nel Rockstar Games Launcher e non giocare mai a GTA Online con Gyro4All.",
+    "pt": "Desligue o BattlEye no Rockstar Games Launcher e nunca jogue GTA Online com ele.",
+    "ru": "Отключите BattlEye в Rockstar Games Launcher и никогда не играйте с ним в GTA Online.",
+    "zh-CN": "请在 Rockstar Games Launcher 中关闭 BattlEye，切勿用它玩 GTA Online。"
+  },
+  "Works (tested on the Xbox app / Game Pass version)": {
+    "fr": "Fonctionne (testé, version : Xbox app / Game Pass)",
+    "de": "Funktioniert (getestet, Version: Xbox app / Game Pass)",
+    "es": "Funciona (probado, versión: Xbox app / Game Pass)",
+    "it": "Funziona (provato, versione: Xbox app / Game Pass)",
+    "pt": "Funciona (testado, versão: Xbox app / Game Pass)",
+    "ru": "Работает (проверено, версия: Xbox app / Game Pass)",
+    "zh-CN": "可用（已测试版本：Xbox app / Game Pass）"
+  },
+  "Start MCC without anti-cheat.": {
+    "fr": "Lancez MCC sans anti-triche.",
+    "de": "Starte MCC ohne Anti-Cheat.",
+    "es": "Arranca MCC sin antitrampas.",
+    "it": "Avvia MCC senza anti-cheat.",
+    "pt": "Inicie o MCC sem antitrapaça.",
+    "ru": "Запускайте MCC без античита.",
+    "zh-CN": "请在不启用反作弊的情况下启动 MCC。"
+  },
+  "Gyro tested in Halo CE, Halo 2 (campaign and multiplayer) and Halo 2: Anniversary multiplayer; Halo 3, ODST, Reach and Halo 4.": {
+    "fr": "Gyro testé dans Halo CE, Halo 2 (campagne et multijoueur) et le multijoueur de Halo 2: Anniversary ; Halo 3, ODST, Reach et Halo 4.",
+    "de": "Gyro getestet in Halo CE, Halo 2 (Kampagne und Mehrspieler) und im Mehrspielermodus von Halo 2: Anniversary; Halo 3, ODST, Reach und Halo 4.",
+    "es": "Giroscopio probado en Halo CE, Halo 2 (campaña y multijugador) y el multijugador de Halo 2: Anniversary; Halo 3, ODST, Reach y Halo 4.",
+    "it": "Giroscopio provato in Halo CE, Halo 2 (campagna e multigiocatore) e nel multigiocatore di Halo 2: Anniversary; Halo 3, ODST, Reach e Halo 4.",
+    "pt": "Giroscópio testado em Halo CE, Halo 2 (campanha e multijogador) e no multijogador de Halo 2: Anniversary; Halo 3, ODST, Reach e Halo 4.",
+    "ru": "Гироскоп проверен в Halo CE, Halo 2 (кампания и мультиплеер) и мультиплеере Halo 2: Anniversary; в Halo 3, ODST, Reach и Halo 4.",
+    "zh-CN": "已测试陀螺仪：Halo CE、Halo 2（战役和多人模式）、Halo 2: Anniversary 多人模式，以及 Halo 3、ODST、Reach 和 Halo 4。"
+  },
+  "Zoom compensation (Adapt to Zoom) in all seven games, following MCC's FOV settings": {
+    "fr": "Compensation du zoom (\"Adapter au zoom\") dans les sept jeux, selon les réglages de FOV de MCC",
+    "de": "Zoom-Ausgleich (\"An Zoom anpassen\") in allen sieben Spielen, nach den FOV-Einstellungen von MCC",
+    "es": "Compensación del zoom (\"Adaptar al zoom\") en los siete juegos, según los ajustes de FOV de MCC",
+    "it": "Compensazione dello zoom (\"Adatta allo zoom\") in tutti e sette i giochi, secondo le impostazioni FOV di MCC",
+    "pt": "Compensação de zoom (\"Adaptar ao zoom\") nos sete jogos, seguindo os ajustes de FOV do MCC",
+    "ru": "Компенсация зума («Адаптация к зуму») во всех семи играх, по настройкам FOV в MCC",
+    "zh-CN": "七款游戏都支持缩放补偿（“适应缩放”），并遵循 MCC 的 FOV 设置"
+  },
+  "Offline / single-player only: never play the online modes with it.": {
+    "fr": "Hors ligne et solo uniquement : ne jouez jamais aux modes en ligne avec.",
+    "de": "Nur offline und Einzelspieler: Spiele damit nie die Online-Modi.",
+    "es": "Solo sin conexión y para un jugador: nunca juegues a los modos en línea con él.",
+    "it": "Solo offline e giocatore singolo: non giocare mai alle modalità online con Gyro4All.",
+    "pt": "Só offline e para um jogador: nunca jogue os modos online com ele.",
+    "ru": "Только офлайн и в одиночку: никогда не играйте с ним в онлайн-режимах.",
+    "zh-CN": "仅限离线单人：切勿用它玩在线模式。"
+  },
+  "Needs custom profile": {
+    "fr": "Nécessite un profil dédié",
+    "de": "Braucht ein eigenes Profil",
+    "es": "Necesita un perfil propio",
+    "it": "Richiede un profilo dedicato",
+    "pt": "Precisa de um perfil próprio",
+    "ru": "Нужен отдельный профиль",
+    "zh-CN": "需要专用配置文件"
+  },
+  "Works (Steam version Steam Input enabled)": {
+    "fr": "Fonctionne (version Steam avec Steam Input activé)",
+    "de": "Funktioniert (Steam-Version mit eingeschaltetem Steam Input)",
+    "es": "Funciona (versión de Steam con Steam Input activado)",
+    "it": "Funziona (versione Steam con Steam Input attivato)",
+    "pt": "Funciona (versão Steam com o Steam Input ligado)",
+    "ru": "Работает (версия Steam с включённым Steam Input)",
+    "zh-CN": "可用（Steam 版，启用 Steam 输入）"
+  },
+  "The game reads controllers only through Steam Input: keep it on, with Steam's official layout for the game.": {
+    "fr": "Le jeu ne lit les manettes que par Steam Input : laissez-le activé, avec la configuration officielle de Steam pour le jeu.",
+    "de": "Das Spiel liest Controller nur über Steam Input: Lass es an, mit Steams offizieller Belegung für das Spiel.",
+    "es": "El juego solo lee los mandos a través de Steam Input: déjalo activado, con la configuración oficial de Steam para el juego.",
+    "it": "Il gioco legge i controller solo tramite Steam Input: lascialo attivo, con la configurazione ufficiale di Steam per il gioco.",
+    "pt": "O jogo só lê controles pelo Steam Input: deixe-o ligado, com a configuração oficial do Steam para o jogo.",
+    "ru": "Игра читает контроллеры только через Steam Input: оставьте его включённым, с официальной раскладкой Steam для игры.",
+    "zh-CN": "该游戏只通过 Steam 输入读取手柄：请保持启用，并使用 Steam 为该游戏提供的官方布局。"
+  },
+  "Turn Steam's own gyro off, or set Block in the panel.": {
+    "fr": "Désactivez le gyro de Steam ou choisissez Bloquer dans le panneau.",
+    "de": "Schalte Steams eigenes Gyro aus oder wähle Blockieren im Panel.",
+    "es": "Desactiva el giroscopio de Steam o elige Bloquear en el panel.",
+    "it": "Disattiva il giroscopio di Steam o scegli Blocca nel pannello.",
+    "pt": "Desligue o giroscópio do Steam ou escolha Bloquear no painel.",
+    "ru": "Отключите гироскоп самого Steam или выберите «Блокировать» в панели.",
+    "zh-CN": "请关闭 Steam 自带的陀螺仪，或在面板中选择“屏蔽”。"
+  },
+  "Works (tested on the Game Pass / Microsoft Store version)": {
+    "fr": "Fonctionne (testé, version : Game Pass / Microsoft Store)",
+    "de": "Funktioniert (getestet, Version: Game Pass / Microsoft Store)",
+    "es": "Funciona (probado, versión: Game Pass / Microsoft Store)",
+    "it": "Funziona (provato, versione: Game Pass / Microsoft Store)",
+    "pt": "Funciona (testado, versão: Game Pass / Microsoft Store)",
+    "ru": "Работает (проверено, версия: Game Pass / Microsoft Store)",
+    "zh-CN": "可用（已测试版本：Game Pass / Microsoft Store）"
+  },
+  "Install next to {0}": {
+    "fr": "Installez à côté de {0}",
+    "de": "Installiere neben {0}",
+    "es": "Instala junto a {0}",
+    "it": "Installa accanto a {0}",
+    "pt": "Instale ao lado de {0}",
+    "ru": "Установите рядом с {0}",
+    "zh-CN": "安装到 {0} 旁边"
+  },
+  "DX12 tested": {
+    "fr": "Testé avec DX12",
+    "de": "Mit DX12 getestet",
+    "es": "Probado con DX12",
+    "it": "Provato con DX12",
+    "pt": "Testado com DX12",
+    "ru": "Проверено с DX12",
+    "zh-CN": "已使用 DX12 测试"
+  },
+  "Works (tested on the Epic version, 1.9.7)": {
+    "fr": "Fonctionne (testé, version : Epic, 1.9.7)",
+    "de": "Funktioniert (getestet, Version: Epic, 1.9.7)",
+    "es": "Funciona (probado, versión: Epic, 1.9.7)",
+    "it": "Funziona (provato, versione: Epic, 1.9.7)",
+    "pt": "Funciona (testado, versão: Epic, 1.9.7)",
+    "ru": "Работает (проверено, версия: Epic, 1.9.7)",
+    "zh-CN": "可用（已测试版本：Epic，1.9.7）"
+  },
+  "Install in {0}, next to {1}, as {2} (rename {3}).": {
+    "fr": "Installez dans {0}, à côté de {1}, sous le nom {2} (renommez {3}).",
+    "de": "Installiere in {0}, neben {1}, als {2} (benenne {3} um).",
+    "es": "Instala en {0}, junto a {1}, como {2} (renombra {3}).",
+    "it": "Installa in {0}, accanto a {1}, come {2} (rinomina {3}).",
+    "pt": "Instale em {0}, ao lado de {1}, como {2} (renomeie {3}).",
+    "ru": "Установите в {0}, рядом с {1}, как {2} (переименуйте {3}).",
+    "zh-CN": "安装到 {0}，与 {1} 放在一起，命名为 {2}（重命名 {3}）。"
+  },
+  "Gyro4All shows your controller to the game as an Xbox one.": {
+    "fr": "Gyro4All présente votre manette au jeu comme une manette Xbox.",
+    "de": "Gyro4All zeigt dem Spiel deinen Controller als Xbox-Controller.",
+    "es": "Gyro4All muestra tu mando al juego como uno de Xbox.",
+    "it": "Gyro4All mostra al gioco il tuo controller come un controller Xbox.",
+    "pt": "O Gyro4All mostra seu controle ao jogo como um controle de Xbox.",
+    "ru": "Gyro4All показывает игре ваш контроллер как контроллер Xbox.",
+    "zh-CN": "Gyro4All 会让游戏把你的手柄识别为 Xbox 手柄。"
+  },
+  "{0} panel works (DX11).": {
+    "fr": "Le panneau {0} fonctionne (DX11).",
+    "de": "Das Panel {0} funktioniert (DX11).",
+    "es": "El panel {0} funciona (DX11).",
+    "it": "Il pannello {0} funziona (DX11).",
+    "pt": "O painel {0} funciona (DX11).",
+    "ru": "Панель {0} работает (DX11).",
+    "zh-CN": "{0} 面板可用（DX11）。"
+  },
+  "DX11: the {0} panel isn't verified in this game yet; you can always change settings in {1} (see Using it).": {
+    "fr": "DX11 : le panneau {0} n'est pas encore vérifié dans ce jeu ; vous pouvez toujours modifier les réglages dans {1}.",
+    "de": "DX11: Das Panel {0} ist in diesem Spiel noch nicht geprüft; du kannst die Einstellungen immer in {1} ändern.",
+    "es": "DX11: el panel {0} aún no está comprobado en este juego; siempre puedes cambiar los ajustes en {1}.",
+    "it": "DX11: il pannello {0} non è ancora verificato in questo gioco; puoi sempre cambiare le impostazioni in {1}.",
+    "pt": "DX11: o painel {0} ainda não foi verificado neste jogo; você sempre pode mudar os ajustes em {1}.",
+    "ru": "DX11: панель {0} в этой игре пока не проверена; настройки всегда можно изменить в {1}.",
+    "zh-CN": "DX11：{0} 面板尚未在该游戏中验证；你随时可以在 {1} 中更改设置。"
+  },
+  "Gyro on foot; off while driving.": {
+    "fr": "Gyro à pied ; désactivé en conduisant.",
+    "de": "Gyro zu Fuß; beim Fahren aus.",
+    "es": "Giroscopio a pie; desactivado al conducir.",
+    "it": "Giroscopio a piedi; disattivato alla guida.",
+    "pt": "Giroscópio a pé; desligado ao dirigir.",
+    "ru": "Гироскоп работает пешком; за рулём отключён.",
+    "zh-CN": "步行时可用陀螺仪；驾驶时关闭。"
+  },
+  "Works (tested on the Steam version and GOG)": {
+    "fr": "Fonctionne (testé, version : Steam et GOG)",
+    "de": "Funktioniert (getestet, Version: Steam und GOG)",
+    "es": "Funciona (probado, versión: Steam y GOG)",
+    "it": "Funziona (provato, versione: Steam e GOG)",
+    "pt": "Funciona (testado, versão: Steam e GOG)",
+    "ru": "Работает (проверено, версия: Steam и GOG)",
+    "zh-CN": "可用（已测试版本：Steam 和 GOG）"
+  },
+  "Gyro on foot and in cover; off in cars.": {
+    "fr": "Gyro à pied et à couvert ; désactivé en voiture.",
+    "de": "Gyro zu Fuß und in Deckung; in Autos aus.",
+    "es": "Giroscopio a pie y a cubierto; desactivado en coches.",
+    "it": "Giroscopio a piedi e in copertura; disattivato in auto.",
+    "pt": "Giroscópio a pé e em cobertura; desligado em carros.",
+    "ru": "Гироскоп работает пешком и в укрытии; в машинах отключён.",
+    "zh-CN": "步行和掩体中可用陀螺仪；在车内关闭。"
+  },
+  "Needs renaming {0} to {1}": {
+    "fr": "Il faut renommer {0} en {1}",
+    "de": "{0} muss in {1} umbenannt werden",
+    "es": "Hay que renombrar {0} a {1}",
+    "it": "Bisogna rinominare {0} in {1}",
+    "pt": "É preciso renomear {0} para {1}",
+    "ru": "Нужно переименовать {0} в {1}",
+    "zh-CN": "需要将 {0} 重命名为 {1}"
+  },
+  "Only the latest game version is supported.": {
+    "fr": "Seule la dernière version du jeu est prise en charge.",
+    "de": "Nur die neueste Spielversion wird unterstützt.",
+    "es": "Solo es compatible la última versión del juego.",
+    "it": "È supportata solo l'ultima versione del gioco.",
+    "pt": "Só a versão mais recente do jogo é suportada.",
+    "ru": "Поддерживается только последняя версия игры.",
+    "zh-CN": "仅支持最新版本的游戏。"
+  },
+  "Story and Arcade only: never play multiplayer with it.": {
+    "fr": "Histoire et Arcade uniquement : ne jouez jamais en multijoueur avec.",
+    "de": "Nur Story und Arcade: Spiele damit nie den Mehrspielermodus.",
+    "es": "Solo Historia y Arcade: nunca juegues al multijugador con él.",
+    "it": "Solo Storia e Arcade: non giocare mai in multigiocatore con Gyro4All.",
+    "pt": "Só História e Arcade: nunca jogue o multijogador com ele.",
+    "ru": "Только сюжет и аркада: никогда не играйте с ним в мультиплеер.",
+    "zh-CN": "仅限故事和街机模式：切勿用它玩多人模式。"
+  },
+  "The game's aim assist is turned off.": {
+    "fr": "L'aide à la visée du jeu est désactivée.",
+    "de": "Die Zielhilfe des Spiels wird ausgeschaltet.",
+    "es": "La ayuda de apuntado del juego se desactiva.",
+    "it": "L'aiuto alla mira del gioco viene disattivato.",
+    "pt": "A assistência de mira do jogo é desativada.",
+    "ru": "Помощь в прицеливании самой игры отключается.",
+    "zh-CN": "游戏自带的辅助瞄准会被关闭。"
+  },
+  "Keep zoom compensation on: without it, the gyro doesn't slow down in scopes.": {
+    "fr": "Laissez la compensation du zoom activée : sans elle, le gyro ne ralentit pas dans les lunettes.",
+    "de": "Lass den Zoom-Ausgleich an: Ohne ihn wird das Gyro in Zielfernrohren nicht langsamer.",
+    "es": "Deja activada la compensación del zoom: sin ella, el giroscopio no se ralentiza con las miras telescópicas.",
+    "it": "Lascia attiva la compensazione dello zoom: senza, il giroscopio non rallenta nei mirini telescopici.",
+    "pt": "Deixe a compensação de zoom ligada: sem ela, o giroscópio não fica mais lento nas lunetas.",
+    "ru": "Не отключайте компенсацию зума: без неё гироскоп не замедляется в оптических прицелах.",
+    "zh-CN": "请保持开启缩放补偿：否则使用瞄准镜时陀螺仪不会减速。"
+  },
+  "In the {0} folder, next to {1}.": {
+    "fr": "Dans le dossier {0}, à côté de {1}.",
+    "de": "Im Ordner {0}, neben {1}.",
+    "es": "En la carpeta {0}, junto a {1}.",
+    "it": "Nella cartella {0}, accanto a {1}.",
+    "pt": "Na pasta {0}, ao lado de {1}.",
+    "ru": "В папке {0}, рядом с {1}.",
+    "zh-CN": "在 {0} 文件夹中，与 {1} 放在一起。"
+  },
+  "MGSPatriotFix's ASI loader holds {0} there, and a {1} beside the exe never loads: rename Gyro4All's {2} to {3} (needs MGSPatriotFix or another Ultimate ASI Loader).": {
+    "fr": "L'ASI loader de MGSPatriotFix y occupe {0}, et un {1} à côté de l'exe ne se charge jamais : renommez le {2} de Gyro4All en {3} (nécessite MGSPatriotFix ou un autre Ultimate ASI Loader).",
+    "de": "Der ASI Loader von MGSPatriotFix belegt dort {0}, und ein {1} neben der Exe wird nie geladen: Benenne {2} von Gyro4All in {3} um (braucht MGSPatriotFix oder einen anderen Ultimate ASI Loader).",
+    "es": "El ASI loader de MGSPatriotFix ocupa {0} ahí, y un {1} junto al exe nunca se carga: renombra el {2} de Gyro4All a {3} (necesita MGSPatriotFix u otro Ultimate ASI Loader).",
+    "it": "L'ASI loader di MGSPatriotFix occupa {0} in quella cartella, e un {1} accanto all'exe non viene mai caricato: rinomina il {2} di Gyro4All in {3} (richiede MGSPatriotFix o un altro Ultimate ASI Loader).",
+    "pt": "O ASI loader do MGSPatriotFix ocupa {0} ali, e um {1} ao lado do exe nunca é carregado: renomeie o {2} do Gyro4All para {3} (precisa do MGSPatriotFix ou de outro Ultimate ASI Loader).",
+    "ru": "ASI loader из MGSPatriotFix занимает там {0}, а {1} рядом с exe никогда не загружается: переименуйте {2} от Gyro4All в {3} (нужен MGSPatriotFix или другой Ultimate ASI Loader).",
+    "zh-CN": "MGSPatriotFix 的 ASI loader 占用了那里的 {0}，而 exe 旁边的 {1} 永远不会被加载：请将 Gyro4All 的 {2} 重命名为 {3}（需要 MGSPatriotFix 或其他 Ultimate ASI Loader）。"
+  },
+  "The gyro turns the free camera, the over-the-shoulder aim (L2) and first person (L2 + Triangle); it waits in the pause menu and in cutscenes.": {
+    "fr": "Le gyro tourne la caméra libre, la visée par-dessus l'épaule (L2) et la vue à la première personne (L2 + Triangle) ; il s'arrête dans le menu pause et les cinématiques.",
+    "de": "Das Gyro dreht die freie Kamera, das Zielen über die Schulter (L2) und die Egoperspektive (L2 + Dreieck); im Pausenmenü und in Zwischensequenzen pausiert es.",
+    "es": "El giroscopio mueve la cámara libre, el apuntado sobre el hombro (L2) y la primera persona (L2 + Triángulo); se detiene en el menú de pausa y en las cinemáticas.",
+    "it": "Il giroscopio muove la visuale libera, la mira da sopra la spalla (L2) e la prima persona (L2 + Triangolo); si ferma nel menu di pausa e nei filmati.",
+    "pt": "O giroscópio move a câmera livre, a mira sobre o ombro (L2) e a primeira pessoa (L2 + Triângulo); ele para no menu de pausa e nas cenas.",
+    "ru": "Гироскоп поворачивает свободную камеру, прицеливание из-за плеча (L2) и вид от первого лица (L2 + треугольник); в меню паузы и роликах он не работает.",
+    "zh-CN": "陀螺仪可控制自由视角、越肩瞄准（L2）和第一人称（L2 + 三角键）；在暂停菜单和过场动画中暂停。"
+  },
+  "Works (tested on the Epic Games Store version)": {
+    "fr": "Fonctionne (testé, version : Epic Games Store)",
+    "de": "Funktioniert (getestet, Version: Epic Games Store)",
+    "es": "Funciona (probado, versión: Epic Games Store)",
+    "it": "Funziona (provato, versione: Epic Games Store)",
+    "pt": "Funciona (testado, versão: Epic Games Store)",
+    "ru": "Работает (проверено, версия: Epic Games Store)",
+    "zh-CN": "可用（已测试版本：Epic Games Store）"
+  },
+  "Gyro off in menus, dialogue and cutscenes; not in the boss cannon sequence.": {
+    "fr": "Gyro désactivé dans les menus, les dialogues et les cinématiques ; pas dans la séquence du canon contre le boss.",
+    "de": "Gyro in Menüs, Dialogen und Zwischensequenzen aus; nicht in der Kanonen-Sequenz beim Boss.",
+    "es": "Giroscopio desactivado en menús, diálogos y cinemáticas; no en la secuencia del cañón contra el jefe.",
+    "it": "Giroscopio disattivato nei menu, nei dialoghi e nei filmati; non nella sequenza del cannone contro il boss.",
+    "pt": "Giroscópio desligado em menus, diálogos e cenas; não na sequência do canhão contra o chefe.",
+    "ru": "Гироскоп отключён в меню, диалогах и роликах, но не в эпизоде с пушкой против босса.",
+    "zh-CN": "在菜单、对话和过场动画中陀螺仪关闭；头目战的大炮环节中不关闭。"
+  },
+  "The game's own PlayStation support only knows the DualShock 4: its profile makes Gyro4All show your DualSense (USB or Bluetooth) to it as one, with PlayStation icons, rumble and light bar.": {
+    "fr": "La prise en charge PlayStation du jeu ne connaît que la DualShock 4 : avec son profil, Gyro4All lui présente votre DualSense (USB ou Bluetooth) comme telle, avec icônes PlayStation, vibrations et barre lumineuse.",
+    "de": "Die PlayStation-Unterstützung des Spiels kennt nur den DualShock 4: Mit seinem Profil zeigt Gyro4All ihm deinen DualSense (USB oder Bluetooth) als solchen, mit PlayStation-Symbolen, Vibration und Lichtleiste.",
+    "es": "El soporte de PlayStation del propio juego solo conoce el DualShock 4: con su perfil, Gyro4All le muestra tu DualSense (USB o Bluetooth) como si fuera uno, con iconos de PlayStation, vibración y barra de luz.",
+    "it": "Il supporto PlayStation del gioco conosce solo il DualShock 4: con il suo profilo, Gyro4All gli mostra il tuo DualSense (USB o Bluetooth) come tale, con icone PlayStation, vibrazione e barra luminosa.",
+    "pt": "O suporte a PlayStation do próprio jogo só conhece o DualShock 4: com o perfil dele, o Gyro4All mostra seu DualSense (USB ou Bluetooth) como um, com ícones de PlayStation, vibração e barra de luz.",
+    "ru": "Собственная поддержка PlayStation в игре знает только DualShock 4: с её профилем Gyro4All показывает ваш DualSense (USB или Bluetooth) как DualShock 4, со значками PlayStation, вибрацией и световой панелью.",
+    "zh-CN": "游戏自带的 PlayStation 支持只认识 DualShock 4：它的配置文件会让 Gyro4All 将你的 DualSense（USB 或蓝牙）显示为 DualShock 4，并支持 PlayStation 图标、振动和灯条。"
+  },
+  "Works (tested on the GOG and Steam versions)": {
+    "fr": "Fonctionne (testé, version : GOG et Steam)",
+    "de": "Funktioniert (getestet, Version: GOG und Steam)",
+    "es": "Funciona (probado, versión: GOG y Steam)",
+    "it": "Funziona (provato, versione: GOG e Steam)",
+    "pt": "Funciona (testado, versão: GOG e Steam)",
+    "ru": "Работает (проверено, версия: GOG и Steam)",
+    "zh-CN": "可用（已测试版本：GOG 和 Steam）"
+  },
+  "Set the game's camera Pursuit Speed to the maximum, otherwise the camera's smoothing makes the gyro feel laggy.": {
+    "fr": "Mettez au maximum la vitesse de suivi de la caméra du jeu (Pursuit Speed), sinon son lissage donne une impression de retard au gyro.",
+    "de": "Stelle die Verfolgungsgeschwindigkeit der Spielkamera (Pursuit Speed) auf das Maximum, sonst fühlt sich das Gyro durch ihre Glättung verzögert an.",
+    "es": "Pon al máximo la velocidad de seguimiento de la cámara del juego (Pursuit Speed); si no, su suavizado hace que el giroscopio se note con retraso.",
+    "it": "Imposta al massimo la velocità di inseguimento della visuale del gioco (Pursuit Speed), altrimenti la sua attenuazione fa sembrare il giroscopio in ritardo.",
+    "pt": "Ponha no máximo a velocidade de perseguição da câmera do jogo (Pursuit Speed); senão, a suavização dela faz o giroscópio parecer atrasado.",
+    "ru": "Поставьте скорость следования камеры (Pursuit Speed) в игре на максимум, иначе из-за сглаживания камеры гироскоп ощущается с задержкой.",
+    "zh-CN": "请将游戏的镜头追随速度（Pursuit Speed）调到最大，否则镜头平滑会让陀螺仪感觉有延迟。"
+  },
+  "Gyro off in some camera modes (mostly 2D sections).": {
+    "fr": "Gyro désactivé dans certains modes de caméra (surtout les sections 2D).",
+    "de": "Gyro in manchen Kameramodi aus (meist 2D-Abschnitte).",
+    "es": "Giroscopio desactivado en algunos modos de cámara (sobre todo en las secciones 2D).",
+    "it": "Giroscopio disattivato in alcune modalità di visuale (soprattutto nelle sezioni 2D).",
+    "pt": "Giroscópio desligado em alguns modos de câmera (principalmente nas partes 2D).",
+    "ru": "В некоторых режимах камеры гироскоп отключён (в основном в 2D-эпизодах).",
+    "zh-CN": "在某些镜头模式下陀螺仪关闭（主要是 2D 部分）。"
+  },
+  "Works (tested on Steam build 27085133, exe 187408)": {
+    "fr": "Fonctionne (testé, version : Steam (build 27085133, exe 187408))",
+    "de": "Funktioniert (getestet, Version: Steam (Build 27085133, exe 187408))",
+    "es": "Funciona (probado, versión: Steam (build 27085133, exe 187408))",
+    "it": "Funziona (provato, versione: Steam (build 27085133, exe 187408))",
+    "pt": "Funciona (testado, versão: Steam (build 27085133, exe 187408))",
+    "ru": "Работает (проверено, версия: Steam (сборка 27085133, exe 187408))",
+    "zh-CN": "可用（已测试版本：Steam（build 27085133，exe 187408））"
+  },
+  "Install in {0} next to {1}.": {
+    "fr": "Installez dans {0}, à côté de {1}.",
+    "de": "Installiere in {0} neben {1}.",
+    "es": "Instala en {0}, junto a {1}.",
+    "it": "Installa in {0}, accanto a {1}.",
+    "pt": "Instale em {0}, ao lado de {1}.",
+    "ru": "Установите в {0}, рядом с {1}.",
+    "zh-CN": "安装到 {0}，与 {1} 放在一起。"
+  },
+  "Gyro controls both on-foot views, starship cockpit look, and exterior and cockpit exocraft cameras.": {
+    "fr": "Le gyro contrôle les deux vues à pied, le regard dans le cockpit du vaisseau et les caméras extérieure et de cockpit des exovéhicules.",
+    "de": "Das Gyro steuert beide Ansichten zu Fuß, den Blick im Raumschiff-Cockpit sowie die Außen- und Cockpitkamera der Exofahrzeuge.",
+    "es": "El giroscopio controla las dos vistas a pie, la mirada en la cabina de la nave y las cámaras exterior y de cabina de los exovehículos.",
+    "it": "Il giroscopio controlla entrambe le viste a piedi, lo sguardo nella cabina dell'astronave e le visuali esterna e di cabina degli esoveicoli.",
+    "pt": "O giroscópio controla as duas visões a pé, o olhar na cabine da nave e as câmeras externa e de cabine dos exoveículos.",
+    "ru": "Гироскоп управляет обоими пешими видами, обзором в кабине звездолёта, а также внешней камерой и камерой кабины экзотранспорта.",
+    "zh-CN": "陀螺仪可控制两种步行视角、飞船驾驶舱内的视线，以及外星载具的外部和驾驶舱视角。"
+  },
+  "Use the left stick for starship steering.": {
+    "fr": "Utilisez le stick gauche pour piloter le vaisseau.",
+    "de": "Steuere das Raumschiff mit dem linken Stick.",
+    "es": "Usa el stick izquierdo para pilotar la nave.",
+    "it": "Usa lo stick sinistro per pilotare l'astronave.",
+    "pt": "Use o analógico esquerdo para pilotar a nave.",
+    "ru": "Звездолётом управляйте левым стиком.",
+    "zh-CN": "请用左摇杆操控飞船。"
+  },
+  "The exterior starship view has no gyro control.": {
+    "fr": "La vue extérieure du vaisseau n'a pas de gyro.",
+    "de": "Die Außenansicht des Raumschiffs hat kein Gyro.",
+    "es": "La vista exterior de la nave no tiene giroscopio.",
+    "it": "La vista esterna dell'astronave non ha il giroscopio.",
+    "pt": "A visão externa da nave não tem giroscópio.",
+    "ru": "Во внешнем виде звездолёта гироскопа нет.",
+    "zh-CN": "飞船外部视角没有陀螺仪控制。"
+  },
+  "Open the panel with {0} or, with the gamepad shortcut enabled, Start + Back on the game's Steam Input layout.": {
+    "fr": "Ouvrez le panneau avec {0} ou, si le raccourci manette est activé, avec Start + Back dans la configuration Steam Input du jeu.",
+    "de": "Öffne das Panel mit {0} oder, bei aktiviertem Controller-Kürzel, mit Start + Back in der Steam-Input-Belegung des Spiels.",
+    "es": "Abre el panel con {0} o, con el atajo del mando activado, con Start + Back en la configuración de Steam Input del juego.",
+    "it": "Apri il pannello con {0} oppure, con la scorciatoia del controller attiva, con Start + Back nella configurazione Steam Input del gioco.",
+    "pt": "Abra o painel com {0} ou, com o atalho do controle ativado, com Start + Back na configuração do Steam Input do jogo.",
+    "ru": "Откройте панель клавишей {0} или, если включено сочетание на геймпаде, кнопками Start + Back в раскладке Steam Input для игры.",
+    "zh-CN": "按 {0} 打开面板；如果启用了手柄快捷键，也可以在该游戏的 Steam 输入布局中按 Start + Back。"
+  },
+  "Works (tested on the demo)": {
+    "fr": "Fonctionne (testé sur la démo)",
+    "de": "Funktioniert (getestet mit der Demo)",
+    "es": "Funciona (probado en la demo)",
+    "it": "Funziona (provato sulla demo)",
+    "pt": "Funciona (testado na demo)",
+    "ru": "Работает (проверено на демоверсии)",
+    "zh-CN": "可用（已在试玩版上测试）"
+  },
+  "Install next to the game's exe in its main folder.": {
+    "fr": "Installez à côté de l'exe du jeu, dans son dossier principal.",
+    "de": "Installiere neben der Exe des Spiels in dessen Hauptordner.",
+    "es": "Instala junto al exe del juego, en su carpeta principal.",
+    "it": "Installa accanto all'exe del gioco, nella sua cartella principale.",
+    "pt": "Instale ao lado do exe do jogo, na pasta principal dele.",
+    "ru": "Установите рядом с exe игры в её главной папке.",
+    "zh-CN": "安装到游戏主文件夹，与游戏的 exe 放在一起。"
+  },
+  "The gyro turns off during lock-on.": {
+    "fr": "Le gyro se désactive pendant le verrouillage d'une cible.",
+    "de": "Das Gyro ist aus, solange ein Ziel fixiert ist.",
+    "es": "El giroscopio se desactiva al fijar un objetivo.",
+    "it": "Il giroscopio si disattiva durante l'aggancio del bersaglio.",
+    "pt": "O giroscópio desliga ao travar a mira em um alvo.",
+    "ru": "Гироскоп отключается при захвате цели.",
+    "zh-CN": "锁定目标时陀螺仪关闭。"
+  },
+  "Needs REFramework installed.": {
+    "fr": "Nécessite REFramework installé.",
+    "de": "REFramework muss installiert sein.",
+    "es": "Necesita REFramework instalado.",
+    "it": "Richiede REFramework installato.",
+    "pt": "Precisa do REFramework instalado.",
+    "ru": "Должен быть установлен REFramework.",
+    "zh-CN": "需要安装 REFramework。"
+  },
+  "Gyro off at the ship's flight console (the right stick turns the ship there); ship free look not covered.": {
+    "fr": "Gyro désactivé aux commandes de vol du vaisseau (le stick droit y tourne le vaisseau) ; le regard libre dans le vaisseau n'est pas couvert.",
+    "de": "Gyro an der Flugkonsole des Schiffs aus (dort dreht der rechte Stick das Schiff); freies Umsehen im Schiff ist nicht abgedeckt.",
+    "es": "Giroscopio desactivado en los mandos de vuelo de la nave (ahí el stick derecho gira la nave); la mirada libre en la nave no está cubierta.",
+    "it": "Giroscopio disattivato ai comandi di volo della nave (lì lo stick destro gira la nave); lo sguardo libero nella nave non è coperto.",
+    "pt": "Giroscópio desligado nos comandos de voo da nave (ali o analógico direito gira a nave); o olhar livre na nave não está coberto.",
+    "ru": "За пультом управления кораблём гироскоп отключён (там правый стик поворачивает корабль); свободный обзор в корабле не поддерживается.",
+    "zh-CN": "在飞船的飞行控制台上陀螺仪关闭（此时右摇杆用于转动飞船）；不支持飞船内的自由视角。"
+  },
+  "Native DualSense support: Gyro4All leaves the controller to the game.": {
+    "fr": "Prise en charge native de la DualSense : Gyro4All laisse la manette au jeu.",
+    "de": "Native DualSense-Unterstützung: Gyro4All überlässt den Controller dem Spiel.",
+    "es": "Soporte nativo de DualSense: Gyro4All deja el mando al juego.",
+    "it": "Supporto nativo del DualSense: Gyro4All lascia il controller al gioco.",
+    "pt": "Suporte nativo ao DualSense: o Gyro4All deixa o controle com o jogo.",
+    "ru": "Игра сама поддерживает DualSense: Gyro4All оставляет контроллер ей.",
+    "zh-CN": "原生支持 DualSense：Gyro4All 将手柄交给游戏处理。"
+  },
+  "Gyro on foot and in the car.": {
+    "fr": "Gyro à pied et en voiture.",
+    "de": "Gyro zu Fuß und im Auto.",
+    "es": "Giroscopio a pie y en el coche.",
+    "it": "Giroscopio a piedi e in auto.",
+    "pt": "Giroscópio a pé e no carro.",
+    "ru": "Гироскоп работает пешком и в машине.",
+    "zh-CN": "步行和驾车时都可用陀螺仪。"
+  },
+  "Always-online co-op game: use at your own risk, in private or solo lobbies only.": {
+    "fr": "Jeu coop toujours en ligne : à utiliser à vos risques, uniquement seul ou en salon privé.",
+    "de": "Koop-Spiel mit ständiger Online-Verbindung: Nutzung auf eigene Gefahr, nur in privaten oder Solo-Lobbys.",
+    "es": "Juego cooperativo siempre en línea: úsalo bajo tu responsabilidad, solo en salas privadas o en solitario.",
+    "it": "Gioco co-op sempre online: usalo a tuo rischio, solo in lobby private o in solitaria.",
+    "pt": "Jogo cooperativo sempre online: use por sua conta e risco, só em salas privadas ou sozinho.",
+    "ru": "Кооперативная игра с постоянным подключением к сети: используйте на свой риск, только в частных или одиночных лобби.",
+    "zh-CN": "始终在线的合作游戏：使用风险自负，且仅限私人或单人房间。"
+  },
+  "Its profile lets the gyro follow the camera during actions that take it over.": {
+    "fr": "Son profil laisse le gyro suivre la caméra pendant les actions qui en prennent le contrôle.",
+    "de": "Sein Profil lässt das Gyro der Kamera auch bei Aktionen folgen, die sie übernehmen.",
+    "es": "Su perfil permite que el giroscopio siga a la cámara durante las acciones que toman su control.",
+    "it": "Il suo profilo permette al giroscopio di seguire la visuale durante le azioni che ne prendono il controllo.",
+    "pt": "O perfil dele deixa o giroscópio seguir a câmera durante as ações que assumem o controle dela.",
+    "ru": "Её профиль позволяет гироскопу следовать за камерой во время действий, которые ею управляют.",
+    "zh-CN": "它的配置文件让陀螺仪在镜头被动作接管时也能跟随镜头。"
+  },
+  "Works (tested on the 2014 build)": {
+    "fr": "Fonctionne (testé sur la version de 2014)",
+    "de": "Funktioniert (getestet mit der Version von 2014)",
+    "es": "Funciona (probado en la versión de 2014)",
+    "it": "Funziona (provato sulla versione del 2014)",
+    "pt": "Funciona (testado na versão de 2014)",
+    "ru": "Работает (проверено на версии 2014 года)",
+    "zh-CN": "可用（已在 2014 年版本上测试）"
+  },
+  "The F10 panel needs the OpenGL renderer: set {0} in {1}; the default Direct3D 8 renderer has no panel.": {
+    "fr": "Le panneau F10 nécessite le moteur de rendu OpenGL : mettez {0} dans {1} ; celui par défaut, Direct3D 8, n'a pas de panneau.",
+    "de": "Das F10-Panel braucht den OpenGL-Renderer: Setze {0} in {1}; der Standard-Renderer Direct3D 8 hat kein Panel.",
+    "es": "El panel F10 necesita el renderizador OpenGL: pon {0} en {1}; el predeterminado, Direct3D 8, no tiene panel.",
+    "it": "Il pannello F10 richiede il renderer OpenGL: imposta {0} in {1}; quello predefinito, Direct3D 8, non ha il pannello.",
+    "pt": "O painel F10 precisa do renderizador OpenGL: ponha {0} em {1}; o padrão, Direct3D 8, não tem painel.",
+    "ru": "Панели F10 нужен рендерер OpenGL: задайте {0} в {1}; со стандартным Direct3D 8 панели нет.",
+    "zh-CN": "F10 面板需要 OpenGL 渲染器：在 {1} 中设置 {0}；默认的 Direct3D 8 渲染器没有面板。"
+  },
+  "Works, with REFramework": {
+    "fr": "Fonctionne, avec REFramework",
+    "de": "Funktioniert, mit REFramework",
+    "es": "Funciona, con REFramework",
+    "it": "Funziona, con REFramework",
+    "pt": "Funciona, com REFramework",
+    "ru": "Работает, с REFramework",
+    "zh-CN": "可用，需配合 REFramework"
+  },
+  "Install next to {0} in the game's main folder, together with a recent REFramework: the game has Capcom's anti-tamper, which crashes the game about 30 s after start without it (an older REFramework build crashed it too).": {
+    "fr": "Installez à côté de {0}, dans le dossier principal du jeu, avec une version récente de REFramework : le jeu contient la protection anti-modification de Capcom, qui sans lui le fait planter environ 30 s après le démarrage (une ancienne version de REFramework le faisait planter aussi).",
+    "de": "Installiere neben {0} im Hauptordner des Spiels, zusammen mit einem aktuellen REFramework: Das Spiel hat Capcoms Manipulationsschutz, der es ohne REFramework etwa 30 s nach dem Start abstürzen lässt (mit einer älteren REFramework-Version stürzte es auch ab).",
+    "es": "Instala junto a {0}, en la carpeta principal del juego, junto con una versión reciente de REFramework: el juego tiene la protección antimanipulación de Capcom, que sin él lo cierra unos 30 s después de arrancar (con una versión antigua de REFramework también se cerraba).",
+    "it": "Installa accanto a {0}, nella cartella principale del gioco, insieme a una versione recente di REFramework: il gioco ha la protezione antimanomissione di Capcom, che senza REFramework lo fa chiudere circa 30 s dopo l'avvio (succedeva anche con una vecchia versione di REFramework).",
+    "pt": "Instale ao lado de {0}, na pasta principal do jogo, junto com uma versão recente do REFramework: o jogo tem a proteção contra modificação da Capcom, que sem ele fecha o jogo cerca de 30 s após o início (com uma versão antiga do REFramework também fechava).",
+    "ru": "Установите рядом с {0} в главной папке игры вместе со свежей версией REFramework: в игре есть защита Capcom от изменений, из-за которой без него игра вылетает примерно через 30 с после запуска (со старой версией REFramework тоже вылетала).",
+    "zh-CN": "安装到游戏主文件夹，与 {0} 放在一起，并同时安装较新版本的 REFramework：游戏带有 Capcom 的防篡改保护，没有它时游戏会在启动约 30 秒后崩溃（旧版 REFramework 也会崩溃）。"
+  },
+  "Turn off the game's own gyro option (it works while aiming with L2): Gyro4All's gyro also works while aiming, and the two would add up.": {
+    "fr": "Désactivez l'option gyro du jeu (elle agit en visant avec L2) : le gyro de Gyro4All agit aussi en visant et les deux s'additionneraient.",
+    "de": "Schalte die Gyro-Option des Spiels aus (sie wirkt beim Zielen mit L2): Das Gyro von Gyro4All wirkt ebenfalls beim Zielen, und beide würden sich addieren.",
+    "es": "Desactiva la opción de giroscopio del propio juego (funciona al apuntar con L2): el de Gyro4All también funciona al apuntar y los dos se sumarían.",
+    "it": "Disattiva l'opzione giroscopio del gioco (agisce quando miri con L2): anche quello di Gyro4All agisce quando miri e i due si sommerebbero.",
+    "pt": "Desligue a opção de giroscópio do próprio jogo (ela age ao mirar com L2): o do Gyro4All também age ao mirar, e os dois se somariam.",
+    "ru": "Отключите гироскоп самой игры (он работает при прицеливании с L2): гироскоп Gyro4All тоже работает при прицеливании, и они бы складывались.",
+    "zh-CN": "请关闭游戏自带的陀螺仪选项（它在按 L2 瞄准时生效）：Gyro4All 的陀螺仪在瞄准时同样生效，两者会叠加。"
+  },
+  "Install next to the game's {0}, in its {1} folder.": {
+    "fr": "Installez à côté du {0} du jeu, dans son dossier {1}.",
+    "de": "Installiere neben {0} des Spiels, in dessen Ordner {1}.",
+    "es": "Instala junto al {0} del juego, en su carpeta {1}.",
+    "it": "Installa accanto al {0} del gioco, nella sua cartella {1}.",
+    "pt": "Instale ao lado do {0} do jogo, na pasta {1} dele.",
+    "ru": "Установите рядом с {0} игры, в её папке {1}.",
+    "zh-CN": "安装到游戏的 {0} 旁边，即其 {1} 文件夹。"
+  },
+  "64-bit only ({0} not supported).": {
+    "fr": "64 bits uniquement ({0} non pris en charge).",
+    "de": "Nur 64-Bit ({0} nicht unterstützt).",
+    "es": "Solo 64 bits ({0} no es compatible).",
+    "it": "Solo 64 bit ({0} non supportato).",
+    "pt": "Só 64 bits ({0} não é suportado).",
+    "ru": "Только 64-битная версия ({0} не поддерживается).",
+    "zh-CN": "仅限 64 位（不支持 {0}）。"
+  },
+  "Gyro off in vehicles.": {
+    "fr": "Gyro désactivé dans les véhicules.",
+    "de": "Gyro in Fahrzeugen aus.",
+    "es": "Giroscopio desactivado en vehículos.",
+    "it": "Giroscopio disattivato nei veicoli.",
+    "pt": "Giroscópio desligado em veículos.",
+    "ru": "В транспорте гироскоп отключён.",
+    "zh-CN": "在载具中陀螺仪关闭。"
+  },
+  "Set {0} to 'Expert', {1} OFF.": {
+    "fr": "Mettez {0} sur 'Expert' et {1} sur OFF.",
+    "de": "Stelle {0} auf 'Expert' und {1} auf OFF.",
+    "es": "Pon {0} en 'Expert' y {1} en OFF.",
+    "it": "Imposta {0} su 'Expert' e {1} su OFF.",
+    "pt": "Ponha {0} em 'Expert' e {1} em OFF.",
+    "ru": "Поставьте {0} на 'Expert', а {1} на OFF.",
+    "zh-CN": "将 {0} 设为 'Expert'，{1} 设为 OFF。"
+  },
+  "Works (tested on the Rockstar launcher version / Steam)": {
+    "fr": "Fonctionne (testé, version : Rockstar Games Launcher / Steam)",
+    "de": "Funktioniert (getestet, Version: Rockstar Games Launcher / Steam)",
+    "es": "Funciona (probado, versión: Rockstar Games Launcher / Steam)",
+    "it": "Funziona (provato, versione: Rockstar Games Launcher / Steam)",
+    "pt": "Funciona (testado, versão: Rockstar Games Launcher / Steam)",
+    "ru": "Работает (проверено, версия: Rockstar Games Launcher / Steam)",
+    "zh-CN": "可用（已测试版本：Rockstar Games Launcher / Steam）"
+  },
+  "Story mode only: never play Red Dead Online with it.": {
+    "fr": "Mode histoire uniquement : ne jouez jamais à Red Dead Online avec.",
+    "de": "Nur Story-Modus: Spiele damit nie Red Dead Online.",
+    "es": "Solo modo historia: nunca juegues a Red Dead Online con él.",
+    "it": "Solo modalità storia: non giocare mai a Red Dead Online con Gyro4All.",
+    "pt": "Só modo história: nunca jogue Red Dead Online com ele.",
+    "ru": "Только сюжетный режим: никогда не играйте с ним в Red Dead Online.",
+    "zh-CN": "仅限故事模式：切勿用它玩 Red Dead Online。"
+  },
+  "Binoculars turn through the right stick (less precise).": {
+    "fr": "Les jumelles tournent par le stick droit (moins précis).",
+    "de": "Das Fernglas dreht sich über den rechten Stick (weniger präzise).",
+    "es": "Los prismáticos se mueven mediante el stick derecho (menos preciso).",
+    "it": "Il binocolo si muove tramite lo stick destro (meno preciso).",
+    "pt": "Os binóculos se movem pelo analógico direito (menos preciso).",
+    "ru": "Бинокль поворачивается через правый стик (менее точно).",
+    "zh-CN": "望远镜通过右摇杆转动（精度较低）。"
+  },
+  "Needs the profile provided": {
+    "fr": "Nécessite le profil fourni",
+    "de": "Braucht das mitgelieferte Profil",
+    "es": "Necesita el perfil incluido",
+    "it": "Richiede il profilo incluso",
+    "pt": "Precisa do perfil incluído",
+    "ru": "Нужен профиль из комплекта",
+    "zh-CN": "需要附带的配置文件"
+  },
+  "Works (tested on the Game Pass & Steam versions)": {
+    "fr": "Fonctionne (testé, version : Game Pass et Steam)",
+    "de": "Funktioniert (getestet, Version: Game Pass und Steam)",
+    "es": "Funciona (probado, versión: Game Pass y Steam)",
+    "it": "Funziona (provato, versione: Game Pass e Steam)",
+    "pt": "Funciona (testado, versão: Game Pass e Steam)",
+    "ru": "Работает (проверено, версия: Game Pass и Steam)",
+    "zh-CN": "可用（已测试版本：Game Pass 和 Steam）"
+  },
+  "Install next to {0} in the game's main folder as {1} (rename {2}): this version never loads a {3} from its folder.": {
+    "fr": "Installez à côté de {0}, dans le dossier principal du jeu, sous le nom {1} (renommez {2}) : cette version ne charge jamais un {3} depuis son dossier.",
+    "de": "Installiere neben {0} im Hauptordner des Spiels als {1} (benenne {2} um): Diese Version lädt nie ein {3} aus ihrem Ordner.",
+    "es": "Instala junto a {0}, en la carpeta principal del juego, como {1} (renombra {2}): esta versión nunca carga un {3} desde su carpeta.",
+    "it": "Installa accanto a {0}, nella cartella principale del gioco, come {1} (rinomina {2}): questa versione non carica mai un {3} dalla sua cartella.",
+    "pt": "Instale ao lado de {0}, na pasta principal do jogo, como {1} (renomeie {2}): esta versão nunca carrega um {3} da pasta dela.",
+    "ru": "Установите рядом с {0} в главной папке игры как {1} (переименуйте {2}): эта версия никогда не загружает {3} из своей папки.",
+    "zh-CN": "安装到游戏主文件夹，与 {0} 放在一起，命名为 {1}（重命名 {2}）：该版本从不加载自身文件夹中的 {3}。"
+  },
+  "Gyro in free look and while aiming; off in the inventory, the pause menu, cutscenes and fixed or puzzle cameras.": {
+    "fr": "Gyro en regard libre et en visant ; désactivé dans l'inventaire, le menu pause, les cinématiques et les caméras fixes ou d'énigmes.",
+    "de": "Gyro beim freien Umsehen und beim Zielen; aus im Inventar, im Pausenmenü, in Zwischensequenzen und bei festen oder Rätselkameras.",
+    "es": "Giroscopio al mirar libremente y al apuntar; desactivado en el inventario, el menú de pausa, las cinemáticas y las cámaras fijas o de puzles.",
+    "it": "Giroscopio quando ti guardi intorno e quando miri; disattivato nell'inventario, nel menu di pausa, nei filmati e con visuali fisse o degli enigmi.",
+    "pt": "Giroscópio ao olhar livremente e ao mirar; desligado no inventário, no menu de pausa, nas cenas e em câmeras fixas ou de enigmas.",
+    "ru": "Гироскоп работает при свободном обзоре и прицеливании; отключён в инвентаре, меню паузы, роликах и при неподвижных камерах или камерах головоломок.",
+    "zh-CN": "自由观察和瞄准时可用陀螺仪；在物品栏、暂停菜单、过场动画以及固定或解谜镜头中关闭。"
+  },
+  "REFramework is not needed.": {
+    "fr": "REFramework n'est pas nécessaire.",
+    "de": "REFramework wird nicht gebraucht.",
+    "es": "REFramework no es necesario.",
+    "it": "REFramework non è necessario.",
+    "pt": "O REFramework não é necessário.",
+    "ru": "REFramework не нужен.",
+    "zh-CN": "不需要 REFramework。"
+  },
+  "The game reads the DualSense through DirectInput; Gyro4All can't show a controller as an Xbox one in this version.": {
+    "fr": "Le jeu lit la DualSense par DirectInput ; dans cette version, Gyro4All ne peut pas présenter une manette comme une manette Xbox.",
+    "de": "Das Spiel liest den DualSense über DirectInput; Gyro4All kann in dieser Version keinen Controller als Xbox-Controller zeigen.",
+    "es": "El juego lee el DualSense mediante DirectInput; en esta versión Gyro4All no puede mostrar un mando como si fuera de Xbox.",
+    "it": "Il gioco legge il DualSense tramite DirectInput; in questa versione Gyro4All non può mostrare un controller come Xbox.",
+    "pt": "O jogo lê o DualSense por DirectInput; nesta versão o Gyro4All não consegue mostrar um controle como sendo de Xbox.",
+    "ru": "Игра читает DualSense через DirectInput; в этой версии Gyro4All не может показать контроллер как контроллер Xbox.",
+    "zh-CN": "该游戏通过 DirectInput 读取 DualSense；在此版本中 Gyro4All 无法将手柄显示为 Xbox 手柄。"
+  },
+  "Works (tested on the Game Pass version)": {
+    "fr": "Fonctionne (testé, version : Game Pass)",
+    "de": "Funktioniert (getestet, Version: Game Pass)",
+    "es": "Funciona (probado, versión: Game Pass)",
+    "it": "Funziona (provato, versione: Game Pass)",
+    "pt": "Funciona (testado, versão: Game Pass)",
+    "ru": "Работает (проверено, версия: Game Pass)",
+    "zh-CN": "可用（已测试版本：Game Pass）"
+  },
+  "Install next to {0} in the game's main folder as {1} (rename {2}), as for RE2.": {
+    "fr": "Installez à côté de {0}, dans le dossier principal du jeu, sous le nom {1} (renommez {2}), comme pour RE2.",
+    "de": "Installiere neben {0} im Hauptordner des Spiels als {1} (benenne {2} um), wie bei RE2.",
+    "es": "Instala junto a {0}, en la carpeta principal del juego, como {1} (renombra {2}), igual que en RE2.",
+    "it": "Installa accanto a {0}, nella cartella principale del gioco, come {1} (rinomina {2}), come per RE2.",
+    "pt": "Instale ao lado de {0}, na pasta principal do jogo, como {1} (renomeie {2}), igual ao RE2.",
+    "ru": "Установите рядом с {0} в главной папке игры как {1} (переименуйте {2}), как для RE2.",
+    "zh-CN": "安装到游戏主文件夹，与 {0} 放在一起，命名为 {1}（重命名 {2}），与 RE2 相同。"
+  },
+  "Gyro in free look and while aiming; off in the inventory, the pause menu, cutscenes and fixed cameras.": {
+    "fr": "Gyro en regard libre et en visant ; désactivé dans l'inventaire, le menu pause, les cinématiques et les caméras fixes.",
+    "de": "Gyro beim freien Umsehen und beim Zielen; aus im Inventar, im Pausenmenü, in Zwischensequenzen und bei festen Kameras.",
+    "es": "Giroscopio al mirar libremente y al apuntar; desactivado en el inventario, el menú de pausa, las cinemáticas y las cámaras fijas.",
+    "it": "Giroscopio quando ti guardi intorno e quando miri; disattivato nell'inventario, nel menu di pausa, nei filmati e con visuali fisse.",
+    "pt": "Giroscópio ao olhar livremente e ao mirar; desligado no inventário, no menu de pausa, nas cenas e em câmeras fixas.",
+    "ru": "Гироскоп работает при свободном обзоре и прицеливании; отключён в инвентаре, меню паузы, роликах и при неподвижных камерах.",
+    "zh-CN": "自由观察和瞄准时可用陀螺仪；在物品栏、暂停菜单、过场动画和固定镜头中关闭。"
+  },
+  "Gyro with the player's own camera (on foot and the boat); other cameras (inventory, merchant, cutscenes) are left to the game.": {
+    "fr": "Gyro avec la caméra du joueur (à pied et en bateau) ; les autres caméras (inventaire, marchand, cinématiques) sont laissées au jeu.",
+    "de": "Gyro mit der Kamera des Spielers (zu Fuß und im Boot); andere Kameras (Inventar, Händler, Zwischensequenzen) bleiben dem Spiel überlassen.",
+    "es": "Giroscopio con la cámara del jugador (a pie y en la barca); las demás cámaras (inventario, mercader, cinemáticas) se dejan al juego.",
+    "it": "Giroscopio con la visuale del giocatore (a piedi e in barca); le altre visuali (inventario, mercante, filmati) restano al gioco.",
+    "pt": "Giroscópio com a câmera do jogador (a pé e no barco); as outras câmeras (inventário, mercador, cenas) ficam com o jogo.",
+    "ru": "Гироскоп работает с камерой игрока (пешком и в лодке); другие камеры (инвентарь, торговец, ролики) остаются за игрой.",
+    "zh-CN": "使用玩家自己的镜头时可用陀螺仪（步行和乘船）；其他镜头（物品栏、商人、过场动画）交给游戏处理。"
+  },
+  "Tested with REFramework installed (not known to be needed).": {
+    "fr": "Testé avec REFramework installé (rien n'indique qu'il soit nécessaire).",
+    "de": "Mit installiertem REFramework getestet (ob es nötig ist, ist nicht bekannt).",
+    "es": "Probado con REFramework instalado (no consta que sea necesario).",
+    "it": "Provato con REFramework installato (non risulta necessario).",
+    "pt": "Testado com o REFramework instalado (não se sabe se é necessário).",
+    "ru": "Проверено с установленным REFramework (неизвестно, нужен ли он).",
+    "zh-CN": "在装有 REFramework 的情况下测试（尚不清楚是否必需）。"
+  },
+  "Gyro only while aiming to avoid game breaking scenarios.": {
+    "fr": "Gyro seulement en visant, pour éviter des situations qui bloquent le jeu.",
+    "de": "Gyro nur beim Zielen, um Situationen zu vermeiden, die das Spiel blockieren.",
+    "es": "Giroscopio solo al apuntar, para evitar situaciones que rompan el juego.",
+    "it": "Giroscopio solo quando miri, per evitare situazioni che bloccano il gioco.",
+    "pt": "Giroscópio só ao mirar, para evitar situações que travem o jogo.",
+    "ru": "Гироскоп только при прицеливании, чтобы не сломать игровые ситуации.",
+    "zh-CN": "仅在瞄准时使用陀螺仪，以避免出现导致游戏无法正常进行的情况。"
+  },
+  "In split screen only the player on the gyro controller gets it.": {
+    "fr": "En écran partagé, seul le joueur qui tient la manette gyro en profite.",
+    "de": "Im geteilten Bildschirm bekommt es nur der Spieler mit dem Gyro-Controller.",
+    "es": "En pantalla dividida solo lo tiene el jugador que usa el mando con giroscopio.",
+    "it": "A schermo condiviso lo ha solo il giocatore con il controller dotato di giroscopio.",
+    "pt": "Em tela dividida, só o jogador com o controle de giroscópio o tem.",
+    "ru": "На разделённом экране гироскоп есть только у игрока с контроллером, в котором он встроен.",
+    "zh-CN": "分屏时只有使用陀螺仪手柄的玩家可用。"
+  },
+  "Gyro only while aiming to avoid game breaking scenarios and the helicopter.": {
+    "fr": "Gyro seulement en visant, pour éviter l'hélicoptère et des situations qui bloquent le jeu.",
+    "de": "Gyro nur beim Zielen, um den Hubschrauber und Situationen zu vermeiden, die das Spiel blockieren.",
+    "es": "Giroscopio solo al apuntar, para evitar situaciones que rompan el juego y el helicóptero.",
+    "it": "Giroscopio solo quando miri, per evitare l'elicottero e situazioni che bloccano il gioco.",
+    "pt": "Giroscópio só ao mirar, para evitar o helicóptero e situações que travem o jogo.",
+    "ru": "Гироскоп только при прицеливании, чтобы не сломать игровые ситуации и эпизод с вертолётом.",
+    "zh-CN": "仅在瞄准时使用陀螺仪，以避免直升机环节和其他导致游戏无法正常进行的情况。"
+  },
+  "Split screen not tested.": {
+    "fr": "Écran partagé non testé.",
+    "de": "Geteilter Bildschirm nicht getestet.",
+    "es": "Pantalla dividida sin probar.",
+    "it": "Schermo condiviso non provato.",
+    "pt": "Tela dividida não testada.",
+    "ru": "Разделённый экран не проверен.",
+    "zh-CN": "分屏未测试。"
+  },
+  "Gyro in free look; off in cutscenes and scripted camera moments.": {
+    "fr": "Gyro en regard libre ; désactivé dans les cinématiques et les moments où la caméra est scriptée.",
+    "de": "Gyro beim freien Umsehen; aus in Zwischensequenzen und bei geskripteten Kameramomenten.",
+    "es": "Giroscopio al mirar libremente; desactivado en cinemáticas y momentos de cámara guionizados.",
+    "it": "Giroscopio quando ti guardi intorno; disattivato nei filmati e nei momenti con visuale guidata.",
+    "pt": "Giroscópio ao olhar livremente; desligado nas cenas e em momentos de câmera roteirizados.",
+    "ru": "Гироскоп работает при свободном обзоре; отключён в роликах и сценах с управляемой камерой.",
+    "zh-CN": "自由观察时可用陀螺仪；在过场动画和脚本镜头中关闭。"
+  },
+  "Tested with Steam Input off.": {
+    "fr": "Testé avec Steam Input désactivé.",
+    "de": "Mit ausgeschaltetem Steam Input getestet.",
+    "es": "Probado con Steam Input desactivado.",
+    "it": "Provato con Steam Input disattivato.",
+    "pt": "Testado com o Steam Input desligado.",
+    "ru": "Проверено с отключённым Steam Input.",
+    "zh-CN": "在关闭 Steam 输入的情况下测试。"
+  },
+  "Gyro in free look; off in the pause menu, the inventory, cutscenes and scripted camera moments.": {
+    "fr": "Gyro en regard libre ; désactivé dans le menu pause, l'inventaire, les cinématiques et les moments où la caméra est scriptée.",
+    "de": "Gyro beim freien Umsehen; aus im Pausenmenü, im Inventar, in Zwischensequenzen und bei geskripteten Kameramomenten.",
+    "es": "Giroscopio al mirar libremente; desactivado en el menú de pausa, el inventario, las cinemáticas y los momentos de cámara guionizados.",
+    "it": "Giroscopio quando ti guardi intorno; disattivato nel menu di pausa, nell'inventario, nei filmati e nei momenti con visuale guidata.",
+    "pt": "Giroscópio ao olhar livremente; desligado no menu de pausa, no inventário, nas cenas e em momentos de câmera roteirizados.",
+    "ru": "Гироскоп работает при свободном обзоре; отключён в меню паузы, инвентаре, роликах и сценах с управляемой камерой.",
+    "zh-CN": "自由观察时可用陀螺仪；在暂停菜单、物品栏、过场动画和脚本镜头中关闭。"
+  },
+  "The third-person mode (Gold Edition) is not supported yet.": {
+    "fr": "Le mode à la troisième personne (Gold Edition) n'est pas encore pris en charge.",
+    "de": "Der Third-Person-Modus (Gold Edition) wird noch nicht unterstützt.",
+    "es": "El modo en tercera persona (Gold Edition) aún no es compatible.",
+    "it": "La modalità in terza persona (Gold Edition) non è ancora supportata.",
+    "pt": "O modo em terceira pessoa (Gold Edition) ainda não é suportado.",
+    "ru": "Режим от третьего лица (Gold Edition) пока не поддерживается.",
+    "zh-CN": "尚不支持第三人称模式（Gold Edition）。"
+  },
+  "Install next to {0} in the game's main folder, together with REFramework: the game has Capcom's anti-tamper, which crashes the game when a mod changes it.": {
+    "fr": "Installez à côté de {0}, dans le dossier principal du jeu, avec REFramework : le jeu contient la protection anti-modification de Capcom, qui le fait planter quand un mod le modifie.",
+    "de": "Installiere neben {0} im Hauptordner des Spiels, zusammen mit REFramework: Das Spiel hat Capcoms Manipulationsschutz, der es abstürzen lässt, wenn ein Mod es verändert.",
+    "es": "Instala junto a {0}, en la carpeta principal del juego, junto con REFramework: el juego tiene la protección antimanipulación de Capcom, que lo cierra cuando un mod lo modifica.",
+    "it": "Installa accanto a {0}, nella cartella principale del gioco, insieme a REFramework: il gioco ha la protezione antimanomissione di Capcom, che lo fa chiudere quando una mod lo modifica.",
+    "pt": "Instale ao lado de {0}, na pasta principal do jogo, junto com o REFramework: o jogo tem a proteção contra modificação da Capcom, que o fecha quando um mod o altera.",
+    "ru": "Установите рядом с {0} в главной папке игры вместе с REFramework: в игре есть защита Capcom от изменений, из-за которой игра вылетает, когда её меняет мод.",
+    "zh-CN": "安装到游戏主文件夹，与 {0} 放在一起，并同时安装 REFramework：游戏带有 Capcom 的防篡改保护，被模组修改时会崩溃。"
+  },
+  "Gyro in first and third person and while aiming (scopes, laser sights), with zoom compensation.": {
+    "fr": "Gyro à la première et à la troisième personne et en visant (lunettes, visées laser), avec compensation du zoom.",
+    "de": "Gyro in der Ego- und Third-Person-Ansicht und beim Zielen (Zielfernrohre, Laservisiere), mit Zoom-Ausgleich.",
+    "es": "Giroscopio en primera y tercera persona y al apuntar (miras telescópicas, láseres), con compensación del zoom.",
+    "it": "Giroscopio in prima e terza persona e quando miri (mirini telescopici, puntatori laser), con compensazione dello zoom.",
+    "pt": "Giroscópio em primeira e terceira pessoa e ao mirar (lunetas, miras a laser), com compensação de zoom.",
+    "ru": "Гироскоп работает от первого и третьего лица и при прицеливании (оптика, лазерные прицелы), с компенсацией зума.",
+    "zh-CN": "第一人称、第三人称和瞄准时（瞄准镜、激光瞄具）都可用陀螺仪，并支持缩放补偿。"
+  },
+  "Turn the game's own gyro option off, or aiming turns twice.": {
+    "fr": "Désactivez l'option gyro du jeu, sinon la visée tourne deux fois.",
+    "de": "Schalte die Gyro-Option des Spiels aus, sonst dreht das Zielen doppelt.",
+    "es": "Desactiva la opción de giroscopio del propio juego o el apuntado girará el doble.",
+    "it": "Disattiva l'opzione giroscopio del gioco, altrimenti la mira gira il doppio.",
+    "pt": "Desligue a opção de giroscópio do próprio jogo, ou a mira vai girar em dobro.",
+    "ru": "Отключите гироскоп самой игры, иначе прицел поворачивается вдвойне.",
+    "zh-CN": "请关闭游戏自带的陀螺仪选项，否则瞄准会转动两倍。"
+  },
+  "Tip: in the settings panel, set the gyro to work only while L2/R2 is held.": {
+    "fr": "Conseil : dans le panneau de réglages, faites agir le gyro seulement pendant que L2/R2 est maintenu.",
+    "de": "Tipp: Stelle im Einstellungs-Panel ein, dass das Gyro nur beim Halten von L2/R2 wirkt.",
+    "es": "Consejo: en el panel de ajustes, haz que el giroscopio funcione solo mientras mantienes L2/R2.",
+    "it": "Consiglio: nel pannello delle impostazioni, fai agire il giroscopio solo mentre tieni premuto L2/R2.",
+    "pt": "Dica: no painel de ajustes, faça o giroscópio funcionar só enquanto segura L2/R2.",
+    "ru": "Совет: в панели настроек сделайте так, чтобы гироскоп работал только при удержании L2/R2.",
+    "zh-CN": "提示：在设置面板中，将陀螺仪设为仅在按住 L2/R2 时生效。"
+  },
+  "Rename {0} to disable it": {
+    "fr": "Renommez {0} pour la désactiver",
+    "de": "Benenne {0} um, um sie zu deaktivieren",
+    "es": "Renombra {0} para desactivarlo",
+    "it": "Rinomina {0} per disattivarlo",
+    "pt": "Renomeie {0} para desativá-lo",
+    "ru": "Переименуйте {0}, чтобы отключить её",
+    "zh-CN": "重命名 {0} 以将其禁用"
+  },
+  "Works (Steam version, 2023 64-bit release)": {
+    "fr": "Fonctionne (version Steam, édition 64 bits de 2023)",
+    "de": "Funktioniert (Steam-Version, 64-Bit-Ausgabe von 2023)",
+    "es": "Funciona (versión de Steam, edición de 64 bits de 2023)",
+    "it": "Funziona (versione Steam, edizione a 64 bit del 2023)",
+    "pt": "Funciona (versão Steam, edição de 64 bits de 2023)",
+    "ru": "Работает (версия Steam, 64-битное издание 2023 года)",
+    "zh-CN": "可用（Steam 版，2023 年 64 位版本）"
+  },
+  "Tested with Steam Input off: Gyro4All then would show a DualSense to the game as an Xbox controller.": {
+    "fr": "Testé avec Steam Input désactivé : Gyro4All présenterait alors une DualSense au jeu comme une manette Xbox.",
+    "de": "Mit ausgeschaltetem Steam Input getestet: Gyro4All würde dem Spiel einen DualSense dann als Xbox-Controller zeigen.",
+    "es": "Probado con Steam Input desactivado: en ese caso Gyro4All mostraría un DualSense al juego como un mando de Xbox.",
+    "it": "Provato con Steam Input disattivato: in quel caso Gyro4All mostrerebbe al gioco un DualSense come controller Xbox.",
+    "pt": "Testado com o Steam Input desligado: nesse caso o Gyro4All mostraria um DualSense ao jogo como um controle de Xbox.",
+    "ru": "Проверено с отключённым Steam Input: тогда Gyro4All показывал бы DualSense игре как контроллер Xbox.",
+    "zh-CN": "在关闭 Steam 输入的情况下测试：此时 Gyro4All 会将 DualSense 作为 Xbox 手柄显示给游戏。"
+  },
+  "Gyro in third person and with weapons drawn (own Ranged weapon view in the panel while the bow or crossbow is out, and Magic, which follows it, while a spell is out: for gyro only then, set Default's Activation Mode to Off and Ranged weapon's to Always on); off in the menu (inventory, map, log, character), dialogs, trading, looting, the pause menu and loading screens.": {
+    "fr": "Gyro à la troisième personne et armes en main (vue \"Ranged weapon\" dans le panneau tant que l'arc ou l'arbalète est sorti, et \"Magic\", qui la suit, tant qu'un sort est prêt : pour n'avoir le gyro qu'à ce moment-là, mettez le mode d'activation de \"Default\" sur Désactivé et celui de \"Ranged weapon\" sur Toujours actif) ; désactivé dans le menu (inventaire, carte, journal, personnage), les dialogues, le commerce, le pillage, le menu pause et les écrans de chargement.",
+    "de": "Gyro in der Third-Person-Ansicht und mit gezogenen Waffen (eigene Ansicht \"Ranged weapon\" im Panel, solange Bogen oder Armbrust gezogen ist, und \"Magic\", die ihr folgt, solange ein Zauber bereit ist: Für Gyro nur dann stelle den Aktivierungsmodus von \"Default\" auf Aus und den von \"Ranged weapon\" auf Immer an); aus im Menü (Inventar, Karte, Logbuch, Charakter), in Dialogen, beim Handeln und Plündern, im Pausenmenü und in Ladebildschirmen.",
+    "es": "Giroscopio en tercera persona y con armas en la mano (vista propia \"Ranged weapon\" en el panel mientras llevas el arco o la ballesta, y \"Magic\", que la sigue, mientras llevas un hechizo: para usar el giroscopio solo entonces, pon el modo de activación de \"Default\" en Desactivado y el de \"Ranged weapon\" en Siempre activo); desactivado en el menú (inventario, mapa, diario, personaje), diálogos, comercio, saqueo, menú de pausa y pantallas de carga.",
+    "it": "Giroscopio in terza persona e con le armi in mano (vista propria \"Ranged weapon\" nel pannello mentre impugni arco o balestra, e \"Magic\", che la segue, mentre hai pronto un incantesimo: per averlo solo in quei momenti, imposta la modalità di attivazione di \"Default\" su Disattivo e quella di \"Ranged weapon\" su Sempre attivo); disattivato nel menu (inventario, mappa, diario, personaggio), nei dialoghi, nel commercio, nel saccheggio, nel menu di pausa e nelle schermate di caricamento.",
+    "pt": "Giroscópio em terceira pessoa e com armas na mão (visão própria \"Ranged weapon\" no painel enquanto você segura o arco ou a besta, e \"Magic\", que a segue, enquanto um feitiço está pronto: para ter o giroscópio só nessas horas, ponha o modo de ativação de \"Default\" em Desativado e o de \"Ranged weapon\" em Sempre ativo); desligado no menu (inventário, mapa, diário, personagem), diálogos, comércio, saque, menu de pausa e telas de carregamento.",
+    "ru": "Гироскоп работает от третьего лица и с оружием в руках (свой вид \"Ranged weapon\" в панели, пока в руках лук или арбалет, и \"Magic\", который следует за ним, пока готово заклинание: чтобы гироскоп работал только тогда, поставьте режим активации \"Default\" на «Выкл.», а \"Ranged weapon\" — на «Всегда включён»); отключён в меню (инвентарь, карта, журнал, персонаж), диалогах, при торговле и обыске, в меню паузы и на экранах загрузки.",
+    "zh-CN": "第三人称和手持武器时可用陀螺仪（拿出弓或弩时面板中使用单独的“Ranged weapon”视图，准备法术时使用跟随它的“Magic”视图：若只想在这些时候使用陀螺仪，请将“Default”的启用模式设为“关”，“Ranged weapon”设为“始终开启”）；在菜单（物品栏、地图、日志、角色）、对话、交易、搜刮、暂停菜单和加载画面中关闭。"
+  },
+  "The original 32-bit release can't load Gyro4All.": {
+    "fr": "La version d'origine 32 bits ne peut pas charger Gyro4All.",
+    "de": "Die ursprüngliche 32-Bit-Version kann Gyro4All nicht laden.",
+    "es": "La versión original de 32 bits no puede cargar Gyro4All.",
+    "it": "La versione originale a 32 bit non può caricare Gyro4All.",
+    "pt": "A versão original de 32 bits não consegue carregar o Gyro4All.",
+    "ru": "Исходная 32-битная версия не может загрузить Gyro4All.",
+    "zh-CN": "原来的 32 位版本无法加载 Gyro4All。"
+  },
+  "Works (tested on the Steam version, 64-bit Enhanced Edition)": {
+    "fr": "Fonctionne (testé, version : Steam, Enhanced Edition, 64 bits)",
+    "de": "Funktioniert (getestet, Version: Steam, Enhanced Edition, 64-Bit)",
+    "es": "Funciona (probado, versión: Steam, Enhanced Edition, 64 bits)",
+    "it": "Funziona (provato, versione: Steam, Enhanced Edition, 64 bit)",
+    "pt": "Funciona (testado, versão: Steam, Enhanced Edition, 64 bits)",
+    "ru": "Работает (проверено, версия: Steam, Enhanced Edition, 64-битная)",
+    "zh-CN": "可用（已测试版本：Steam，Enhanced Edition，64 位）"
+  },
+  "Turn the gamepad on in the game's options.": {
+    "fr": "Activez la manette dans les options du jeu.",
+    "de": "Schalte den Controller in den Optionen des Spiels ein.",
+    "es": "Activa el mando en las opciones del juego.",
+    "it": "Attiva il controller nelle opzioni del gioco.",
+    "pt": "Ative o controle nas opções do jogo.",
+    "ru": "Включите геймпад в настройках игры.",
+    "zh-CN": "请在游戏选项中启用手柄。"
+  },
+  "Gyro in third person and while aiming ranged weapons (own Ranged aim view in the panel);": {
+    "fr": "Gyro à la troisième personne et en visant avec des armes à distance (vue \"Ranged aim\" dans le panneau) ;",
+    "de": "Gyro in der Third-Person-Ansicht und beim Zielen mit Fernkampfwaffen (eigene Ansicht \"Ranged aim\" im Panel);",
+    "es": "Giroscopio en tercera persona y al apuntar con armas a distancia (vista propia \"Ranged aim\" en el panel);",
+    "it": "Giroscopio in terza persona e quando miri con armi a distanza (vista propria \"Ranged aim\" nel pannello);",
+    "pt": "Giroscópio em terceira pessoa e ao mirar com armas de longo alcance (visão própria \"Ranged aim\" no painel);",
+    "ru": "Гироскоп работает от третьего лица и при прицеливании из оружия дальнего боя (свой вид \"Ranged aim\" в панели);",
+    "zh-CN": "第三人称和使用远程武器瞄准时可用陀螺仪（面板中有单独的“Ranged aim”视图）；"
+  },
+  "Works (tested on Steam build 27323992)": {
+    "fr": "Fonctionne (testé, version : Steam (build 27323992))",
+    "de": "Funktioniert (getestet, Version: Steam (Build 27323992))",
+    "es": "Funciona (probado, versión: Steam (build 27323992))",
+    "it": "Funziona (provato, versione: Steam (build 27323992))",
+    "pt": "Funciona (testado, versão: Steam (build 27323992))",
+    "ru": "Работает (проверено, версия: Steam (сборка 27323992))",
+    "zh-CN": "可用（已测试版本：Steam（build 27323992））"
+  },
+  "Needs the included profile.": {
+    "fr": "Nécessite le profil fourni.",
+    "de": "Braucht das mitgelieferte Profil.",
+    "es": "Necesita el perfil incluido.",
+    "it": "Richiede il profilo incluso.",
+    "pt": "Precisa do perfil incluído.",
+    "ru": "Нужен профиль из комплекта.",
+    "zh-CN": "需要附带的配置文件。"
+  },
+  "Both gyro axes were verified in solo first-person gameplay.": {
+    "fr": "Les deux axes du gyro ont été vérifiés en solo à la première personne.",
+    "de": "Beide Gyro-Achsen wurden allein in der Egoperspektive geprüft.",
+    "es": "Los dos ejes del giroscopio se comprobaron jugando en solitario en primera persona.",
+    "it": "Entrambi gli assi del giroscopio sono stati verificati giocando da soli in prima persona.",
+    "pt": "Os dois eixos do giroscópio foram verificados jogando sozinho em primeira pessoa.",
+    "ru": "Обе оси гироскопа проверены в одиночной игре от первого лица.",
+    "zh-CN": "已在第一人称单人游玩中验证陀螺仪的两个轴。"
+  },
+  "DX11: the {0} panel isn't verified in this game yet.": {
+    "fr": "DX11 : le panneau {0} n'est pas encore vérifié dans ce jeu.",
+    "de": "DX11: Das Panel {0} ist in diesem Spiel noch nicht geprüft.",
+    "es": "DX11: el panel {0} aún no está comprobado en este juego.",
+    "it": "DX11: il pannello {0} non è ancora verificato in questo gioco.",
+    "pt": "DX11: o painel {0} ainda não foi verificado neste jogo.",
+    "ru": "DX11: панель {0} в этой игре пока не проверена.",
+    "zh-CN": "DX11：{0} 面板尚未在该游戏中验证。"
+  },
+  "Rename {0} and {1} in its {2} folder (e.g. to {3}): it ships an old VC++ runtime that GyroLib can't use.": {
+    "fr": "Renommez {0} et {1} dans son dossier {2} (p. ex. en {3}) : il fournit un ancien runtime VC++ que GyroLib ne peut pas utiliser.",
+    "de": "Benenne {0} und {1} im Ordner {2} um (z. B. in {3}): Das Spiel bringt eine alte VC++-Laufzeit mit, die GyroLib nicht nutzen kann.",
+    "es": "Renombra {0} y {1} en su carpeta {2} (p. ej. a {3}): trae un runtime de VC++ antiguo que GyroLib no puede usar.",
+    "it": "Rinomina {0} e {1} nella sua cartella {2} (ad es. in {3}): il gioco include un vecchio runtime VC++ che GyroLib non può usare.",
+    "pt": "Renomeie {0} e {1} na pasta {2} dele (p. ex. para {3}): o jogo traz um runtime do VC++ antigo que a GyroLib não consegue usar.",
+    "ru": "Переименуйте {0} и {1} в папке игры {2} (например, в {3}): с ней идёт старая библиотека VC++, которую GyroLib не может использовать.",
+    "zh-CN": "请重命名其 {2} 文件夹中的 {0} 和 {1}（例如改为 {3}）：游戏自带 GyroLib 无法使用的旧版 VC++ 运行库。"
+  },
+  "Until you do, Gyro4All leaves the gyro off and tells you so on screen.": {
+    "fr": "Tant que ce n'est pas fait, Gyro4All laisse le gyro désactivé et vous le signale à l'écran.",
+    "de": "Bis dahin lässt Gyro4All das Gyro aus und sagt es dir auf dem Bildschirm.",
+    "es": "Hasta que lo hagas, Gyro4All deja el giroscopio desactivado y te avisa en pantalla.",
+    "it": "Finché non lo fai, Gyro4All lascia il giroscopio disattivato e te lo segnala sullo schermo.",
+    "pt": "Até você fazer isso, o Gyro4All deixa o giroscópio desligado e avisa na tela.",
+    "ru": "Пока вы этого не сделаете, Gyro4All держит гироскоп отключённым и сообщает об этом на экране.",
+    "zh-CN": "在此之前，Gyro4All 会保持陀螺仪关闭，并在屏幕上提示你。"
+  },
+  "Needs the custom profile in {0} dir": {
+    "fr": "Nécessite le profil dédié dans le dossier {0}",
+    "de": "Braucht das eigene Profil im Ordner {0}",
+    "es": "Necesita el perfil propio en la carpeta {0}",
+    "it": "Richiede il profilo dedicato nella cartella {0}",
+    "pt": "Precisa do perfil próprio na pasta {0}",
+    "ru": "Нужен отдельный профиль в папке {0}",
+    "zh-CN": "需要 {0} 文件夹中的专用配置文件"
+  },
+  "Install next to the {0}": {
+    "fr": "Installez à côté de {0}",
+    "de": "Installiere neben {0}",
+    "es": "Instala junto a {0}",
+    "it": "Installa accanto a {0}",
+    "pt": "Instale ao lado de {0}",
+    "ru": "Установите рядом с {0}",
+    "zh-CN": "安装到 {0} 旁边"
+  },
+  "Set the game's Aim assist to Low or Off: on High it holds the view on enemies against the gyro.": {
+    "fr": "Mettez l'aide à la visée du jeu sur Faible ou Désactivée : sur Élevée, elle retient la vue sur les ennemis contre le gyro.",
+    "de": "Stelle die Zielhilfe des Spiels auf Niedrig oder Aus: Auf Hoch hält sie den Blick gegen das Gyro auf Gegnern.",
+    "es": "Pon la ayuda de apuntado del juego en Baja o Desactivada: en Alta mantiene la vista sobre los enemigos en contra del giroscopio.",
+    "it": "Imposta l'aiuto alla mira del gioco su Basso o Disattivato: su Alto trattiene la visuale sui nemici contro il giroscopio.",
+    "pt": "Ponha a assistência de mira do jogo em Baixa ou Desligada: em Alta ela segura a visão nos inimigos contra o giroscópio.",
+    "ru": "Поставьте помощь в прицеливании в игре на низкую или отключите: на высокой она удерживает взгляд на врагах вопреки гироскопу.",
+    "zh-CN": "请将游戏的辅助瞄准设为低或关闭：设为高时，它会与陀螺仪对抗，将视角固定在敌人身上。"
+  },
+  "Gyro off on a mount; third person not tested.": {
+    "fr": "Gyro désactivé sur une monture ; troisième personne non testée.",
+    "de": "Gyro auf Reittieren aus; Third-Person-Ansicht nicht getestet.",
+    "es": "Giroscopio desactivado en monturas; tercera persona sin probar.",
+    "it": "Giroscopio disattivato in sella; terza persona non provata.",
+    "pt": "Giroscópio desligado em montarias; terceira pessoa não testada.",
+    "ru": "Верхом гироскоп отключён; вид от третьего лица не проверен.",
+    "zh-CN": "骑乘时陀螺仪关闭；第三人称未测试。"
+  },
+  "DX11: the {0} panel isn't verified in this game yet": {
+    "fr": "DX11 : le panneau {0} n'est pas encore vérifié dans ce jeu",
+    "de": "DX11: Das Panel {0} ist in diesem Spiel noch nicht geprüft",
+    "es": "DX11: el panel {0} aún no está comprobado en este juego",
+    "it": "DX11: il pannello {0} non è ancora verificato in questo gioco",
+    "pt": "DX11: o painel {0} ainda não foi verificado neste jogo",
+    "ru": "DX11: панель {0} в этой игре пока не проверена",
+    "zh-CN": "DX11：{0} 面板尚未在该游戏中验证"
+  },
+  "Works (tested on the EA app and Steam versions)": {
+    "fr": "Fonctionne (testé, version : EA app et Steam)",
+    "de": "Funktioniert (getestet, Version: EA app und Steam)",
+    "es": "Funciona (probado, versión: EA app y Steam)",
+    "it": "Funziona (provato, versione: EA app e Steam)",
+    "pt": "Funciona (testado, versão: EA app e Steam)",
+    "ru": "Работает (проверено, версия: EA app и Steam)",
+    "zh-CN": "可用（已测试版本：EA app 和 Steam）"
+  },
+  "EA app version: install in {0}, not next to {1} (it never loads a {2} from the main folder).": {
+    "fr": "Version EA app : installez dans {0}, pas à côté de {1} (le jeu ne charge jamais un {2} depuis le dossier principal).",
+    "de": "EA-app-Version: Installiere in {0}, nicht neben {1} (das Spiel lädt nie ein {2} aus dem Hauptordner).",
+    "es": "Versión de la EA app: instala en {0}, no junto a {1} (nunca carga un {2} desde la carpeta principal).",
+    "it": "Versione EA app: installa in {0}, non accanto a {1} (il gioco non carica mai un {2} dalla cartella principale).",
+    "pt": "Versão do EA app: instale em {0}, não ao lado de {1} (o jogo nunca carrega um {2} da pasta principal).",
+    "ru": "Версия EA app: установите в {0}, а не рядом с {1} (игра никогда не загружает {2} из главной папки).",
+    "zh-CN": "EA app 版：安装到 {0}，不要安装到 {1} 旁边（游戏从不加载主文件夹中的 {2}）。"
+  },
+  "Steam version: install next to {0} in the game's main folder (Steam's overlay, loaded even when it's turned off, takes Windows' own {1} before the game would load the one in {2}).": {
+    "fr": "Version Steam : installez à côté de {0}, dans le dossier principal du jeu (l'overlay de Steam, chargé même s'il est désactivé, prend le {1} de Windows avant que le jeu ne charge celui de {2}).",
+    "de": "Steam-Version: Installiere neben {0} im Hauptordner des Spiels (Steams Overlay, das auch ausgeschaltet geladen wird, nimmt das {1} von Windows, bevor das Spiel das in {2} laden würde).",
+    "es": "Versión de Steam: instala junto a {0}, en la carpeta principal del juego (la superposición de Steam, que se carga aunque esté desactivada, toma el {1} de Windows antes de que el juego pueda cargar el de {2}).",
+    "it": "Versione Steam: installa accanto a {0}, nella cartella principale del gioco (l'overlay di Steam, caricato anche se disattivato, prende il {1} di Windows prima che il gioco possa caricare quello in {2}).",
+    "pt": "Versão Steam: instale ao lado de {0}, na pasta principal do jogo (a sobreposição do Steam, carregada mesmo desligada, pega o {1} do Windows antes que o jogo carregue o que está em {2}).",
+    "ru": "Версия Steam: установите рядом с {0} в главной папке игры (оверлей Steam загружается, даже если отключён, и берёт {1} из Windows раньше, чем игра загрузит тот, что в {2}).",
+    "zh-CN": "Steam 版：安装到游戏主文件夹，与 {0} 放在一起（Steam 覆盖界面即使关闭也会被加载，并会在游戏加载 {2} 中的文件之前先占用 Windows 自带的 {1}）。"
+  },
+  "If Gyro4All fails to load, close the game, go to EA app → Settings → Application → In-game overlay → Turn it off": {
+    "fr": "Si Gyro4All ne se charge pas, fermez le jeu, allez dans l'EA app à Paramètres → Application → Overlay en jeu et désactivez-le",
+    "de": "Lädt Gyro4All nicht, schließe das Spiel, gehe in der EA app zu Einstellungen → Anwendung → In-Game-Overlay und schalte es aus",
+    "es": "Si Gyro4All no se carga, cierra el juego, ve en la EA app a Ajustes → Aplicación → Superposición en el juego y desactívala",
+    "it": "Se Gyro4All non si carica, chiudi il gioco, vai nell'EA app in Impostazioni → Applicazione → Overlay di gioco e disattivalo",
+    "pt": "Se o Gyro4All não carregar, feche o jogo, vá no EA app em Configurações → Aplicativo → Sobreposição no jogo e desligue-a",
+    "ru": "Если Gyro4All не загружается, закройте игру, откройте в EA app «Настройки → Приложение → Внутриигровой оверлей» и отключите его",
+    "zh-CN": "如果 Gyro4All 无法加载，请关闭游戏，在 EA app 中前往“设置 → 应用程序 → 游戏内覆盖界面”并将其关闭"
+  },
+  "Needs win32 Ultimate ASI Loader: Next to {0}: the ASI Loader's DLL named {1}, Gyro4All's {2} renamed to {3}.": {
+    "fr": "Nécessite Ultimate ASI Loader win32. À côté de {0} : la DLL de l'ASI Loader nommée {1} et le {2} de Gyro4All renommé en {3}.",
+    "de": "Braucht den win32 Ultimate ASI Loader. Neben {0}: die DLL des ASI Loaders mit dem Namen {1} und {2} von Gyro4All, umbenannt in {3}.",
+    "es": "Necesita Ultimate ASI Loader win32. Junto a {0}: la DLL del ASI Loader con el nombre {1} y el {2} de Gyro4All renombrado a {3}.",
+    "it": "Richiede Ultimate ASI Loader win32. Accanto a {0}: la DLL dell'ASI Loader con il nome {1} e il {2} di Gyro4All rinominato in {3}.",
+    "pt": "Precisa do Ultimate ASI Loader win32. Ao lado de {0}: a DLL do ASI Loader com o nome {1} e o {2} do Gyro4All renomeado para {3}.",
+    "ru": "Нужен Ultimate ASI Loader win32. Рядом с {0}: DLL ASI Loader с именем {1} и {2} от Gyro4All, переименованный в {3}.",
+    "zh-CN": "需要 win32 版 Ultimate ASI Loader。在 {0} 旁边放置：命名为 {1} 的 ASI Loader DLL，以及重命名为 {3} 的 Gyro4All 的 {2}。"
+  },
+  "Gyro on foot, aiming, in cover and on mounted turrets, with zoom compensation.": {
+    "fr": "Gyro à pied, en visant, à couvert et sur les tourelles fixes, avec compensation du zoom.",
+    "de": "Gyro zu Fuß, beim Zielen, in Deckung und an festen Geschützen, mit Zoom-Ausgleich.",
+    "es": "Giroscopio a pie, al apuntar, a cubierto y en torretas fijas, con compensación del zoom.",
+    "it": "Giroscopio a piedi, quando miri, in copertura e sulle torrette fisse, con compensazione dello zoom.",
+    "pt": "Giroscópio a pé, ao mirar, em cobertura e em torretas fixas, com compensação de zoom.",
+    "ru": "Гироскоп работает пешком, при прицеливании, в укрытии и за стационарными турелями, с компенсацией зума.",
+    "zh-CN": "步行、瞄准、掩体中以及使用固定炮塔时都可用陀螺仪，并支持缩放补偿。"
+  },
+  "Other game builds than the tested one get the gyro as right-stick input only.": {
+    "fr": "Sur les versions du jeu autres que celle testée, le gyro n'agit que comme entrée du stick droit.",
+    "de": "Bei anderen Spielversionen als der getesteten wirkt das Gyro nur als Eingabe des rechten Sticks.",
+    "es": "En versiones del juego distintas de la probada, el giroscopio actúa solo como entrada del stick derecho.",
+    "it": "Con versioni del gioco diverse da quella provata, il giroscopio agisce solo come input dello stick destro.",
+    "pt": "Em versões do jogo diferentes da testada, o giroscópio age só como entrada do analógico direito.",
+    "ru": "В других версиях игры, кроме проверенной, гироскоп работает только как ввод правого стика.",
+    "zh-CN": "在已测试版本以外的游戏版本中，陀螺仪仅作为右摇杆输入。"
+  },
+  "DX11: the {0} panel isn't verified in this game yet (or change settings in {1}).": {
+    "fr": "DX11 : le panneau {0} n'est pas encore vérifié dans ce jeu (ou modifiez les réglages dans {1}).",
+    "de": "DX11: Das Panel {0} ist in diesem Spiel noch nicht geprüft (oder ändere die Einstellungen in {1}).",
+    "es": "DX11: el panel {0} aún no está comprobado en este juego (o cambia los ajustes en {1}).",
+    "it": "DX11: il pannello {0} non è ancora verificato in questo gioco (oppure cambia le impostazioni in {1}).",
+    "pt": "DX11: o painel {0} ainda não foi verificado neste jogo (ou mude os ajustes em {1}).",
+    "ru": "DX11: панель {0} в этой игре пока не проверена (или меняйте настройки в {1}).",
+    "zh-CN": "DX11：{0} 面板尚未在该游戏中验证（也可以在 {1} 中更改设置）。"
+  },
+  "Solo / private lobbies only, with EasyAntiCheat disabled (tested on the Steam version)": {
+    "fr": "Seul ou en salon privé uniquement, avec EasyAntiCheat désactivé (testé sur la version Steam)",
+    "de": "Nur solo oder in privaten Lobbys, mit ausgeschaltetem EasyAntiCheat (getestet mit der Steam-Version)",
+    "es": "Solo en solitario o en salas privadas, con EasyAntiCheat desactivado (probado en la versión de Steam)",
+    "it": "Solo in solitaria o in lobby private, con EasyAntiCheat disattivato (provato sulla versione Steam)",
+    "pt": "Só sozinho ou em salas privadas, com o EasyAntiCheat desativado (testado na versão Steam)",
+    "ru": "Только в одиночку или в частных лобби, с отключённым EasyAntiCheat (проверено на версии Steam)",
+    "zh-CN": "仅限单人或私人房间，且须禁用 EasyAntiCheat（已在 Steam 版上测试）"
+  },
+  "Rename {0} in that folder (e.g. to {1} incompatible VC++ old runtime shipped).": {
+    "fr": "Renommez {0} dans ce dossier (p. ex. en {1} : le jeu fournit un ancien runtime VC++ incompatible).",
+    "de": "Benenne {0} in diesem Ordner um (z. B. in {1}: das Spiel bringt eine alte, inkompatible VC++-Laufzeit mit).",
+    "es": "Renombra {0} en esa carpeta (p. ej. a {1}: el juego trae un runtime de VC++ antiguo e incompatible).",
+    "it": "Rinomina {0} in quella cartella (ad es. in {1}: il gioco include un vecchio runtime VC++ incompatibile).",
+    "pt": "Renomeie {0} nessa pasta (p. ex. para {1}: o jogo traz um runtime do VC++ antigo e incompatível).",
+    "ru": "Переименуйте {0} в этой папке (например, в {1}: с игрой идёт старая несовместимая библиотека VC++).",
+    "zh-CN": "请重命名该文件夹中的 {0}（例如改为 {1}：游戏自带的旧版 VC++ 运行库不兼容）。"
+  },
+  "Works (tested on the Game Pass / Microsoft Store and GOG versions)": {
+    "fr": "Fonctionne (testé, version : Game Pass / Microsoft Store et GOG)",
+    "de": "Funktioniert (getestet, Version: Game Pass / Microsoft Store und GOG)",
+    "es": "Funciona (probado, versión: Game Pass / Microsoft Store y GOG)",
+    "it": "Funziona (provato, versione: Game Pass / Microsoft Store e GOG)",
+    "pt": "Funciona (testado, versão: Game Pass / Microsoft Store e GOG)",
+    "ru": "Работает (проверено, версия: Game Pass / Microsoft Store и GOG)",
+    "zh-CN": "可用（已测试版本：Game Pass / Microsoft Store 和 GOG）"
+  },
+  "Install next to {0} in the game's main folder": {
+    "fr": "Installez à côté de {0}, dans le dossier principal du jeu",
+    "de": "Installiere neben {0} im Hauptordner des Spiels",
+    "es": "Instala junto a {0}, en la carpeta principal del juego",
+    "it": "Installa accanto a {0}, nella cartella principale del gioco",
+    "pt": "Instale ao lado de {0}, na pasta principal do jogo",
+    "ru": "Установите рядом с {0} в главной папке игры",
+    "zh-CN": "安装到游戏主文件夹，与 {0} 放在一起"
+  },
+  "Denuvo: if the game shows error {0} after installing or updating Gyro4All, wait 24 hours.": {
+    "fr": "Denuvo : si le jeu affiche l'erreur {0} après l'installation ou la mise à jour de Gyro4All, attendez 24 heures.",
+    "de": "Denuvo: Zeigt das Spiel nach dem Installieren oder Aktualisieren von Gyro4All den Fehler {0}, warte 24 Stunden.",
+    "es": "Denuvo: si el juego muestra el error {0} tras instalar o actualizar Gyro4All, espera 24 horas.",
+    "it": "Denuvo: se il gioco mostra l'errore {0} dopo aver installato o aggiornato Gyro4All, aspetta 24 ore.",
+    "pt": "Denuvo: se o jogo mostrar o erro {0} depois de instalar ou atualizar o Gyro4All, espere 24 horas.",
+    "ru": "Denuvo: если после установки или обновления Gyro4All игра показывает ошибку {0}, подождите 24 часа.",
+    "zh-CN": "Denuvo：如果安装或更新 Gyro4All 后游戏显示错误 {0}，请等待 24 小时。"
+  },
+  "ASI loader: Also works with {0} folder + {1} inside the {2} folder .": {
+    "fr": "ASI loader : fonctionne aussi avec le dossier {0} et {1} dans le dossier {2}.",
+    "de": "ASI Loader: Funktioniert auch mit dem Ordner {0} und {1} im Ordner {2}.",
+    "es": "ASI loader: también funciona con la carpeta {0} y {1} dentro de la carpeta {2}.",
+    "it": "ASI loader: funziona anche con la cartella {0} e {1} dentro la cartella {2}.",
+    "pt": "ASI loader: também funciona com a pasta {0} e {1} dentro da pasta {2}.",
+    "ru": "ASI loader: работает и с папкой {0} и {1} внутри папки {2}.",
+    "zh-CN": "ASI loader：也可以将 {0} 文件夹和 {1} 放入 {2} 文件夹中使用。"
+  }
+}

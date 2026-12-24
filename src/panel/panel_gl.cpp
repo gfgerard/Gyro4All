@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // The panel in OpenGL games: ImGui's OpenGL 3 backend drawing into the game's back buffer inside its SwapBuffers /
 // wglSwapBuffers (winmm.dll's panel_gl.cpp hands each swap over), with the game's own GL context, current on the
 // swapping thread. The backend loads its functions with its own loader (opengl32.dll, loaded by the game already);

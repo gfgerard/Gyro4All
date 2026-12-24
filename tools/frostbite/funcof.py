@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # The function (start..end, from the exe's x64 unwind table, .pdata, read from the running game) that contains each
 # given code address, and the places in the exe image that hold its start as a qword (vtable slots or function tables),
 # with the slot's index when the qwords before it are code too (a vtable). Read-only.

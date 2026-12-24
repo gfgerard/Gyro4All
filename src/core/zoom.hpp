@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // Zoom compensation on top of GyroLib's gyro.zoom_compensation (a per-view switch in the panel, "Adapt to Zoom"). GyroLib
 // scales the gyro by tan(current / 2) / tan(reference / 2) from the two vertical FOVs the core reports before every

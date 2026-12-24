@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Glacier's XInput devices (007 First Light, MODLOG 2026-10-29): the input manager (exe+0x994820) gets every
 // controller DirectInput lists; PlayStation ones become Sony pad devices, and the rest an XInput device
 // (ZDeviceGamepad_XInput_Windows) only if Microsoft's WMI IsXInputDevice sample (exe+0x994F40, the DirectInput

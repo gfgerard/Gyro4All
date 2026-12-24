@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Resident Evil 4 remake (TDB 71; classes from the TDB, offline with tools/reEngine/tdbdump.py; checked live by the user).
 // The camera system (chainsaw.CameraSystem, a singleton) keeps one chainsaw.MainCameraController per camera role
 // (_CameraControllerList; the only role is Main = 0), which names the controller in use (_BusyCameraController). The

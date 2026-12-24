@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Dead Space (2023) (MODLOG 2026-10-18, 2026-12-10). The gyro turns the camera natively, 1:1 and uncapped, and Isaac
 // follows, through the camera behaviour's own turn speed:
 // - HybridRotationInputChimeraBehavior's update (the Chimera camera's stick behaviour, hooked through its vtable slot

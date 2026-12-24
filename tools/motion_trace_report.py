@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 """Summarise Gyro4All's motion-trace.csv (MotionTrace=1): where gyro samples get bunched and how smooth the
 rotation applied per frame is.
 

@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Windows version resource (Properties > Details). Configured by CMake from project(Gyro4All VERSION ...),
 // so the version still lives only in CMakeLists.txt.
 #include <winver.h>
@@ -22,7 +26,7 @@ BEGIN
             VALUE "ProductVersion",   "@PROJECT_VERSION@"
             VALUE "InternalName",     "Gyro4All"
             VALUE "OriginalFilename", "winmm.dll"
-            VALUE "LegalCopyright",   "MIT License"
+            VALUE "LegalCopyright",   "(C) 2026 gfgerard and contributors. GPL-3.0-or-later"
         END
     END
     BLOCK "VarFileInfo"

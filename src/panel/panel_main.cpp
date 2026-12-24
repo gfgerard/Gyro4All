@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // gyro4all.dll: GyroLib's static ImGui settings panel (the same widgets and settings as its DX12 frontend) drawn into the
 // game's own frames when the game renders with DX11, DX10, DX9, Vulkan or OpenGL. This file is the frame side: the ImGui
 // context, the Win32 platform backend on the game window, gamepad navigation from GyroLib's selected controller, input
@@ -12,6 +16,7 @@
 // Coexistence with other ImGui users in the game (ReShade, REFramework, UE4SS...): this DLL links its own ImGui and
 // exports nothing of it, has its own context, writes no imgui.ini, never changes the mouse cursor and installs no input
 // hooks of its own (winmm.dll forwards the game window's messages).
+#include "dxgi_api.hpp"
 #include "gyro4all_panel.h"
 #include "panel.hpp"
 #include "settings_ui.hpp"
@@ -229,9 +234,9 @@ int32_t api_create(gl_context* ctx, void* hwnd, g4a_log_fn log_fn, const g4a_set
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;  // no imgui.ini in the game folder (nor reading another ImGui user's)
     io.LogFilename = nullptr;
-    // As GyroLib's demo integrates this panel: its scalable default font, keyboard and gamepad navigation, and the
+    // As GyroLib's demo integrates this panel: its fonts (Latin, Cyrillic, Chinese), keyboard and gamepad navigation, and the
     // game owns the OS cursor.
-    io.Fonts->AddFontDefaultVector();
+    gl_panel_add_fonts();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad |
                       ImGuiConfigFlags_NoMouseCursorChange;
     ImGui::StyleColorsDark();
@@ -442,17 +447,14 @@ uint32_t api_ready() { return g_renderer && GetTickCount64() - g_last_present.lo
 int32_t api_dxgi_present(void* swapchain, uint32_t color_space) {
     if (!g_panel || !swapchain) return G4A_UNAVAILABLE;
     static void* last = nullptr;
-    static int api = 0;  // 11, 10, or -1 = neither
+    static int api = 0;  // 11, 10, or 0 = neither
     IUnknown* sc = static_cast<IUnknown*>(swapchain);
     if (swapchain != last) {
         last = swapchain;
         IDXGISwapChain* dxgi = nullptr;
-        IUnknown* device = nullptr;
-        api = -1;
+        api = 0;
         if (SUCCEEDED(sc->QueryInterface(__uuidof(IDXGISwapChain), reinterpret_cast<void**>(&dxgi)))) {
-            if (SUCCEEDED(dxgi->GetDevice(__uuidof(ID3D11Device), reinterpret_cast<void**>(&device)))) api = 11;
-            else if (SUCCEEDED(dxgi->GetDevice(__uuidof(ID3D10Device), reinterpret_cast<void**>(&device)))) api = 10;
-            if (device) device->Release();
+            api = gyro4all::dxgi_api(dxgi);
             dxgi->Release();
         }
         log("swapchain %p is %s", swapchain, api == 11 ? "D3D11" : api == 10 ? "D3D10" : "neither D3D11 nor D3D10: not drawn");

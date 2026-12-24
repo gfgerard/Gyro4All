@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 """Disassemble a managed method of a RUNNING RE Engine game (TDB 71+), read-only: where a getter reads a value, what
 a setter writes. For games whose exe code is encrypted on disk (Capcom's anti-tamper; Monster Hunter Wilds), so only
 the decrypted code in memory can be read.

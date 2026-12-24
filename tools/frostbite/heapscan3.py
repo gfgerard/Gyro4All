@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Round 1: unit 3- and 4-vectors (float32) everywhere at A/B/C/C2 -> candidates that change with BOTH the right turn
 # and the look up, and are stable C->C2. Round 2: follow candidates at ~15 Hz through the same protocol.
 import sys, time, winsound; sys.path.insert(0, sys.argv[1])

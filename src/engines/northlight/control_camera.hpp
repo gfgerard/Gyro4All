@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // Control's gameplay camera (control_camera.cpp): the look direction of GamePlayerCameraMovementComponentState, found by
 // its RTTI vtable and a heap scan on a thread of its own, read as pitch/heading and turned in place.

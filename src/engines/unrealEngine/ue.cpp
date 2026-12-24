@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #include "ue.hpp"
 
 #include "ue_process_event_match.hpp"
@@ -1277,6 +1281,7 @@ constexpr double kPitchScoreMin = 10;  // degrees of pitch a scored diff needs t
 std::map<std::string, Candidate> g_pitch_candidates;
 int g_pitch_diffs = 0;
 std::map<std::string, Verdict> g_pitch_verdicts;
+std::map<std::string, std::string> g_pitch_functions;  // probe_pitch_function
 
 int32_t properties_size(Obj cls) {  // UStruct::PropertiesSize follows ChildProperties (UE 4.25-5.x)
     int32_t n = 0;
@@ -1714,12 +1719,16 @@ bool camera_pov_location(Obj camera, double location[3]) {
 bool camera_fov(Obj camera, double reference_horizontal, double& current_vertical, double& reference_vertical) {
     if (!g_ready || !camera) return false;
     static Obj cached_class = 0;
-    static int32_t fov_offset = -1, aspect_offset = -1, projection_offset = -1;
+    static int32_t fov_offset = -1, aspect_offset = -1, projection_offset = -1, locked_offset = -1;
     static int32_t fov_size = 0, aspect_size = 0;
     const Obj cls = class_of(camera);
     if (cls != cached_class) {
         cached_class = cls;
-        fov_offset = aspect_offset = projection_offset = -1;
+        fov_offset = aspect_offset = projection_offset = locked_offset = -1;
+        // LockedFOV (SetFOV) isn't reflected: the one float between the reflected DefaultFOV and DefaultOrthoWidth.
+        const Prop default_fov = find_prop(cls, "DefaultFOV"), ortho = find_prop(cls, "DefaultOrthoWidth");
+        if (default_fov && ortho && default_fov.element_size == 4 && ortho.offset == default_fov.offset + 8)
+            locked_offset = default_fov.offset + 4;
         for (const char* cache : {"CameraCachePrivate", "CameraCache"}) {
             const Prop c = find_prop(cls, cache);
             const Prop pov = c ? find_prop(struct_type(c), "POV") : Prop{};
@@ -1753,6 +1762,9 @@ bool camera_fov(Obj camera, double reference_horizontal, double& current_vertica
         !read_number(aspect_offset, aspect_size, aspect_ratio) || !rd(camera + projection_offset, projection) ||
         projection != 0)
         return false;
+    // As APlayerCameraManager::GetFOVAngle does: a locked FOV is the one shown (High On Life aims with it).
+    double locked = 0;
+    if (locked_offset >= 0 && read_number(locked_offset, 4, locked) && locked > 0 && locked < 180) current_horizontal = locked;
     if (reference_horizontal == 0) {
         const Prop reference = prop_of(camera, "DefaultFOV");
         if (!reference || (reference.element_size != 4 && reference.element_size != 8) ||
@@ -2202,6 +2214,7 @@ std::vector<ProbeGroup> probe_pitch_groups() {
     for (ProbeGroup& g : groups) {
         std::sort(g.offsets.begin(), g.offsets.end());
         if (auto v = g_pitch_verdicts.find(g.id); v != g_pitch_verdicts.end()) g.verdict = v->second.result, g.note = v->second.note;
+        if (auto f = g_pitch_functions.find(g.id); f != g_pitch_functions.end()) g.function = f->second;
     }
     // Verified first; then the pawn's objects (a first-person camera component), then reflected before raw.
     std::stable_sort(groups.begin(), groups.end(), [](const ProbeGroup& a, const ProbeGroup& b) {
@@ -2218,6 +2231,8 @@ void probe_pitch_verdict(const std::string& id, int verdict, const std::string& 
     g_pitch_verdicts[id] = {verdict, note, verdict == kMovesCamera, false};
 }
 
+void probe_pitch_function(const std::string& id, const std::string& function) { g_pitch_functions[id] = function; }
+
 void probe_reset() {
     g_leaves.clear();
     g_raw.clear();
@@ -2226,6 +2241,7 @@ void probe_reset() {
     g_scored_diffs = 0;
     g_pitch_candidates.clear();
     g_pitch_verdicts.clear();
+    g_pitch_functions.clear();
     g_pitch_diffs = 0;
 }
 
@@ -2305,6 +2321,7 @@ std::string probe_suggestion(const std::string& exe_stem, std::string& summary, 
                 std::string lines = "PitchObject=" + p.object + "\n";
                 if (!p.property.empty()) {
                     lines += "PitchProperty=" + p.property + "\n";
+                    if (!p.function.empty()) lines += "PitchFunction=" + p.function + "\n";
                 } else {
                     std::string offsets;
                     for (int32_t off : p.offsets) offsets += (offsets.empty() ? "" : ",") + std::format("0x{:X}", off);

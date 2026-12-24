@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Northlight (Remedy): Control, CONTROL Resonant, Alan Wake 2 and Alan Wake Remastered (games/Control/MODDING_PLAN.md,
 // MODLOG 2026-10-29).
 // Control: the gyro turns the gameplay camera's look direction (control_camera.cpp) while no mouse cursor shows;

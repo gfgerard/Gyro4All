@@ -1,8 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Sourced by the dependency, build and deploy scripts: the GyroLib this project builds and ships with. Its source at a
 # pinned commit, built by tools/build-gyrolib-x64.sh and tools/build-gyrolib-x86.sh.
-GYROLIB_VERSION=1.4.2
+GYROLIB_VERSION=1.5.0
 GYROLIB_REPO=https://github.com/gfgerard/GyroLib
-GYROLIB_COMMIT=14824a75938525dff0d673f9b8a146b56526152f
+GYROLIB_COMMIT=4ab558723b359bc5b3e1a2cdae1a44c5b811d7b5
 GYROLIB_NAME="GyroLib-$GYROLIB_VERSION-${GYROLIB_COMMIT:0:7}"
 GYROLIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/third_party/$GYROLIB_NAME"
 GYROLIB_SRC="$GYROLIB_DIR/src"

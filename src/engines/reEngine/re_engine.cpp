@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // RE Engine (Capcom): Resident Evil 7 and later. The main thread only waits in GetMessageW while the game loop runs on
 // another thread, so this module supplies the gyro frame itself (Engine::frame_source): it hooks one of
 // via.Application's module entries by swapping the entry's function pointer (data, no code patch), like REFramework.

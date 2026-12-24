@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # heapstates.py: finds what tells a game state (aiming, a menu) apart in a Genome game's heap objects: the camera admin
 # and what it points to, and the player entity's property sets and what they point to. Sound-cued and read-only, no
 # debugger: at each high beep the player goes into the state (holds aim, opens the menu) and stays; at the low beep, back.

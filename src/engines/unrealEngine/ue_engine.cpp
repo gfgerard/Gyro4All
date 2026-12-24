@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #include "ue_engine.hpp"
 
 #include "camera_match.hpp"
@@ -320,6 +324,8 @@ static View pitch_rotation_view(const View& view) {
     p.property = view.pitch_property;
     p.offsets = view.pitch_offsets;
     p.rotator_size = view.pitch_rotator_size;
+    p.function = view.pitch_function;
+    p.function_why = view.pitch_function_why;
     return p;
 }
 
@@ -362,7 +368,15 @@ bool apply(View& view, const Scene& s, double pitch, double yaw) {
     if (view.has_pitch_rotation() && pitch != 0) {
         // PitchObject=: the pitch goes into that rotation, the yaw stays in this view's.
         View pitch_only = pitch_rotation_view(view);
-        if (!apply(pitch_only, s, pitch, 0)) return false;
+        double now = 0, unused_yaw = 0;
+        if (!pitch_only.function.empty() && read_view_rotation(pitch_only, s, now, unused_yaw)) {
+            // Short of straight up or down: a local turn past it would flip the camera over.
+            now = wrap180(now);
+            pitch = std::clamp(now + pitch, (std::min)(now, -89.0), (std::max)(now, 89.0)) - now;
+        }
+        const bool ok = pitch == 0 || apply(pitch_only, s, pitch, 0);
+        view.pitch_function_why = pitch_only.function_why;
+        if (!ok) return false;
         pitch = 0;
     } else if (view.pitch_view && view.pitch_view != view.id && pitch != 0) {
         // PitchView=: the pitch goes into the other view's rotation (only its rotation: its own PitchView and OnGyro

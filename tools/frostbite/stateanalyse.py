@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Offline reading of statefollow.npz: fields (float32, int16, int8) that change while the stick is right / left / up
 # and stay still while it is released, whatever their value (absolute angles too), with the direction of the change.
 # Usage: stateanalyse.py [statefollow.npz]

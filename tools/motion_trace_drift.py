@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 """Find slow slides of the view and bias changes in a long motion-trace.csv (MotionTrace=<seconds>), for drift reports.
 
     python -I tools/motion_trace_drift.py "<game folder>/Gyro4All/motion-trace.csv" [--rate 0.2]

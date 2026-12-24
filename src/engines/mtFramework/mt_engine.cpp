@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Capcom's MT Framework, 32-bit: Resident Evil 5 (Steam, re5dx9.exe; MODLOG 2026-11-24). Resident Evil 6 is
 // re6_engine.cpp. Classes are checked through MT Framework's own reflection (mt_dti.hpp), not C++ RTTI.
 //

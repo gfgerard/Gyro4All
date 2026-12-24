@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Fills third_party/ with what the build needs (git-ignored, never committed): MinHook, ImGui (backends of
 # GyroLib's ImGui tag) and Vulkan-Headers, then the x64 and Win32 GyroLib SDKs, built from GyroLib's source at the commit
 # pinned in tools/gyrolib-sdk.sh (tools/build-gyrolib-x64.sh, tools/build-gyrolib-x86.sh).

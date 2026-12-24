@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // The camera probe's arithmetic, with no game access (unit-tested): which float in the game's scripts moves with the
 // camera, how many of its units make a degree, and what the verified result writes into the profile.

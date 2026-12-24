@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Frostbite (EA): Dead Space (2023) first. The game is detected, the gyro frame runs (inline PeekMessageW hook: the exe
 // is protected by Denuvo and EA's OOA, which resolve its imports themselves), the engine's TypeInfo objects are found
 // (fb_types.hpp) and written to Gyro4All-types.txt as a readable SDK, and the game's camera model (fb_camera.hpp)

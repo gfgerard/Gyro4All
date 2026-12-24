@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Read-only inspection of a running process's memory (ReadProcessMemory). Usage: fbmem.py <exe name> <command>
 # Every tool names its game (e.g. Proc('Dead Space.exe')); FB_EXE=<exe name> in the environment overrides it (bf4.exe).
 import ctypes, ctypes.wintypes as W, sys, struct, re

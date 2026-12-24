@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // Import-table hooks applied to every module of the game: the exe plus the game's own DLLs of modular builds
 // ("<prefix>*.dll", the prefix comes from the engine module, e.g. Unreal's "<Project>-"). Modules loaded later (FModuleManager -> LoadLibrary) are patched as
@@ -40,7 +44,10 @@ bool add_with_pad_library(const char* dll, const char* function, void* replaceme
 // patched again; the first time for each slot is logged. Returns how many were fixed. Any thread.
 int verify();
 
-// Same in one module that isn't a game module (Gyro4All's own dependencies: gyrolib.dll, its SDL3.dll), regular and
+// Whether something else now holds an import slot this module had pointed at replacement (as verify() logs). Any thread.
+bool taken(const void* replacement);
+
+// Same as add() in one module that isn't a game module (Gyro4All's own dependencies: gyrolib.dll, its SDL3.dll), regular and
 // delay-load tables. Returns true if a slot now points to replacement.
 bool add_in_module(HMODULE module, const char* dll, const char* function, void* replacement, void** original);
 

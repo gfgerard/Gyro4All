@@ -1,0 +1,19 @@
+// Games that need something else than winmm.dll next to their exe. The user-facing side is the same game's notes in
+// docs/GAMES.md: change both. Fields: src/manager/Core/Catalog.cs, InstallRule.
+[
+  { "exe": "ELEX.exe", "install_as": "version.dll" },
+  { "exe": "ELEX2.exe", "install_as": "version.dll" },
+  { "exe": "FarCry5.exe", "install_as": "gyro4all.asi", "asi_loader_name": "dinput8.dll" },
+  { "exe": "GoW.exe", "install_as": "version.dll" },
+  { "exe": "GoWEDay.exe", "install_as": "version.dll" },
+  { "exe": "GTAIV.exe", "install_as": "gyro4all.asi", "asi_loader_name": "dinput8.dll" },
+  { "exe": "KingdomCome.exe", "install_as": "version.dll" },
+  { "exe": "mgs4.exe", "install_as": "gyro4all.asi", "asi_loader_name": "winmm.dll" },
+  { "exe": "re2.exe", "install_as": "version.dll" },
+  { "exe": "re3.exe", "install_as": "version.dll" },
+  { "exe": "RiftApart.exe", "install_as": "version.dll" },
+  { "exe": "Risen.exe", "install_as": "version.dll" },
+  { "exe": "Risen3.exe", "install_as": "version.dll" },
+  { "exe": "Titanfall2.exe", "folder": "bin\\x64_retail", "except_store": "Steam" },
+  { "exe": "TombRaider.exe", "install_as": "gyro4all.asi", "asi_loader_name": "xinput9_1_0.dll" }
+]

@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # shapes.py: checks the Genome module's code shapes (the byte patterns it reads its offsets from) against a game build,
 # offline: after a game patch, or for another store's build, run this before anything else. The patterns are taken from
 # the module's source itself (src/engines/genome/genome_engine.cpp and genome_risen1.cpp), so this never drifts from

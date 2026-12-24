@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // Risen (2009; the 2023 x64 release): the Genome module's route for it (genome_risen1.cpp). Its engine is the older
 // generation (modular DLLs that export their C++ names, a constraint-solver camera): none of the ELEX / Risen 3 code

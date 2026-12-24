@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # guided.py: find where a native game keeps its view from a few sound-cued poses, read-only and without saving any
 # snapshot to disk. The user turns (and looks up or down) at a high beep and stays still at two low beeps; the game's
 # memory is compared pose to pose and only the values that followed the view are kept. Engine-neutral, 64-bit Windows

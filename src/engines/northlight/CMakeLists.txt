@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Northlight module (Remedy): Control (the gameplay camera's look direction, control_camera.cpp), Alan Wake 2 (its camera
 # state's, aw2_camera.cpp), Alan Wake Remastered (its player's look, awr_camera.cpp; all through look_queue.cpp), CONTROL
 # Resonant (detection only; the gyro as right stick).

@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #include "hooks.hpp"
 
 #include "log.hpp"
@@ -483,6 +487,13 @@ int verify() {
         ++fixed;
     }
     return fixed;
+}
+
+bool taken(const void* replacement) {
+    std::lock_guard lock(g_mutex);
+    for (const Patched& p : g_patched)
+        if (p.replacement == replacement && *p.slot != reinterpret_cast<ULONG_PTR>(replacement)) return true;
+    return false;
 }
 
 int redirect_slots(const char* dll, std::span<const Redirect> redirects) {

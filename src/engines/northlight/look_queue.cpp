@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // What Northlight's camera hooks share (look_queue.hpp). The queue's timing comes from Control (MODLOG 2026-10-30): the
 // game thread's frames come about 1.8 times per camera update and out of step with it, so taking "what was added" still
 // gave each update one or two frames' worth (steps p10 0.46, p90 2.09 x the median); the update jobs start at uneven

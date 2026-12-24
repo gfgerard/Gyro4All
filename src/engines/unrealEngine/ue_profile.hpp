@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // The game profile's Unreal camera views (Gyro4All\profiles\<exe stem>.ini), read at start and again whenever the file
 // changes, and the views the camera probe learns during a session, added to it. No game memory access, so it is
@@ -96,6 +100,11 @@ struct View {
     std::string pitch_property;
     std::vector<int32_t> pitch_offsets;
     int32_t pitch_rotator_size = 24;
+    // PitchFunction=<name> (with PitchProperty=): the pitch is applied by calling this reflected function of the pitch
+    // object, as Function= does for the view; PitchProperty= is then only read. For a component the engine only takes a
+    // new RelativeRotation from when it's told to (Roboquest's spring arm: PitchFunction=K2_AddLocalRotation).
+    std::string pitch_function;
+    const char* pitch_function_why = nullptr;  // last reason the call failed (logged when it changes)
     bool has_pitch_rotation() const { return !pitch_property.empty() || !pitch_offsets.empty(); }
     // Optional: scalar properties written whenever the gyro moves this view (e.g. to cancel a camera
     // auto-recentering that the game only cancels for stick input). "Name:value" is on the view object;
@@ -149,7 +158,7 @@ struct LearnedView {
     uint32_t pitch_view = 0;  // PitchView=: its live test moved yaw only, pitch goes to that view
     // PitchObject= / PitchProperty= (or PitchOffsets= / PitchRotatorSize=): its live test moved yaw only, and this
     // rotation moved the camera's pitch alone (wins over pitch_view). Empty pitch_object: not set.
-    std::string pitch_object, pitch_property;
+    std::string pitch_object, pitch_property, pitch_function;
     std::vector<int32_t> pitch_offsets;
     int32_t pitch_rotator_size = 24;
     std::string label;  // tab label in the settings panel
@@ -160,7 +169,7 @@ struct LearnedView {
 std::string pitch_keys_text(const LearnedView& learned, const char* eol);
 
 // Sets the pitch rotation of the profile's existing view [View.<key>] ("Default" for the default view, created if
-// missing): its PitchObject= and PitchProperty= or PitchOffsets= / PitchRotatorSize= (the other keys of that kind are
+// missing): its PitchObject= and PitchProperty= (with PitchFunction= if set) or PitchOffsets= / PitchRotatorSize= (the other keys of that kind are
 // removed). The rest of the file is kept. For a probe that found the pitch of a view whose yaw already works.
 bool set_pitch_rotation(const std::wstring& path, const std::string& key, const LearnedView& pitch);
 

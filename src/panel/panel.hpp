@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // gyro4all.dll internals shared by the frame side (panel_main.cpp) and the renderers (panel_dx11/dx10/dx9/vk/gl.cpp).
 #include "gyro4all_panel.h"

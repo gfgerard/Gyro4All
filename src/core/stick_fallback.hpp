@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // Stick fallback: when the game undoes the gyro's camera writes frame after frame (it rebuilds the angles from state of
 // its own, e.g. RE3's scripted aim), the gyro's turn goes to the game as right-stick deflection instead. Engine-neutral,
@@ -42,8 +46,8 @@ public:
 
     // Start of the frame, before the turn. known: the engine read the active view's angles (degrees, GyroLib's sense:
     // pitch up, yaw right); camera: which camera they belong to; player_stick: the player's own right stick is
-    // deflected; now_ns: a monotonic clock.
-    void frame(bool known, double pitch, double yaw, uintptr_t camera, bool player_stick, uint64_t now_ns);
+    // deflected; now_ns: a monotonic clock; game_yaw: the game's own turn in yaw (Engine::game_yaw_turn).
+    void frame(bool known, double pitch, double yaw, uintptr_t camera, bool player_stick, uint64_t now_ns, double game_yaw = 0);
     // Instead of frame() while the engine has no hook for the game's camera (EngineFrame::no_camera): the fallback runs
     // blind (on = in gameplay: focus, no pause or cursor, no panel; off otherwise).
     void frame_blind(bool on, uint64_t now_ns);

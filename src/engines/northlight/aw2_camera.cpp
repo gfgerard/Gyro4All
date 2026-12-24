@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Alan Wake 2's gameplay camera (MODLOG 2026-10-30, found with camtrace in the Epic build).
 //
 // The camera is an ECS component (no vtable): its state keeps the look direction as a unit float 3-vector at +0x00 (world

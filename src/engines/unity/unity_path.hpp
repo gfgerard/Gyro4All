@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // A profile's path from a managed object to one of its values ("a.b.c", "mode.GetData(@).pitchYaw"), walked with the
 // runtime's own reflection and read or written in place through guarded memory access. Every step's type is checked,

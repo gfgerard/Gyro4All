@@ -1,6 +1,11 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #include "notify.hpp"
 
 #include "log.hpp"
+#include "notice_text.hpp"
 
 #include <windows.h>
 
@@ -22,6 +27,7 @@ std::atomic<HWND> g_window{nullptr};
 std::atomic<bool> g_enabled{true}, g_started{false};
 HFONT g_font = nullptr;
 int g_font_height = 0;
+const wchar_t* g_font_face = nullptr;
 
 struct GameWindowSearch {
     HWND self, best = nullptr;
@@ -54,14 +60,16 @@ bool game_in_foreground(HWND self) {
     return fg && fg != self && pid == GetCurrentProcessId();
 }
 
-// Font scaled to the game window (about 1/40 of its height, 16-36 px).
+// Font of the notices' language, scaled to the game window (about 1/40 of its height, 16-36 px).
 void update_font(int client_height) {
     const int height = std::clamp(client_height / 40, 16, 36);
-    if (g_font && height == g_font_height) return;
+    const wchar_t* face = notice::font_face();
+    if (g_font && height == g_font_height && face == g_font_face) return;
     if (g_font) DeleteObject(g_font);
     g_font = CreateFontW(-height, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                         CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+                         CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, face);
     g_font_height = height;
+    g_font_face = face;
 }
 
 // Places the box at the top centre of the game's client area, or hides it.

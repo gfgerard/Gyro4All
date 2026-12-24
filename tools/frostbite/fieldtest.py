@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Adds DELTA to the float at OBJ+OFF once (only if its value is within [lo, hi]), then follows it for 3 s.
 # Usage: fieldtest.py <tools dir> <obj hex> <off hex> <delta> [lo] [hi]
 import sys, time, struct, ctypes, winsound; sys.path.insert(0, sys.argv[1])

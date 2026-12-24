@@ -1,0 +1,336 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     Copyright (C) 2026 gfgerard and the Gyro4All contributors
+     Additional permissions under GNU GPL version 3 section 7: see COPYING.md -->
+<Window x:Class="Gyro4AllManager.MainWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Gyro4AllManager"
+        Title="Gyro4All Manager" Icon="/app.ico" Width="1360" Height="900" MinWidth="900" MinHeight="560" WindowStartupLocation="CenterScreen"
+        Background="{StaticResource PageBrush}">
+    <Panel>
+    <Grid x:Name="Page">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="56"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="32"/>
+        </Grid.RowDefinitions>
+
+        <!-- Top bar -->
+        <Border Background="{StaticResource SideBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,0">
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <Image x:Name="Logo" Width="32" Height="32"/>
+                <StackPanel>
+                    <TextBlock Text="Gyro4All Manager" FontWeight="SemiBold"/>
+                    <TextBlock Text="Native gyro for PC games" Classes="Dim" FontSize="11"/>
+                </StackPanel>
+            </StackPanel>
+            <Arc x:Name="Busy" Classes="Busy" Grid.Column="1" IsVisible="False" VerticalAlignment="Center"/>
+            <Button x:Name="RescanButton" Grid.Column="2" Click="Rescan_Click" ToolTip.Tip="Look for games again" AutomationProperties.Name="Look for games again">
+                <Path Classes="Icon" Data="{StaticResource RefreshIcon}"/>
+            </Button>
+            <Button x:Name="UpdateAllButton" Grid.Column="3" Click="UpdateAll_Click" ToolTip.Tip="Updates all games to the latest Gyro4All version keeping your settings" AutomationProperties.Name="Update all">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Update all"/>
+                    <Border x:Name="UpdateCount" IsVisible="False" VerticalAlignment="Center" Background="{DynamicResource SystemAccentColorLight2}" CornerRadius="8" MinWidth="16" Height="16" Padding="4,0">
+                        <TextBlock x:Name="UpdateCountText" FontSize="11" Foreground="Black" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </StackPanel>
+            </Button>
+            <Button x:Name="NoticesButton" Grid.Column="4" Click="Notices_Click" ToolTip.Tip="Notices" AutomationProperties.Name="Notices">
+                <Path Classes="Icon" Data="{StaticResource BellIcon}"/>
+            </Button>
+            <ComboBox x:Name="LanguageList" Grid.Column="5" VerticalAlignment="Center" SelectionChanged="Language_Changed" ToolTip.Tip="Language" AutomationProperties.Name="Language"/>
+            <DropDownButton Grid.Column="6" Content="Help">
+                <DropDownButton.Flyout>
+                    <MenuFlyout>
+                        <MenuItem Header="Supported games" Tag="https://gfgerard.github.io/Gyro4All/GAMES.html" Click="Link_Click"/>
+                        <MenuItem Header="Problems?" Tag="https://gfgerard.github.io/Gyro4All/TROUBLESHOOTING.html" Click="Link_Click"/>
+                        <MenuItem Header="Project page" Tag="https://github.com/gfgerard/Gyro4All" Click="Link_Click"/>
+                        <Separator/>
+                        <MenuItem Header="Check for a new version" Click="CheckUpdate_Click"/>
+                        <MenuItem Header="Open the manager's data folder" Click="DataFolder_Click"/>
+                    </MenuFlyout>
+                </DropDownButton.Flyout>
+            </DropDownButton>
+        </Grid>
+        </Border>
+
+        <!-- New version, and the result of the last action -->
+        <StackPanel Grid.Row="1">
+            <local:InfoBar x:Name="UpdateBar">
+                <local:InfoBar.Body>
+                <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,6,0,2">
+                    <Button x:Name="UpdateButton" Content="Update and restart" Classes="accent" Click="Update_Click"/>
+                    <HyperlinkButton x:Name="UpdateNotes" Content="What's new"/>
+                    <ProgressBar x:Name="UpdateProgress" Width="220" Maximum="1" IsVisible="False" VerticalAlignment="Center"/>
+                    <Button x:Name="UpdateCancel" Content="Cancel" IsVisible="False" Click="UpdateCancel_Click"/>
+                </StackPanel>
+                </local:InfoBar.Body>
+            </local:InfoBar>
+            <local:InfoBar x:Name="MessageBar"/>
+            <StackPanel x:Name="ScanPanel" IsVisible="False" Margin="16,10" Spacing="6">
+                <TextBlock x:Name="ScanText" Classes="Dim" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                <ProgressBar x:Name="ScanProgress" AutomationProperties.Name="Looking for games"/>
+            </StackPanel>
+        </StackPanel>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="420"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- The games -->
+            <Border Background="{StaticResource SideBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0" Padding="16,16,8,0">
+            <Grid RowSpacing="12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <Grid ColumnSpacing="8" Margin="0,0,8,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="Filter" PlaceholderText="Filter games by name..." TextChanged="Filter_Changed" AutomationProperties.Name="Filter games by name"/>
+                    <Button x:Name="AddButton" Grid.Column="1" ToolTip.Tip="Add games" AutomationProperties.Name="Add games">
+                        <Path Classes="Icon" Data="{StaticResource AddIcon}"/>
+                        <Button.Flyout>
+                            <MenuFlyout>
+                                <MenuItem Header="Folders to look in..." Click="Folders_Click"/>
+                                <MenuItem Header="Add one game's exe..." Click="AddExe_Click"/>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
+                <Grid Grid.Row="1" Margin="0,0,8,0">
+                    <TabStrip x:Name="Views" Classes="Views" SelectionChanged="Views_Changed">
+                        <TabStripItem x:Name="AllView" Content="All"/>
+                        <TabStripItem x:Name="InstalledView" Content="Gyro4All installed"/>
+                        <TabStripItem x:Name="HiddenView" Content="Hidden"/>
+                    </TabStrip>
+                    <TextBlock x:Name="Count" Classes="Dim" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
+                <TextBlock x:Name="NoGames" Grid.Row="2" Classes="Dim" Margin="4" IsVisible="False"/>
+                <ListBox x:Name="Games" Classes="Tiles" Grid.Row="2" SelectionChanged="Games_Changed" AutomationProperties.Name="Games" Background="Transparent" Padding="0"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.Styles>
+                        <Style Selector="ListBoxItem" x:DataType="local:GameTile">
+                            <Setter Property="AutomationProperties.Name" Value="{Binding Game.Name}"/>
+                        </Style>
+                    </ListBox.Styles>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="local:GameTile">
+                            <StackPanel Width="112" Margin="0,0,0,4" Spacing="4" ToolTip.Tip="{Binding Game.Name}">
+                                <Border Width="112" Height="168" CornerRadius="8" ClipToBounds="True" Background="{StaticResource CardBrush}">
+                                    <Panel>
+                                        <TextBlock Text="{Binding Game.Name}" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Bottom" MaxLines="3" FontSize="12"
+                                                   Margin="8,8,8,28" Foreground="{StaticResource DimBrush}" IsVisible="{Binding NoCover}"/>
+                                        <Image Source="{Binding Icon}" Width="48" Height="48" Margin="0,0,0,36" IsVisible="{Binding NoCover}"/>
+                                        <Image Source="{Binding Cover}" Stretch="UniformToFill"/>
+                                        <Border Background="#E00B0F16" CornerRadius="5" Padding="6,1" Margin="6" HorizontalAlignment="Left" VerticalAlignment="Bottom" IsVisible="{Binding HasBadge}">
+                                            <TextBlock Text="{Binding Badge}" FontSize="11" Foreground="{StaticResource GoodBrush}"/>
+                                        </Border>
+                                    </Panel>
+                                </Border>
+                                <TextBlock Text="{Binding Game.Name}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+            </Border>
+
+            <!-- The selected game -->
+            <TextBlock x:Name="NoSelection" Grid.Column="1" Classes="Dim" Text="Looking for games..." HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <ScrollViewer x:Name="Detail" Grid.Column="1" IsVisible="False">
+                <StackPanel Margin="24" Spacing="16" MaxWidth="1132">
+                    <Border CornerRadius="10" MinHeight="250" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Background="{StaticResource CardBrush}" ClipToBounds="True">
+                    <Grid>
+                        <Image x:Name="Hero" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" MaxHeight="420"/>
+                        <Border>
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                                    <GradientStop Color="#300B0F16" Offset="0"/>
+                                    <GradientStop Color="#F00B0F16" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                        <Grid VerticalAlignment="Bottom" Margin="24,20" ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="10">
+                                <TextBlock x:Name="GameName" FontSize="32" FontWeight="Bold" TextWrapping="Wrap"/>
+                                <WrapPanel x:Name="Tags" ItemSpacing="8" LineSpacing="8"/>
+                                <WrapPanel ItemSpacing="16" LineSpacing="4">
+                                    <HyperlinkButton Content="Open the game's folder" Padding="0" Click="GameFolder_Click"/>
+                                    <HyperlinkButton x:Name="HideButton" Padding="0" Click="Hide_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                            <Button Grid.Column="1" VerticalAlignment="Bottom" Padding="32,10" Click="Play_Click" Background="#1F7A4D">
+                                <Button.Resources>
+                                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#238A57"/>
+                                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#1A6841"/>
+                                </Button.Resources>
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Path Classes="Icon" Data="{StaticResource PlayIcon}"/>
+                                    <TextBlock Text="Play" FontWeight="SemiBold"/>
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                    </Grid>
+                    </Border>
+
+                    <Border x:Name="InstallCard" Classes="Card">
+                        <StackPanel Spacing="14">
+                            <Grid>
+                                <TextBlock Text="Gyro4All" Classes="CardTitle"/>
+                                <TextBlock x:Name="State" HorizontalAlignment="Right"/>
+                            </Grid>
+                            <local:InfoBar x:Name="Warning" IsClosable="False" Severity="Warning"/>
+                            <local:InfoBar x:Name="RuntimeWarning" IsClosable="False" Severity="Warning"/>
+                            <Grid ColumnSpacing="16" RowSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="Install folder" Classes="Dim" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <SelectableTextBlock x:Name="Folder" FontSize="13" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="FolderWhy" Classes="Dim" FontSize="12"/>
+                                </StackPanel>
+                                <DropDownButton x:Name="FolderButton" Grid.Column="2" Content="Change">
+                                    <DropDownButton.Flyout>
+                                        <MenuFlyout Placement="BottomEdgeAlignedRight"/>
+                                    </DropDownButton.Flyout>
+                                </DropDownButton>
+
+                                <TextBlock Grid.Row="1" Text="Install as" Classes="Dim" VerticalAlignment="Center"/>
+                                <WrapPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" ItemSpacing="12" LineSpacing="4">
+                                    <ComboBox x:Name="DllName" MinWidth="240" MaxWidth="380" SelectionChanged="DllName_Changed" AutomationProperties.Name="Install as"/>
+                                    <TextBlock x:Name="DllNameNote" Classes="Dim" FontSize="12" VerticalAlignment="Center"/>
+                                </WrapPanel>
+
+                                <TextBlock Grid.Row="2" Text="Settings" Classes="Dim" VerticalAlignment="Center"/>
+                                <WrapPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" ItemSpacing="12" LineSpacing="4">
+                                    <ComboBox x:Name="StartWith" MinWidth="240" MaxWidth="380" SelectionChanged="StartWith_Changed" AutomationProperties.Name="Settings to install with"/>
+                                    <TextBlock x:Name="StartWithNote" Classes="Dim" FontSize="12" VerticalAlignment="Center"/>
+                                </WrapPanel>
+                            </Grid>
+                            <!-- Only under Wine/Proton. -->
+                            <StackPanel x:Name="LaunchPanel" IsVisible="False" Spacing="6">
+                                <TextBlock Classes="Dim" Text="On Linux the game loads Gyro4All only with these launch options. In Steam: the game's Properties, General, Launch Options."/>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <TextBox x:Name="LaunchLine" IsReadOnly="True" AutomationProperties.Name="Launch options"/>
+                                    <Button Grid.Column="1" Content="Copy" Click="CopyLaunch_Click" AutomationProperties.Name="Copy the launch options"/>
+                                </Grid>
+                                <HyperlinkButton Content="Steam Deck and Steam controllers: how to get the gyro" Padding="0" NavigateUri="https://github.com/gfgerard/Gyro4All#steam-deck--steam-family-of-controllers-20152026"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="InstallButton" Classes="accent" Click="Install_Click" Padding="24,6"/>
+                                <Button x:Name="RemoveButton" Content="Remove..." Click="Remove_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="Card">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="What to know" Classes="CardTitle"/>
+                            <TextBlock x:Name="SupportText" TextWrapping="Wrap"/>
+                            <Button x:Name="AskSupport" Content="Ask for support for this game" Click="AskSupport_Click"/>
+                            <SelectableTextBlock x:Name="Notes" Classes="Dim"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="SettingsCard" Classes="Card">
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="This game's settings" Classes="CardTitle"/>
+                            <TextBlock Classes="Dim" Text="Sensitivity, activation and the rest are set in the game, in Gyro4All's panel."/>
+                            <TextBlock x:Name="PresetState" TextWrapping="Wrap"/>
+                            <WrapPanel ItemSpacing="12" LineSpacing="4">
+                                <TextBlock Text="Key that opens the panel" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="MenuKey" MinWidth="110" SelectionChanged="MenuKey_Changed" AutomationProperties.Name="Key that opens the panel"/>
+                                <TextBlock x:Name="MenuKeyNote" Classes="Dim" FontSize="12" VerticalAlignment="Center"/>
+                            </WrapPanel>
+                            <WrapPanel ItemSpacing="8" LineSpacing="8">
+                                <!-- A darker shade of the accent colour: these stand out less than Install. -->
+                                <WrapPanel.Resources>
+                                    <SolidColorBrush x:Key="AccentButtonBackground" Color="{DynamicResource SystemAccentColorDark2}"/>
+                                    <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="{DynamicResource SystemAccentColorDark1}"/>
+                                    <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="{DynamicResource SystemAccentColorDark3}"/>
+                                    <SolidColorBrush x:Key="AccentButtonForeground" Color="White"/>
+                                    <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="White"/>
+                                    <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="White"/>
+                                </WrapPanel.Resources>
+                                <Button Content="Gyro4All settings" Classes="accent" Click="ModSettings_Click"/>
+                                <Button Content="Save as preset..." Classes="accent" Click="SavePreset_Click"/>
+                                <Button x:Name="PresetButton" Content="Use a preset..." Classes="accent">
+                                    <Button.Flyout>
+                                        <MenuFlyout Placement="BottomEdgeAlignedLeft"/>
+                                    </Button.Flyout>
+                                </Button>
+                            </WrapPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="Profile" Tag="profile" Click="OpenFile_Click"/>
+                                <Button Content="Log" Tag="Gyro4All.log" Click="OpenFile_Click"/>
+                                <Button Content="gyrolib.ini" Tag="gyrolib.ini" Click="OpenFile_Click"/>
+                            </StackPanel>
+                            <TextBlock x:Name="PresetsNote" Classes="Dim" FontSize="12" Text="You have no presets yet: set up one game, then save its settings as a preset to use them in others."/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="NotWorking" Classes="Card">
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="Not working?" Classes="CardTitle"/>
+                            <StackPanel x:Name="ProbeHelp" Spacing="6">
+                                <TextBlock Text="If the camera doesn't follow the gyro, let the camera probe find it:"/>
+                                <TextBlock Classes="Dim" Text="1. Play windowed or borderless: the probe's messages don't show in exclusive fullscreen."/>
+                                <TextBlock Classes="Dim" Text="2. Play until you control the camera. The probe starts by itself when the camera ignores the gyro. If it doesn't, press Ctrl + F7."/>
+                                <TextBlock Classes="Dim" Text="3. When the message asks for it, turn the camera with the right stick, to the sides and also up and down, and stop. Do it 3 times."/>
+                                <TextBlock Classes="Dim" Text="4. When it tells you, leave the controller and the mouse alone for a few seconds while it tests what it found."/>
+                                <TextBlock Classes="Dim" Text="5. The camera it finds is saved in this game's profile. Restart the game if the message asks you to."/>
+                                <HyperlinkButton Content="More about the probe" Padding="0" NavigateUri="https://gfgerard.github.io/Gyro4All/ADVANCED.html#finding-the-camera-of-a-new-game"/>
+                            </StackPanel>
+                            <TextBlock Classes="Dim" Text="Still not working? Play for a minute, turn the camera with the stick and then with the gyro, quit and send a report."/>
+                            <Button Content="Prepare a report..." Click="Report_Click"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- Status -->
+        <Border Grid.Row="3" Background="{StaticResource SideBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,0">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <TextBlock x:Name="VersionLine" Classes="Dim" FontSize="12" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Grid.Column="1" Text="Offline single-player games only. Never use Gyro4All online or with anti-cheat running." FontSize="12" Foreground="{StaticResource WarnBrush}"
+                       VerticalAlignment="Center"/>
+        </Grid>
+        </Border>
+    </Grid>
+    <local:DialogLayer x:Name="Dialogs"/>
+    </Panel>
+</Window>

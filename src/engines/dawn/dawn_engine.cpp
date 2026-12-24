@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Dawn engine (Eidos Montréal's fork of Glacier 2). Native x64, MSVC RTTI kept, world Z up. Detected by the layout
 // (dawn_layout), the camera route chosen by the exe's RTTI classes (configure). Two games so far:
 //

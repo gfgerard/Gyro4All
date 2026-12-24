@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // System DLL proxy. Gyro4All ships as winmm.dll (imported by more games than version.dll), but some
 // games or tools load the system winmm.dll first (RivaTuner's hooks in Gears of War: E-Day), or another
 // mod already owns that name, so the same DLL also exports all of version.dll and can be renamed to

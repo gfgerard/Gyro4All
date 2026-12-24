@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Packs the installable release zip from the current build (tools/package-gyro4all.sh builds first):
 # build/release/Gyro4All-v<version>.zip (version from project() in src/CMakeLists.txt), and build/release/SHA256SUMS.txt
 # with its SHA256 (sha256sum format), published beside it. Extract the zip into the game's <Project>/Binaries/Win64 folder:
@@ -15,6 +19,8 @@ case "${ARCH:-x64}" in
   x86) SDK="$GYROLIB_SDK_X86"; BUILD="$ROOT/build/Gyro4All-x86"; SUFFIX="-x86" ;;
   *) echo "ARCH=${ARCH}: x64 or x86"; exit 1 ;;
 esac
+# Far Cry 3's diagnostic build (tools/build-gyro4all.sh): its own zip name, SHA256SUMS.txt left to the releases.
+if [ "${FC3_DIAG:-0}" = 1 ]; then BUILD="$BUILD-fc3diag"; RELEASE_NAME="${RELEASE_NAME:-Gyro4All-FC3-diagnostic}"; fi
 VERSION="$(sed -nE 's/^project\(Gyro4All VERSION ([0-9.]+).*/\1/p' "$ROOT/src/CMakeLists.txt")"
 [ -n "$VERSION" ] || { echo "no version in project() of src/CMakeLists.txt"; exit 1; }
 
@@ -40,6 +46,7 @@ done
 cp "$SDK/share/doc/GyroLib/licenses/"* "$STAGE/Gyro4All/licenses/"
 cp "$SDK/share/doc/GyroLib/sdl-changes/README-GyroLib.md" "$STAGE/Gyro4All/licenses/SDL-CHANGES.md"
 cp "$ROOT/LICENSE.txt" "$STAGE/Gyro4All/licenses/Gyro4All-LICENSE.txt"
+cp "$ROOT/COPYING.md" "$STAGE/Gyro4All/licenses/Gyro4All-COPYING.md"
 cp "$ROOT/third_party/minhook-1.3.4/LICENSE.txt" "$STAGE/Gyro4All/licenses/MinHook-LICENSE.txt"  # linked into winmm.dll
 # Same layout as the repository (README.md beside docs/), so the links between them keep working.
 mkdir -p "$STAGE/Gyro4All/readme/docs"
@@ -57,8 +64,13 @@ with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             z.write(p, os.path.relpath(p, src).replace(os.sep, "/"))
 EOF
 rm -rf "$STAGE"
+if [ "${FC3_DIAG:-0}" = 1 ]; then
+    echo "diagnostic: build/release/$NAME.zip"
+    sha256sum "$OUT/$NAME.zip" | cut -d' ' -f1
+    exit 0
+fi
 # The checksum users compare with Get-FileHash or sha256sum -c (sha256sum's format: hash, two spaces, file name).
-# One line per zip of this name (x64 and x86): this zip's line replaces its old one, other names' lines are dropped.
+# One line per zip of this name (x64, x86 and tools/package-manager.sh's manager): this zip's line replaces its old one, other names' lines are dropped.
 python -I - "$(cygpath -w "$OUT/$NAME.zip")" "$(cygpath -w "$OUT/SHA256SUMS.txt")" "$BASE" <<'EOF'
 import hashlib, os, sys
 zip_path, sums, base = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -67,7 +79,7 @@ lines = {}
 if os.path.exists(sums):
     for line in open(sums, encoding="utf-8").read().splitlines():
         other = line.partition("  ")[2]
-        if other in (base + ".zip", base + "-x86.zip") and other != name and os.path.exists(os.path.join(os.path.dirname(sums), other)):
+        if other in (base + ".zip", base + "-x86.zip", base + "-manager.zip") and other != name and os.path.exists(os.path.join(os.path.dirname(sums), other)):
             lines[other] = line
 lines[name] = f"{hashlib.sha256(open(zip_path, 'rb').read()).hexdigest()}  {name}"
 open(sums, "w", newline="\n").write("".join(lines[k] + "\n" for k in sorted(lines)))

@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // The panel in D3D12 games: ImGui's DX12 backend, drawn into the game's backbuffer inside its Present (winmm.dll's
 // render worker), after GyroLib's DX12 overlay rendered on the same queue. Everything is this panel's own (heaps,
 // allocators, command list, fence); the game's and GyroLib's state is never touched. No reference to a backbuffer is

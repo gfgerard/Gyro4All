@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Resident Evil 2 and 3 remakes (RT builds, TDB 70; RE2 classes in app.ropeway, RE3's in offline): the camera system
 // (camera.CameraSystem, a singleton) names the controller in use (<BusyCameraController>). The player's own cameras,
 // camera.PlayerCameraController (free look) and camera.PlayerSightCameraController (aiming), both derive from

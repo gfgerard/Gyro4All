@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 #include <string>
 #include <vector>
@@ -23,6 +27,9 @@ struct UnityProfile {
     // camera's pitch. "" = the first instance whose paths resolve.
     std::string object_name, yaw_object_name;
     std::string camera_field;     // CameraField: path to the Camera (FOV, follow check); "" = Camera.main
+    // ZoomCameraField: path to the Camera whose FOV the zoom compensation reads, when it isn't the CameraField camera's
+    // (a weapon camera with its own FOV beside the world camera). "" = the CameraField camera.
+    std::string zoom_camera_field;
     std::vector<std::string> path;        // PitchYawPath: a value type with float pitch and yaw fields
     std::vector<std::string> pitch_path;  // PitchPath: a float
     std::vector<std::string> yaw_path;    // YawPath: a float, or YawQuaternionPath: a UnityEngine.Quaternion

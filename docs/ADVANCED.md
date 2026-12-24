@@ -49,6 +49,10 @@ This page is for the curious, for adding support for a new game, and for develop
     game builds it from and writes it into a [`[Unity]` profile](#unity-camera-profiles). Until it finds one, the gyro
     goes to the game as right-stick input.
   - A camera that never answers look input (a fixed scene camera), or an orthographic one, is left alone.
+- **Godot** (4.1 and later, 64-bit): the gyro turns the node rotations or script variables that turn the active `Camera3D`,
+  found by an automatic search. Turn the camera with the stick or mouse and let it rest, twice or so: the search compares
+  every node rotation and script variable before and after, tests the ones that followed with a 2 degree turn, and saves the
+  result in the [`[Godot]` profile](#godot-camera-profiles). Until then the gyro goes to the game as right-stick input.
 - **Custom cameras** (vehicle views, camera components, C++ camera state reached by raw offset) are described in a
   [game profile](#game-profiles).
 
@@ -80,6 +84,20 @@ Per view, under the panel's **Smoothing** expander (shown with Smoothing Off too
 | Small movement stabilization | `context.<id>.gyro.tightening_dps` | 0-10 deg/s, 0 = off | Scales motion below that speed down. Works with Smoothing Off since GyroLib 1.4.0. |
 | Gyro speed deadzone | `context.<id>.gyro.speed_deadzone_dps` | 0-10 deg/s, 0 = off | Stops the camera at or below that speed, like Steam Input's Gyro Speed Deadzone (GyroLib 1.4.0). |
 
+### Trigger damping
+
+Pulling a trigger to shoot jolts the controller, and the gyro turns that jolt into aim. Per view, under the panel's **Smoothing**
+expander, shown while the controller reports its triggers:
+
+| Panel name | `gyrolib.ini` key | Values | Meaning |
+|---|---|---|---|
+| Trigger damping | `context.<id>.gyro.trigger_damping` | 0 off (default), 1 left, 2 right, 3 either | The trigger that slows the gyro. |
+| Damping timing | `context.<id>.gyro.trigger_damping_mode` | 0 while the trigger moves (default), 1 light press, 2 full press | 0 slows the gyro only while you press or release the trigger, so full-auto fire and aiming with a held trigger keep full speed. 1 and 2 work like Steam Input's Trigger Press Mouse Dampening: while the trigger is past 10% or 95%. |
+| Damping amount | `context.<id>.gyro.trigger_damping_percent` | 0-100%, default 50 | How much the gyro slows. 100% stops it. |
+
+In every mode the damping stays full for 60 ms after the last trigger movement or release, then fades out over 100 ms.
+It doesn't change Steam Input's own mouse output (the "Steam Input mouse" row): Steam has its own trigger dampening for that.
+
 ### Settings panel (F10)
 
 - **GyroLib's panel** (`F10` by default): sensitivity, activation button or trigger, invert axes, smoothing and more,
@@ -91,7 +109,8 @@ Per view, under the panel's **Smoothing** expander (shown with Smoothing Off too
   it folds, so only one of them follows the controller.
   - It edits live: the XInput emulation mode, native flick stick, stick camera and the zoom-compensation FOV. They are
     saved to `Gyro4All.ini`; a setting that needs a restart or a save says so.
-  - It follows the language picked in GyroLib's panel (English, French, German, Spanish, Italian or Portuguese).
+  - It follows the language picked in GyroLib's panel (English, French, German, Spanish, Italian, Portuguese, Russian
+    or Simplified Chinese).
   - The same window appears in the panel of non-DX12 games.
 
 **What Gyro4All adds to GyroLib's features.** Some GyroLib features need the mod to hook the game in a specific way.
@@ -268,13 +287,15 @@ Missing or invalid values bypass compensation for that update.) Where the FOV co
 
 | Engine | FOV read |
 |---|---|
-| Unreal Engine 4/5 | The displayed `PlayerCameraManager CameraCachePrivate.POV.FOV` (`CameraCache` in older UE4), converted from horizontal to vertical with `POV.AspectRatio`. Orthographic cameras and missing or invalid properties: no compensation. |
+| Unreal Engine 4/5 | The displayed `PlayerCameraManager CameraCachePrivate.POV.FOV` (`CameraCache` in older UE4), or the camera manager's `LockedFOV` while the game sets one (High On Life), converted from horizontal to vertical with `POV.AspectRatio`. Orthographic cameras and missing or invalid properties: no compensation. |
 | Unreal Engine 3 | The displayed `Camera CameraCache.FOV` (the `TPOV` struct's `FOV`, the final POV), converted with the game window's client aspect. Games without the reflected `Camera.CameraCache` / `TPOV.FOV` properties get no compensation (the setting stays in the panel but never engages). |
 | Unity | `Camera.fieldOfView` (vertical), or a `[Unity]` profile's `ZoomReference` for the unzoomed one. |
 | Glacier (HITMAN 3) | The third-person camera controller's FOV (a float it keeps at +0x200), converted from horizontal with the game window's client aspect. Without `ZoomReferenceFOV=`, the unzoomed reference is the widest FOV seen since the controller was found (aiming only narrows the FOV in HITMAN 3). |
+| Naughty Dog (The Last of Us Part I) | The active CameraManager displayed FOV and perspective projection scales. The unzoomed reference is the configured strafe FOV with the live global FOV scale, confirmed in free view and retained across aim. Automatic compensation verified for ordinary aim; scope optics still need testing. |
 | Glacier (007 First Light) | None: its orbit and transition cameras have no known FOV source, so its view declares no zoom support. |
 | Illusion (Mafia II: Definitive Edition) | The player camera state's current FOV (and the cover camera state's in cover), converted from horizontal with the game window's client aspect. Without `ZoomReferenceFOV=`, the unzoomed reference is the last settled FOV of a camera mode that neither aims nor sprints. |
 | Fusion (Mafia: Definitive Edition) | The camera's on-screen FOV, converted from horizontal with the game window's client aspect. Without `ZoomReferenceFOV=`, the unzoomed reference is the last FOV that stood still on foot without aiming. |
+| Insomniac (Ratchet & Clank: Rift Apart, Sunset Overdrive) | The view's FOV, converted from horizontal with the game window's client aspect. Without `ZoomReferenceFOV=`, the unzoomed reference is the widest FOV held for 2 seconds; in Sunset Overdrive, the game's own on-foot FOV (a wider view counts as unzoomed). |
 
 Other engine modules report the FOV where they found the game's own. Where nothing is reported, [manual
 zoom](#manual-zoom-games-whose-fov-gyro4all-cant-read) describes the game's zoom instead.
@@ -461,6 +482,7 @@ Besides any `Gyro4All.ini` setting:
 | `Offsets=` | Raw `FRotator` offsets instead, for C++ state that isn't reflected, e.g. `Offsets=0x2A0,0x420`. All of them get the turn. |
 | `RotatorSize=` | `24` = double rotator (UE5), `12` = float rotator (UE4). |
 | `PitchObject=`, `PitchProperty=` | This view turns yaw only; its pitch goes into this other rotation. For a camera that keeps yaw and pitch in two objects (AMID EVIL: `ControlRotation` turns the character, the camera component the pitch): `PitchObject=Pawn.Camera`, `PitchProperty=RelativeRotation`. Same syntax as `Object=` / `Property=`. For raw state: `PitchOffsets=0x2A0` and `PitchRotatorSize=12` instead of `PitchProperty`. Without `PitchObject`, the pitch rotation is on the view's own object. The probe writes these when the camera's yaw followed one rotation and its pitch another. |
+| `PitchFunction=` | With `PitchProperty=`: the pitch is turned by calling this reflected function of the pitch object, as `Function=` does for the view; `PitchProperty=` is then only read. For a component whose `RelativeRotation` keeps a write but doesn't turn the camera (Roboquest's spring arm): `PitchFunction=K2_AddLocalRotation`. The pitch stops at 89 degrees up or down. |
 | `PitchView=1` | Older form: this view turns yaw only; its pitch goes into view 1's rotation. The probe writes it for a yaw-only camera when it found no rotation for the pitch. |
 
 **How the rotation is written**
@@ -504,6 +526,30 @@ Offsets=0x68
 RotatorSize=24
 ```
 
+### Godot camera profiles
+
+Written by the automatic search, one section per camera: `[Godot]`, `[Godot.2]`... up to `[Godot.16]`. Delete a section to
+search that camera again.
+
+```ini
+[Godot]
+Camera=res://content/player/Player.tscn::Head/Camera3D
+Yaw=../..|target_rotation|y|-0.0174532925
+Pitch=../..|target_rotation|x|0.0174532925
+```
+
+| Key | Meaning |
+|---|---|
+| `Camera` | The scene the camera belongs to and its path in it (or its whole path, for a camera made by a script). |
+| `Yaw`, `Pitch` | `node\|property\|component\|units per degree`. The node's path is from the camera, or absolute for one elsewhere (an autoload). The property is `rotation` or a script variable (`state:yaw` = `yaw` of the object in `state`). Component: `x`, `y`, or `-` for a plain number. Units per degree to the right, or up: `0.0174532925` for radians, `1` for degrees, negative when it counts the other way. More values after `;` are turned with the first (copies the script keeps). |
+| `Look` | Conditions that must all hold for the gyro to turn, separated by `;`: `node\|member\|value`, or `!node\|member\|value` for any other value. The member is a script variable or a method without arguments (`is_visible_in_tree()`). A condition whose node isn't in the scene is skipped. Applies as soon as the file is saved. |
+
+`GodotStates=1` in `Gyro4All.ini` finds conditions for `Look`: press F6 where the game doesn't let you look (a wheel, a
+cutscene, a conversation) and F8 in normal play. Each writes the scene's script variables to
+`Gyro4All\godot-states-<n>-state.txt` or `-play.txt`; look for the lines that differ between the two.
+
+`GodotTestTurn=1` in `Gyro4All.ini` turns each camera once by 10 degrees right and 5 towards level and logs what it did.
+
 ### Unity camera profiles
 
 A `[Unity]` section is for games that rebuild `Camera.main`'s Transform from their own aiming state, or whose
@@ -537,6 +583,7 @@ YawPath=_state.yaw
 | Key | Meaning |
 |---|---|
 | `CameraField` | Optional path to the `Camera` (its FOV, and whether it follows the gyro). Default `Camera.main`. |
+| `ZoomCameraField` | Optional path to the `Camera` whose FOV the zoom compensation reads, when it isn't `CameraField`'s (a weapon camera with its own FOV beside the world camera). Default: the `CameraField` camera. |
 | `PitchLimit` | Optional limit up and down, in degrees. Without it the generic view learns the game's clamp from how the game pulls the camera back, and a profile's value stops at 89. |
 | `ObjectCondition` | Optional conditions, written as in `Look`, that tell the right `ObjectType` instance from the others: one for which they don't hold is skipped (Valheim: `IsOwner()`, the local player among several `Player` objects). For lasting differences; states that come and go, like menus, go in `Look`. |
 | `Look` | Optional comma-separated conditions on `ObjectType`'s object that must all be true for the gyro to turn (`!` in front negates one). Usually the game's own "can look" state: `Look=gameObject.activeInHierarchy, inputs._controls.m_Player_Look.enabled` (off in menus, dialogue and cutscenes). A part `Name()` calls a method with no arguments, e.g. `player.GetPDA().isInUse`. The log says `unity: gameplay view off: <condition> is false`. |
@@ -977,6 +1024,8 @@ the pitch in another object, e.g. the camera component's `RelativeRotation` (AMI
   pitch followed the camera's while their yaw stayed put (`pitch only ...` in `Gyro4All-probe.log`).
 - When the best rotation turns yaw only, it tests those with pitch turns alone
   (`probe test (pitch, round N): ...: MOVES THE CAMERA'S PITCH`).
+- A component's `RelativeRotation` that keeps the turn without moving the camera is tested again turned by the engine
+  (`K2_AddLocalRotation`), and learned with `PitchFunction=` if that works.
 - The one that passes twice becomes the view's `PitchObject=` / `PitchProperty=` (or `PitchOffsets=`). It is written
   into the view that already turns the yaw (usually `[View.Default]`; log: `probe: camera learned: yaw in ..., pitch
   in ...`), else into the new `Match=Camera` view.
@@ -1088,7 +1137,7 @@ Find the line you see (or the symptom) in the group it belongs to:
 - [Xbox controller translation](#log-xbox-controller-translation)
 - [PlayStation controllers read by the game](#log-playstation-controllers-read-by-the-game)
 - [Diagnostics settings](#log-diagnostics-settings)
-- Engines: [Unity](#log-unity), [RE Engine](#log-re-engine), [Genome](#log-genome),
+- Engines: [Unity](#log-unity), [Godot](#log-godot), [RE Engine](#log-re-engine), [Genome](#log-genome),
   [Glacier (007 First Light)](#log-glacier-007-first-light), [id Tech](#log-id-tech)
 
 ### Log: start-up and installation
@@ -1100,7 +1149,7 @@ Find the line you see (or the symptom) in the group it belongs to:
 | `settings: GyroUE folder found (former name): ...` | First start after updating from GyroUE: its `GyroUE.ini` (as `Gyro4All.ini`), `gyrolib.ini` and profiles were copied into `Gyro4All\` (never over existing files), and the old folder was renamed to `GyroUE.migrated`. |
 | `engine: none detected, using Unreal` | The game's exe and folder don't look like an Unreal game (a renamed exe outside `Binaries\Win64`). Unreal is used anyway; `Engine=Unreal` in the `[Gyro4All]` section of `Gyro4All\Gyro4All.ini` (or the game's profile) sets it explicitly. |
 | `engine: RE (detected)` | `re_chunk_000.pak` next to the exe: the RE Engine module is used. |
-| `engine: Illusion (detected)` | The exe's name starts with `Mafia II` and an `sds` folder is next to it: the Illusion Engine module is used. `illusion: camera state ...exe+0x... (not the player's: the gyro waits)`: another camera drives the view (a menu, a cutscene, a car). |
+| `engine: Illusion (detected)` | The exe's name starts with `Mafia II` and an `sds` folder is next to it: the Illusion Engine module is used. `illusion: camera state ...exe+0x... (not the player's: the gyro waits)`: another camera drives the view (a menu, a cutscene, a car). `illusion: in hand: ... (weapon view)`: what the player holds and the view it picks: **Weapon in hand** with a weapon, **Default** with bare hands. The weapon view starts with the default view's settings; set the gyro's activation per view in the F10 panel, e.g. off in Default and on with a weapon. `illusion: the player's weapon not found`: another build, only the default view is used. |
 | `engine: Fusion (detected)` | The exe is `mafiadefinitiveedition.exe` with an `sds_retail` folder next to it: the Fusion Engine module is used. `fusion: camera input hooked ...`: the gyro turns the camera. `fusion: camera mode ...`: the camera mode that now takes the player's input. `fusion: no camera takes the player's input ...`: a pause, a cutscene or a camera the player doesn't turn; the gyro waits. `... (another build): gyro as right stick`: the game's code isn't the known one. |
 | `engine: Genome (detected)` | The exe is in a `system` folder next to `data\ini\ConfigDefault.xml` and `data\packed` (ELEX, ELEX II, Risen 3), or in a `bin` folder with `Game.dll`, `Engine.dll` and `SharedBase.dll` next to `data\compiled` (Risen): the Genome module is used. |
 | `ue: core classes not found` (and a notice after 60 s) | Gyro4All can't read this game's engine data, so nothing can turn the camera and the probe can't help. Report the game with the log: the `ue: core classes missing:` line says what was found instead. |
@@ -1120,7 +1169,8 @@ Find the line you see (or the symptom) in the group it belongs to:
 | `gyro: the reopened controller has no calibration (bias 0 0 0): gyrolib.ini loaded again for its saved one (result N)` | The controller was reopened (another USB port, a Bluetooth drop) and GyroLib gave it no bias, so the camera would drift at the sensor's own offset. Gyro4All loads `gyrolib.ini` again for the saved manual calibration. |
 | `gyro: calibration restored after the reopen: bias=(...)` / `calibration still missing after the reopen` (with a notice) | Whether that brought the calibration back. If it didn't, recalibrate with the controller lying still. `kept its calibration`: nothing to do. |
 | `gyro: Wine: PROTON_ENABLE_HIDRAW=... \| SDL_GAMECONTROLLER_IGNORE_DEVICES=... \| SteamVirtualGamepadInfo=... \| SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD=...` | Under Wine/Proton, the launch environment that decides which controllers reach the game (`unset`, `empty` or the value). |
-| `gyro: Wine: Steam's virtual pad joined with the Steam Deck's own controller (one controller in the panel)` | Under Wine/Proton, with the Deck's own controller reaching the game through hidraw: it and Steam's virtual pad for it were two controllers in the panel (the Deck without the Steam Input mouse row, the virtual pad without a gyro); Gyro4All joins them into one. |
+| `gyro: Wine: Steam's virtual pad joined with the Steam Deck's own controller (one controller in the panel)` or `... with the Steam Controller itself ...` / `... with the classic Steam Controller itself ...` | Under Wine/Proton, with the real controller reaching the game through `PROTON_ENABLE_HIDRAW` (the Deck's `0x28DE/0x1205`; a Steam Controller's own ID, e.g. `0x28DE/0x1303` over Bluetooth), Gyro4All joins it with Steam's virtual pad for it: one controller, with its gyro and the Steam Input mouse row. |
+| `xinput: Wine: slots 0x... (bit per slot) hidden from the game ...` | Under Wine/Proton with `PROTON_ENABLE_HIDRAW`, the real Valve controller is also a second XInput controller next to Steam's virtual pad; the game is told that slot isn't connected, so it gets each press once, through Steam's layout. |
 | `gyro: Steam Input reader started (the game's steam_api64.dll)` | The game uses Steam: GyroLib also reads the controller's gyro through the game's own Steam Input (it borrows the game's Steam service and changes nothing in it). This is how the gyro works when Steam Input hides the controller and the game reads Steam Input itself (Monster Hunter Wilds). `Steam Input reader: unavailable` is normal while Steam Input has no controller. |
 | `settings: SensorPacing=1 (...): motion played back in sensor time, delay automatic` (or `delay N ms`, `SensorPacing=0`) | [Sensor-time pacing](#sensor-time-pacing)'s settings, at start and when `Gyro4All.ini` or the profile is saved with a change. |
 | `status: sensor pacing: delay D ms (automatic), N frames paced, P% past the last report (extrapolated), B left to GyroLib's burst delivery, S stalls` | Every 30 s while the gyro turns. D: how far behind each frame the motion is played. P: the frames whose time came after the last report read (its rate carried forward). B: frames turned as GyroLib gave them, while it spreads a Bluetooth controller's bursts itself. S: game stalls (a frame over 100 ms), whose turn goes out at once. |
@@ -1156,6 +1206,7 @@ Find the line you see (or the symptom) in the group it belongs to:
 | `status: stick fallback: stick (x, y), game's stick: ... (learnt, explains N% / saved for this game, learning / default, learning)` | Follows the status line while the fallback runs. |
 | `stick fallback test: forced on / detection only for a minute` | `StickFallbackTest=1` at work. |
 | `settings: StickFallback=0` | The fallback is off (never starts). With an engine that has no camera hook, `stick fallback: off (StickFallback=0), and the engine has no hook for this game's camera` follows, and the gyro turns nothing. |
+| `wgipad: the game's Windows.Gaming.Input Gamepad reads: panel shortcut kept from them` (or `RawGameController`) | The game loaded Windows.Gaming.Input and a controller is connected: from now on GyroLib's Start + Back panel shortcut is held back from the game's reads of that class. |
 | `dinputpad: stick fallback on the game's right stick (N-byte state, Z ..., Rz ...)` | The first time the fallback moves the right stick of a DirectInput controller the game reads, with the axis ranges the game set. |
 | `settings: StickCamera=1 (...): yaw ... deg/s, pitch ...` | The [stick camera](#stick-camera)'s settings, at start and each time `Gyro4All.ini` or the profile is saved. |
 | `stick camera: on (the controller shown as XInput)` / `on (the game's own controller reports)` | The right stick turns the camera through Gyro4All; the game reads it centred. |
@@ -1210,7 +1261,7 @@ Find the line you see (or the symptom) in the group it belongs to:
 | `nativepad: right stick centred in the game's reports` | Flick stick is active: the game sees a centred right stick (`passed through` when it stops, e.g. in menus). |
 | `nativepad: the game's controller reports made idle (GyroLib's panel has the controller)` | While the settings panel is open (and until you release the button that closed it), the game reads an idle controller, so navigating the panel doesn't also move you in the game. `passed through again` when that ends. The controller shown as XInput, and real XInput controllers, read idle too. |
 | `settings: NativeFlickStick=N (applied without a restart)` | The setting changed in a saved `Gyro4All.ini` or profile; turning it off hides the flick options again. |
-| `dualsense: the game's own PlayStation support closed the DualSense unread ...` | The game's Sony library only knows the DualShock 4. `DualSenseAsDualShock4=1` (and `DualSenseAsDualShock4Learned=1`, which says Gyro4All wrote it) was written to its profile (`Gyro4All\profiles\<exe>.ini`, created if needed). The DualSense is an Xbox controller until the game restarts. Not done when the profile already has a `DualSenseAsDualShock4` value. |
+| `dualsense: the game's own PlayStation support closed the DualSense unread ...` | The game's Sony library only knows the DualShock 4. `DualSenseAsDualShock4=1` (and `DualSenseAsDualShock4Learned=1`, which says Gyro4All wrote it) was written to its profile (`Gyro4All\profiles\<exe>.ini`, created if needed). The DualSense is an Xbox controller until the game restarts. Not done when the profile already has a `DualSenseAsDualShock4` value, or under Steam Input (the game can't read the real controller then, even when it supports it). |
 | `nativepad: DualSense 054C:0CE6 (version ...) shown to the game as a DualShock 4` | `DualSenseAsDualShock4=1` in the game's profile: the game asked who the controller is and got a DualShock 4. Then `feature report 0x.. asked by the game: answered with ...` lists what it checked, and `output report 0x05 -> DualSense report 0x02/0x31` its rumble and light bar. `opened ... Bluetooth, shown to it as a USB DualShock 4` and `Bluetooth, ... reads, converted` for a Bluetooth DualSense. |
 | `dualsense: the game rejected the DualSense shown as a DualShock 4 too ...` | The game opened the controller and closed it unread again: it doesn't use PlayStation controllers this way (Resident Evil 7 only takes a real DualShock 4 it finds through DirectInput). The DualSense is an Xbox controller from then on, and `DualSenseAsDualShock4=0` is written to the profile so it isn't learned again. This happens only when Gyro4All had learned the setting; when you or a shipped profile set it and the game closes the controller for good right after the identity line, report it with the log. |
 
@@ -1219,6 +1270,7 @@ Find the line you see (or the symptom) in the group it belongs to:
 | Line | Meaning |
 |---|---|
 | `xinput trace: ...` | `XInputTrace=1`: every module that calls XInput, and whether the game loads Windows.Gaming.Input, GameInput or DirectInput. |
+| `trigger trace: R2 held 1.84 s; after the first 200 ms 0.951-0.972 (range 2.1%), 0 moves of 3% or more` | `TriggerTrace=1`: one line per trigger hold (past 10%, until under 7.5%). After the pull (first 200 ms), how far the held trigger moved on its own (adaptive trigger effects, vibration, the finger). Moves of 3% or more restart GyroLib's trigger damping in its "while the trigger moves" mode, so with 0 moves a held trigger stops dampening after 160 ms. |
 | `motion-trace.csv` (`MotionTrace=1`) | A per-frame trace next to the log. `F` lines: GyroLib's raw yaw/pitch, the last two the paced turn. `B` lines: GyroLib's bias, 10 times a second. `M` lines mark each press of F9 (a notice confirms it). `K,x,y,yaw,pitch,used` lines: the stick fallback's deflection, the camera's turn, and which axes the learner took (with `StickFallbackTest=1` the trace starts with the fallback). For a drift report, set `MotionTrace=` to a long session in seconds (about 170 MB per hour), press F9 when the view slides, then run `tools/motion_trace_drift.py` on the file. |
 | `dinputpad: the game reads controller VID:PID with GetDeviceState (N bytes, ...) into 0x... (...), called from <module>+0x... (thread ...)` | Each place the game reads a DirectInput controller from, once: the call site in the game's code, the buffer (static, heap or `on the caller's stack`) and its data format. The last `GetDeviceState` buffer is WriteWatch's `di` address (below). |
 | `writewatch: armed on 0x... in N threads`, `writewatch: writer <module>+0x... (thread ...)` | WriteWatch, for finding the source of a camera value (off by default; details below). |
@@ -1243,6 +1295,18 @@ starts, Gyro4All reads `WriteWatch` again every 500 ms. Set it to what to watch:
 
 No debugger is attached, so it also works on games with anti-debugging (Denuvo). The game slows down while it is armed,
 and the watch disarms itself after 100,000 hits (`too many hits`).
+
+### Log: Godot
+
+| Line | Meaning |
+|---|---|
+| `godot: Godot Engine v..., interface found in N ms` / `godot: no GDExtension interface in this exe` | The engine's interface was found, or not (Godot 3 or 4.0): then the gyro only goes to the game as right-stick input. |
+| `godot: camera <scene>::<path>` (`: turned through the profile's values`) | The active camera changed, and whether the profile has its values. |
+| `godot: search: yaw followed by ...` / `godot: search: test <value>: ...` | What moved with the camera, and the live test of each: `turns the camera`, `undone by the game` or `kept, but the camera doesn't follow`. |
+| `godot: camera ...: yaw ..., pitch ...` | What the gyro turns from now on, as saved in the profile. |
+| `godot: mouse mode ..., tree ..., player ..., ...` | The menu signals changed. The gyro stops while the mouse is free, the game or the player's node is paused, or a control has the pad's focus. |
+| `godot: Look=: the game doesn't let the player look (...)` / `all conditions hold` | A `Look` condition turned the gyro off, or back on. |
+| `godot: the player turned the camera but not the values the gyro turns: searching again` | The values aren't the look state any more (a game update?). |
 
 ### Log: Unity
 
@@ -1404,6 +1468,8 @@ one it doesn't is closed unread.
   Shell), so the new identity can only work from the next start.
 - It also writes `DualSenseAsDualShock4Learned=1`, and writes nothing when the profile already has a
   `DualSenseAsDualShock4` value.
+- Nothing is learned or taken back in a session where Steam Input had the controller: the game can't read the physical
+  DualSense then, so closing it unread says nothing about its support.
 - If on that next start the game opens the DualSense shown as a DualShock 4 and closes it unread too (5 s, none open),
   the learned identity is taken back: the DualSense is translated to XInput at once, whatever else the game reads
   controllers with (Resident Evil 7 also creates DirectInput), and the profile gets `DualSenseAsDualShock4=0` (the

@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 """Offline dump of an RE Engine type database (TDB) from a game exe on disk: types, parents, fields (offset, type,
 static) and methods (code RVA). Supports TDB 69 and 70 (RE7/RE2/RE3 RT builds, RE8, MHRise TDB70), 71 (RE4 remake),
 81 (Monster Hunter Wilds), 82 (Onimusha: Way of the Sword) and 83 (RE Requiem, Pragmata), whose layouts follow

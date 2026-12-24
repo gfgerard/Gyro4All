@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // The Vulkan panel's HDR composition (panel_vk.cpp), the same maths as panel_dx11.cpp's: the panel, drawn by ImGui in
 // SDR into its own attachment (premultiplied over transparent black), composed over the game's image in linear light
 // with the UI white at `white`. Compiled to SPIR-V by tools/compile-vk-shaders.sh into panel_vk_shaders.h.

@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Alan Wake Remastered's gameplay camera (MODLOG 2026-10-30, found with camtrace in the Epic build).
 //
 // The player's look is a plain struct (no vtable; the global exe+0xb20980 in that build points at it): eye and target

@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Kinetica (Santa Monica Studio, the engine's name in its Lua and debug strings): God of War (2018), Steam, GoW.exe
 // (D3D11, SteamStub only). Found by static reading and write tests (MODLOG 2026-12-10).
 //

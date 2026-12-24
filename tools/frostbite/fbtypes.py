@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Frostbite TypeInfo walk (Dead Space 2023 layout) + instance finder, external and read-only.
 import sys, struct, re, pickle, os, time
 import numpy as np

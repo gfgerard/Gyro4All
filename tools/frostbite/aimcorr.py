@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Finds the fields that turn with the right stick while aiming (Dead Space: Isaac's own orientation next to the
 # camera's). Samples every typed object (~4 Hz) through the beep protocol and fits each float field to references built
 # from the protocol itself (yaw: rises while the stick is right, falls while it is left; pitch: rises while it is up),

@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Replays a Gyro4All motion-trace.csv through a Python copy of the 0.6.17 pacer (jitter buffer) and compares
 # smoothness (speed CV over 12 ms slots) with the raw and recorded output. Usage: python -I tools/sim_pacer.py <trace>
 import csv, math, statistics, sys

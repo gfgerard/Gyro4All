@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # camtrace.py: find where a native game keeps its camera by following the data flow back from any copy of the view,
 # with write tests and one-hit hardware write breakpoints (cdb). Engine-neutral, 64-bit Windows games. See README.md.
 #

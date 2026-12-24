@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // The panel's Vulkan renderer: ImGui's Vulkan backend drawing into the game's swapchain image inside its
 // vkQueuePresentKHR (winmm.dll's panel_vk.cpp hands each present over). Every Vulkan function comes from the game's
 // own vkGetInstanceProcAddr (no Vulkan import of our own).

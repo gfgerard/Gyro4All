@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // The game's DirectInput game controllers, in every game (import-table and inline-hook mode):
 // - GyroLib's settings panel: while it has the controller, the game's GetDeviceState gets the state it last read while
@@ -37,6 +41,10 @@ void frame(bool neutral, SDL_Gamepad* pad);
 // Game thread, once per frame: the settings panel captures the mouse / the keyboard (overlay::capture). The game's
 // DirectInput mice and keyboards then read nothing pressed and no motion; buffered reads keep only releases.
 void set_capture(bool mouse, bool keyboard);
+
+// Game thread: whether GyroLib's Start + Back panel shortcut is hidden from the game's DirectInput controller reads (PlayStation,
+// Xbox and Steam Input virtual pads), decided on each read (menu_chord_filter.hpp).
+void set_menu_chord(bool enabled);
 
 // How many times the game (or the panel's release) acquired a DirectInput mouse. An exclusive one installs DirectInput's
 // own low-level mouse hook on Acquire, ahead of any installed before it (steammouse.cpp re-installs its hook after).

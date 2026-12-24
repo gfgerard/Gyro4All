@@ -1,5 +1,5 @@
-# Builds Gyro4All (x64 and x86) on a Windows runner, runs the unit tests of both and packs both release zips plus
-# SHA256SUMS.txt (tools/package-only-gyro4all.sh). Called by release.yml and nightly.yml; the result is the artifact "gyro4all-release".
+# Builds Gyro4All (x64 and x86) on a Windows runner, runs the unit tests of both and packs both release zips, the
+# manager's zip (tools/build-manager.sh, tools/package-manager.sh) and SHA256SUMS.txt (tools/package-only-gyro4all.sh). Called by release.yml, nightly.yml and pr.yml; the result is the artifact "gyro4all-release".
 name: Build
 
 on:
@@ -26,6 +26,11 @@ jobs:
         with:
           python-version: "3.13"
 
+      # Gyro4All Manager (tools/build-manager.sh).
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
       # third_party/ is git-ignored: GyroLib SDK, MinHook, ImGui and Vulkan-Headers come from tools/fetch-deps.sh, and the
       - uses: actions/cache@v6
         with:
@@ -48,6 +53,8 @@ jobs:
           [ -n "$RELEASE_NAME" ] || unset RELEASE_NAME
           bash tools/package-only-gyro4all.sh
           ARCH=x86 bash tools/package-only-gyro4all.sh
+          bash tools/build-manager.sh
+          bash tools/package-manager.sh
 
       - uses: actions/upload-artifact@v7
         with:

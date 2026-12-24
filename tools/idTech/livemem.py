@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 """Read-only live memory helpers for a running MSVC x64 game (standard library only, Windows): RTTI vtables, heap
 instances, pointers to them, and timed snapshots around a turn. Also imported by the other live tools here.
 

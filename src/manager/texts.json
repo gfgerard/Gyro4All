@@ -1,0 +1,2891 @@
+{
+  "Native gyro for PC games": {
+    "fr": "Le gyro natif pour les jeux PC",
+    "de": "Natives Gyro für PC-Spiele",
+    "es": "Giroscopio nativo para juegos de PC",
+    "it": "Giroscopio nativo per i giochi PC",
+    "pt": "Giroscópio nativo para jogos de PC",
+    "ru": "Нативный гироскоп для игр на ПК",
+    "zh-CN": "为 PC 游戏提供原生陀螺仪"
+  },
+  "Look for games again": {
+    "fr": "Rechercher à nouveau les jeux",
+    "de": "Erneut nach Spielen suchen",
+    "es": "Buscar juegos de nuevo",
+    "it": "Cerca di nuovo i giochi",
+    "pt": "Procurar jogos novamente",
+    "ru": "Искать игры снова",
+    "zh-CN": "重新查找游戏"
+  },
+  "Updates all games to the latest Gyro4All version keeping your settings": {
+    "fr": "Met à jour tous les jeux vers la dernière version de Gyro4All en gardant vos réglages",
+    "de": "Aktualisiert alle Spiele auf die neueste Gyro4All-Version und behält deine Einstellungen",
+    "es": "Actualiza todos los juegos a la última versión de Gyro4All manteniendo tus ajustes",
+    "it": "Aggiorna tutti i giochi all'ultima versione di Gyro4All mantenendo le tue impostazioni",
+    "pt": "Atualiza todos os jogos para a versão mais recente do Gyro4All mantendo suas configurações",
+    "ru": "Обновляет все игры до последней версии Gyro4All, сохраняя ваши настройки",
+    "zh-CN": "将所有游戏更新到最新版 Gyro4All，并保留你的设置"
+  },
+  "Update all": {
+    "fr": "Tout mettre à jour",
+    "de": "Alle aktualisieren",
+    "es": "Actualizar todo",
+    "it": "Aggiorna tutto",
+    "pt": "Atualizar tudo",
+    "ru": "Обновить все",
+    "zh-CN": "全部更新"
+  },
+  "Notices": {
+    "fr": "Notifications",
+    "de": "Hinweise",
+    "es": "Avisos",
+    "it": "Avvisi",
+    "pt": "Avisos",
+    "ru": "Уведомления",
+    "zh-CN": "通知"
+  },
+  "Language": {
+    "fr": "Langue",
+    "de": "Sprache",
+    "es": "Idioma",
+    "it": "Lingua",
+    "pt": "Idioma",
+    "ru": "Язык",
+    "zh-CN": "语言"
+  },
+  "Help": {
+    "fr": "Aide",
+    "de": "Hilfe",
+    "es": "Ayuda",
+    "it": "Aiuto",
+    "pt": "Ajuda",
+    "ru": "Справка",
+    "zh-CN": "帮助"
+  },
+  "Supported games": {
+    "fr": "Jeux compatibles",
+    "de": "Unterstützte Spiele",
+    "es": "Juegos compatibles",
+    "it": "Giochi supportati",
+    "pt": "Jogos compatíveis",
+    "ru": "Поддерживаемые игры",
+    "zh-CN": "支持的游戏"
+  },
+  "Problems?": {
+    "fr": "Un problème ?",
+    "de": "Probleme?",
+    "es": "¿Problemas?",
+    "it": "Problemi?",
+    "pt": "Problemas?",
+    "ru": "Проблемы?",
+    "zh-CN": "遇到问题？"
+  },
+  "Project page": {
+    "fr": "Page du projet",
+    "de": "Projektseite",
+    "es": "Página del proyecto",
+    "it": "Pagina del progetto",
+    "pt": "Página do projeto",
+    "ru": "Страница проекта",
+    "zh-CN": "项目主页"
+  },
+  "Check for a new version": {
+    "fr": "Rechercher une nouvelle version",
+    "de": "Nach neuer Version suchen",
+    "es": "Buscar una versión nueva",
+    "it": "Cerca una nuova versione",
+    "pt": "Procurar uma nova versão",
+    "ru": "Проверить новую версию",
+    "zh-CN": "检查新版本"
+  },
+  "Open the manager's data folder": {
+    "fr": "Ouvrir le dossier de données du gestionnaire",
+    "de": "Datenordner des Managers öffnen",
+    "es": "Abrir la carpeta de datos del gestor",
+    "it": "Apri la cartella dei dati del gestore",
+    "pt": "Abrir a pasta de dados do gerenciador",
+    "ru": "Открыть папку данных менеджера",
+    "zh-CN": "打开管理器的数据文件夹"
+  },
+  "Update and restart": {
+    "fr": "Mettre à jour et redémarrer",
+    "de": "Aktualisieren und neu starten",
+    "es": "Actualizar y reiniciar",
+    "it": "Aggiorna e riavvia",
+    "pt": "Atualizar e reiniciar",
+    "ru": "Обновить и перезапустить",
+    "zh-CN": "更新并重启"
+  },
+  "What's new": {
+    "fr": "Nouveautés",
+    "de": "Neuerungen",
+    "es": "Novedades",
+    "it": "Novità",
+    "pt": "Novidades",
+    "ru": "Что нового",
+    "zh-CN": "更新内容"
+  },
+  "Cancel": {
+    "fr": "Annuler",
+    "de": "Abbrechen",
+    "es": "Cancelar",
+    "it": "Annulla",
+    "pt": "Cancelar",
+    "ru": "Отмена",
+    "zh-CN": "取消"
+  },
+  "Looking for games": {
+    "fr": "Recherche de jeux",
+    "de": "Spiele werden gesucht",
+    "es": "Buscando juegos",
+    "it": "Ricerca dei giochi",
+    "pt": "Procurando jogos",
+    "ru": "Поиск игр",
+    "zh-CN": "正在查找游戏"
+  },
+  "Filter games by name...": {
+    "fr": "Filtrer les jeux par nom...",
+    "de": "Spiele nach Namen filtern...",
+    "es": "Filtrar juegos por nombre...",
+    "it": "Filtra i giochi per nome...",
+    "pt": "Filtrar jogos por nome...",
+    "ru": "Фильтр игр по названию...",
+    "zh-CN": "按名称筛选游戏..."
+  },
+  "Filter games by name": {
+    "fr": "Filtrer les jeux par nom",
+    "de": "Spiele nach Namen filtern",
+    "es": "Filtrar juegos por nombre",
+    "it": "Filtra i giochi per nome",
+    "pt": "Filtrar jogos por nome",
+    "ru": "Фильтр игр по названию",
+    "zh-CN": "按名称筛选游戏"
+  },
+  "Add games": {
+    "fr": "Ajouter des jeux",
+    "de": "Spiele hinzufügen",
+    "es": "Añadir juegos",
+    "it": "Aggiungi giochi",
+    "pt": "Adicionar jogos",
+    "ru": "Добавить игры",
+    "zh-CN": "添加游戏"
+  },
+  "Folders to look in...": {
+    "fr": "Dossiers à parcourir...",
+    "de": "Zu durchsuchende Ordner...",
+    "es": "Carpetas donde buscar...",
+    "it": "Cartelle in cui cercare...",
+    "pt": "Pastas onde procurar...",
+    "ru": "Папки для поиска...",
+    "zh-CN": "查找的文件夹..."
+  },
+  "Add one game's exe...": {
+    "fr": "Ajouter l'exe d'un jeu...",
+    "de": "Exe eines Spiels hinzufügen...",
+    "es": "Añadir el exe de un juego...",
+    "it": "Aggiungi l'exe di un gioco...",
+    "pt": "Adicionar o exe de um jogo...",
+    "ru": "Добавить exe игры...",
+    "zh-CN": "添加单个游戏的 exe..."
+  },
+  "All": {
+    "fr": "Tous",
+    "de": "Alle",
+    "es": "Todos",
+    "it": "Tutti",
+    "pt": "Todos",
+    "ru": "Все",
+    "zh-CN": "全部"
+  },
+  "Gyro4All installed": {
+    "fr": "Avec Gyro4All",
+    "de": "Mit Gyro4All",
+    "es": "Con Gyro4All",
+    "it": "Con Gyro4All",
+    "pt": "Com Gyro4All",
+    "ru": "С Gyro4All",
+    "zh-CN": "已装 Gyro4All"
+  },
+  "Hidden": {
+    "fr": "Masqués",
+    "de": "Ausgeblendet",
+    "es": "Ocultos",
+    "it": "Nascosti",
+    "pt": "Ocultos",
+    "ru": "Скрытые",
+    "zh-CN": "已隐藏"
+  },
+  "Games": {
+    "fr": "Jeux",
+    "de": "Spiele",
+    "es": "Juegos",
+    "it": "Giochi",
+    "pt": "Jogos",
+    "ru": "Игры",
+    "zh-CN": "游戏"
+  },
+  "Looking for games...": {
+    "fr": "Recherche de jeux...",
+    "de": "Spiele werden gesucht...",
+    "es": "Buscando juegos...",
+    "it": "Ricerca dei giochi...",
+    "pt": "Procurando jogos...",
+    "ru": "Поиск игр...",
+    "zh-CN": "正在查找游戏..."
+  },
+  "Open the game's folder": {
+    "fr": "Ouvrir le dossier du jeu",
+    "de": "Spielordner öffnen",
+    "es": "Abrir la carpeta del juego",
+    "it": "Apri la cartella del gioco",
+    "pt": "Abrir a pasta do jogo",
+    "ru": "Открыть папку игры",
+    "zh-CN": "打开游戏文件夹"
+  },
+  "Play": {
+    "fr": "Jouer",
+    "de": "Spielen",
+    "es": "Jugar",
+    "it": "Gioca",
+    "pt": "Jogar",
+    "ru": "Играть",
+    "zh-CN": "开始游戏"
+  },
+  "Install folder": {
+    "fr": "Dossier",
+    "de": "Ordner",
+    "es": "Carpeta",
+    "it": "Cartella",
+    "pt": "Pasta",
+    "ru": "Папка",
+    "zh-CN": "安装文件夹"
+  },
+  "Change": {
+    "fr": "Modifier",
+    "de": "Ändern",
+    "es": "Cambiar",
+    "it": "Cambia",
+    "pt": "Alterar",
+    "ru": "Изменить",
+    "zh-CN": "更改"
+  },
+  "Install as": {
+    "fr": "Installer comme",
+    "de": "Installieren als",
+    "es": "Instalar como",
+    "it": "Installa come",
+    "pt": "Instalar como",
+    "ru": "Установить как",
+    "zh-CN": "安装为"
+  },
+  "Settings": {
+    "fr": "Réglages",
+    "de": "Einstellungen",
+    "es": "Ajustes",
+    "it": "Impostazioni",
+    "pt": "Configurações",
+    "ru": "Настройки",
+    "zh-CN": "设置"
+  },
+  "Settings to install with": {
+    "fr": "Réglages pour l'installation",
+    "de": "Einstellungen für die Installation",
+    "es": "Ajustes con los que instalar",
+    "it": "Impostazioni per l'installazione",
+    "pt": "Configurações para a instalação",
+    "ru": "Настройки для установки",
+    "zh-CN": "安装时使用的设置"
+  },
+  "On Linux the game loads Gyro4All only with these launch options. In Steam: the game's Properties, General, Launch Options.": {
+    "fr": "Sous Linux, le jeu ne charge Gyro4All qu'avec ces options de lancement. Dans Steam : Propriétés du jeu, Général, Options de lancement.",
+    "de": "Unter Linux lädt das Spiel Gyro4All nur mit diesen Startoptionen. In Steam: Eigenschaften des Spiels, Allgemein, Startoptionen.",
+    "es": "En Linux, el juego solo carga Gyro4All con estos parámetros de lanzamiento. En Steam: Propiedades del juego, General, Parámetros de lanzamiento.",
+    "it": "Su Linux il gioco carica Gyro4All solo con queste opzioni di avvio. In Steam: Proprietà del gioco, Generali, Opzioni di avvio.",
+    "pt": "No Linux, o jogo só carrega o Gyro4All com estas opções de inicialização. No Steam: Propriedades do jogo, Geral, Opções de inicialização.",
+    "ru": "В Linux игра загружает Gyro4All только с этими параметрами запуска. В Steam: «Свойства» игры, «Общие», «Параметры запуска».",
+    "zh-CN": "在 Linux 上，游戏只有使用这些启动选项才会加载 Gyro4All。在 Steam 中：游戏的“属性”、“通用”、“启动选项”。"
+  },
+  "Launch options": {
+    "fr": "Options de lancement",
+    "de": "Startoptionen",
+    "es": "Parámetros de lanzamiento",
+    "it": "Opzioni di avvio",
+    "pt": "Opções de inicialização",
+    "ru": "Параметры запуска",
+    "zh-CN": "启动选项"
+  },
+  "Copy": {
+    "fr": "Copier",
+    "de": "Kopieren",
+    "es": "Copiar",
+    "it": "Copia",
+    "pt": "Copiar",
+    "ru": "Копировать",
+    "zh-CN": "复制"
+  },
+  "Copy the launch options": {
+    "fr": "Copier les options de lancement",
+    "de": "Startoptionen kopieren",
+    "es": "Copiar los parámetros de lanzamiento",
+    "it": "Copia le opzioni di avvio",
+    "pt": "Copiar as opções de inicialização",
+    "ru": "Копировать параметры запуска",
+    "zh-CN": "复制启动选项"
+  },
+  "Steam Deck and Steam controllers: how to get the gyro": {
+    "fr": "Steam Deck et manettes Steam : comment obtenir le gyro",
+    "de": "Steam Deck und Steam Controller: so kommt das Gyro an",
+    "es": "Steam Deck y mandos de Steam: cómo obtener el giroscopio",
+    "it": "Steam Deck e controller Steam: come ottenere il giroscopio",
+    "pt": "Steam Deck e controles Steam: como obter o giroscópio",
+    "ru": "Steam Deck и контроллеры Steam: как получить гироскоп",
+    "zh-CN": "Steam Deck 和 Steam 手柄：如何使用陀螺仪"
+  },
+  "Remove...": {
+    "fr": "Retirer...",
+    "de": "Entfernen...",
+    "es": "Quitar...",
+    "it": "Rimuovi...",
+    "pt": "Remover...",
+    "ru": "Удалить...",
+    "zh-CN": "移除..."
+  },
+  "What to know": {
+    "fr": "À savoir",
+    "de": "Wissenswertes",
+    "es": "Qué debes saber",
+    "it": "Da sapere",
+    "pt": "O que saber",
+    "ru": "Что нужно знать",
+    "zh-CN": "须知"
+  },
+  "Ask for support for this game": {
+    "fr": "Demander la prise en charge de ce jeu",
+    "de": "Unterstützung für dieses Spiel anfragen",
+    "es": "Pedir compatibilidad para este juego",
+    "it": "Chiedi il supporto per questo gioco",
+    "pt": "Pedir suporte para este jogo",
+    "ru": "Попросить поддержку этой игры",
+    "zh-CN": "请求支持此游戏"
+  },
+  "This game's settings": {
+    "fr": "Réglages de ce jeu",
+    "de": "Einstellungen dieses Spiels",
+    "es": "Ajustes de este juego",
+    "it": "Impostazioni di questo gioco",
+    "pt": "Configurações deste jogo",
+    "ru": "Настройки этой игры",
+    "zh-CN": "此游戏的设置"
+  },
+  "Sensitivity, activation and the rest are set in the game, in Gyro4All's panel.": {
+    "fr": "La sensibilité, l'activation et le reste se règlent en jeu, dans le panneau de Gyro4All.",
+    "de": "Empfindlichkeit, Aktivierung und alles Weitere werden im Spiel eingestellt, im Panel von Gyro4All.",
+    "es": "La sensibilidad, la activación y lo demás se ajustan dentro del juego, en el panel de Gyro4All.",
+    "it": "Sensibilità, attivazione e tutto il resto si impostano nel gioco, nel pannello di Gyro4All.",
+    "pt": "A sensibilidade, a ativação e o resto são ajustados dentro do jogo, no painel do Gyro4All.",
+    "ru": "Чувствительность, активация и остальное настраиваются в игре, в панели Gyro4All.",
+    "zh-CN": "灵敏度、启用方式等都在游戏内的 Gyro4All 面板中设置。"
+  },
+  "Key that opens the panel": {
+    "fr": "Touche qui ouvre le panneau",
+    "de": "Taste, die das Panel öffnet",
+    "es": "Tecla que abre el panel",
+    "it": "Tasto che apre il pannello",
+    "pt": "Tecla que abre o painel",
+    "ru": "Клавиша, открывающая панель",
+    "zh-CN": "打开面板的按键"
+  },
+  "Gyro4All settings": {
+    "fr": "Réglages de Gyro4All",
+    "de": "Gyro4All-Einstellungen",
+    "es": "Ajustes de Gyro4All",
+    "it": "Impostazioni di Gyro4All",
+    "pt": "Configurações do Gyro4All",
+    "ru": "Настройки Gyro4All",
+    "zh-CN": "Gyro4All 设置"
+  },
+  "Save as preset...": {
+    "fr": "Enregistrer comme préréglage...",
+    "de": "Als Voreinstellung speichern...",
+    "es": "Guardar como preajuste...",
+    "it": "Salva come preset...",
+    "pt": "Salvar como predefinição...",
+    "ru": "Сохранить как пресет...",
+    "zh-CN": "保存为预设..."
+  },
+  "Use a preset...": {
+    "fr": "Utiliser un préréglage...",
+    "de": "Voreinstellung verwenden...",
+    "es": "Usar un preajuste...",
+    "it": "Usa un preset...",
+    "pt": "Usar uma predefinição...",
+    "ru": "Использовать пресет...",
+    "zh-CN": "使用预设..."
+  },
+  "Manage presets...": {
+    "fr": "Gérer les préréglages...",
+    "de": "Voreinstellungen verwalten...",
+    "es": "Administrar preajustes...",
+    "it": "Gestisci i preset...",
+    "pt": "Gerenciar predefinições...",
+    "ru": "Управление пресетами...",
+    "zh-CN": "管理预设..."
+  },
+  "Manage presets": {
+    "fr": "Gérer les préréglages",
+    "de": "Voreinstellungen verwalten",
+    "es": "Administrar preajustes",
+    "it": "Gestisci i preset",
+    "pt": "Gerenciar predefinições",
+    "ru": "Управление пресетами",
+    "zh-CN": "管理预设"
+  },
+  "Preset: {0}": {
+    "fr": "Préréglage : {0}",
+    "de": "Voreinstellung: {0}",
+    "es": "Preajuste: {0}",
+    "it": "Preset: {0}",
+    "pt": "Predefinição: {0}",
+    "ru": "Пресет: {0}",
+    "zh-CN": "预设：{0}"
+  },
+  "Preset name": {
+    "fr": "Nom du préréglage",
+    "de": "Name der Voreinstellung",
+    "es": "Nombre del preajuste",
+    "it": "Nome del preset",
+    "pt": "Nome da predefinição",
+    "ru": "Название пресета",
+    "zh-CN": "预设名称"
+  },
+  "New preset": {
+    "fr": "Nouveau préréglage",
+    "de": "Neue Voreinstellung",
+    "es": "Preajuste nuevo",
+    "it": "Nuovo preset",
+    "pt": "Nova predefinição",
+    "ru": "Новый пресет",
+    "zh-CN": "新预设"
+  },
+  "Save in": {
+    "fr": "Enregistrer dans",
+    "de": "Speichern in",
+    "es": "Guardar en",
+    "it": "Salva in",
+    "pt": "Guardar em",
+    "ru": "Сохранить в",
+    "zh-CN": "保存到"
+  },
+  "Its settings are replaced with those of {0}. Games where you already used it don't change.": {
+    "fr": "Ses réglages sont remplacés par ceux de {0}. Les jeux où vous l'avez déjà utilisé ne changent pas.",
+    "de": "Ihre Einstellungen werden durch die von {0} ersetzt. Spiele, in denen du sie schon verwendet hast, ändern sich nicht.",
+    "es": "Sus ajustes se sustituyen por los de {0}. Los juegos donde ya lo usaste no cambian.",
+    "it": "Le sue impostazioni vengono sostituite con quelle di {0}. I giochi in cui l'hai già usato non cambiano.",
+    "pt": "As configurações dela são substituídas pelas de {0}. Os jogos em que já a usou não mudam.",
+    "ru": "Его настройки заменяются настройками {0}. Игры, где вы уже использовали его, не изменятся.",
+    "zh-CN": "其设置将替换为 {0} 的设置。已使用过它的游戏不会改变。"
+  },
+  "Preset in use: {0}": {
+    "fr": "Préréglage utilisé : {0}",
+    "de": "Verwendete Voreinstellung: {0}",
+    "es": "Preajuste en uso: {0}",
+    "it": "Preset in uso: {0}",
+    "pt": "Predefinição em uso: {0}",
+    "ru": "Используется пресет: {0}",
+    "zh-CN": "正在使用的预设：{0}"
+  },
+  "Preset in use: {0}, with changes (in this game or in the preset)": {
+    "fr": "Préréglage utilisé : {0}, avec des modifications (dans ce jeu ou dans le préréglage)",
+    "de": "Verwendete Voreinstellung: {0}, mit Änderungen (in diesem Spiel oder in der Voreinstellung)",
+    "es": "Preajuste en uso: {0}, con cambios (en este juego o en el preajuste)",
+    "it": "Preset in uso: {0}, con modifiche (in questo gioco o nel preset)",
+    "pt": "Predefinição em uso: {0}, com mudanças (neste jogo ou na predefinição)",
+    "ru": "Используется пресет: {0}, с изменениями (в этой игре или в пресете)",
+    "zh-CN": "正在使用的预设：{0}，有改动（在此游戏或预设中）"
+  },
+  "Use the preset {0} in {1}?": {
+    "fr": "Utiliser le préréglage {0} dans {1} ?",
+    "de": "Voreinstellung {0} in {1} verwenden?",
+    "es": "¿Usar el preajuste {0} en {1}?",
+    "it": "Usare il preset {0} in {1}?",
+    "pt": "Usar a predefinição {0} em {1}?",
+    "ru": "Использовать пресет {0} в {1}?",
+    "zh-CN": "在 {1} 中使用预设 {0} 吗？"
+  },
+  "It replaces this game's settings, which are kept as .bak. Close the game first if it is running.": {
+    "fr": "Il remplace les réglages de ce jeu, qui sont gardés en .bak. Fermez d'abord le jeu s'il est lancé.",
+    "de": "Sie ersetzt die Einstellungen dieses Spiels, die als .bak erhalten bleiben. Schließe das Spiel zuerst, falls es läuft.",
+    "es": "Sustituye los ajustes de este juego, que se guardan como .bak. Cierra antes el juego si está abierto.",
+    "it": "Sostituisce le impostazioni di questo gioco, che restano come .bak. Chiudi prima il gioco se è aperto.",
+    "pt": "Substitui as configurações deste jogo, que ficam guardadas como .bak. Feche o jogo antes, se estiver aberto.",
+    "ru": "Он заменит настройки этой игры, прежние сохранятся как .bak. Если игра запущена, сначала закройте её.",
+    "zh-CN": "它会替换此游戏的设置，原设置保存为 .bak。如果游戏正在运行，请先关闭。"
+  },
+  "Use it": {
+    "fr": "Utiliser",
+    "de": "Verwenden",
+    "es": "Usarlo",
+    "it": "Usa",
+    "pt": "Usar",
+    "ru": "Использовать",
+    "zh-CN": "使用"
+  },
+  "You have no presets yet: set up one game, then save its settings as a preset to use them in others.": {
+    "fr": "Vous n'avez pas encore de préréglage : réglez un jeu, puis enregistrez ses réglages comme préréglage pour les utiliser dans d'autres.",
+    "de": "Du hast noch keine Voreinstellungen: Stelle ein Spiel ein und speichere seine Einstellungen als Voreinstellung, um sie in anderen zu verwenden.",
+    "es": "Aún no tienes preajustes: configura un juego y guarda sus ajustes como preajuste para usarlos en otros.",
+    "it": "Non hai ancora preset: configura un gioco, poi salva le sue impostazioni come preset per usarle in altri.",
+    "pt": "Você ainda não tem predefinições: configure um jogo e salve as configurações dele como predefinição para usá-las em outros.",
+    "ru": "У вас ещё нет пресетов: настройте одну игру и сохраните её настройки как пресет, чтобы использовать их в других.",
+    "zh-CN": "你还没有预设：先设置好一个游戏，再将其设置保存为预设，即可用于其他游戏。"
+  },
+  "Save the settings of {0} as a preset": {
+    "fr": "Enregistrer les réglages de {0} comme préréglage",
+    "de": "Einstellungen von {0} als Voreinstellung speichern",
+    "es": "Guardar los ajustes de {0} como preajuste",
+    "it": "Salva le impostazioni di {0} come preset",
+    "pt": "Salvar as configurações de {0} como predefinição",
+    "ru": "Сохранить настройки {0} как пресет",
+    "zh-CN": "将 {0} 的设置保存为预设"
+  },
+  "A preset is a copy of these settings with a name. Use it in any game, or choose it when you install.": {
+    "fr": "Un préréglage est une copie de ces réglages avec un nom. Utilisez-le dans n'importe quel jeu, ou choisissez-le à l'installation.",
+    "de": "Eine Voreinstellung ist eine benannte Kopie dieser Einstellungen. Verwende sie in jedem Spiel oder wähle sie beim Installieren.",
+    "es": "Un preajuste es una copia de estos ajustes con un nombre. Úsalo en cualquier juego o elígelo al instalar.",
+    "it": "Un preset è una copia di queste impostazioni con un nome. Usalo in qualsiasi gioco, o sceglilo quando installi.",
+    "pt": "Uma predefinição é uma cópia destas configurações com um nome. Use-a em qualquer jogo ou escolha-a ao instalar.",
+    "ru": "Пресет — это копия этих настроек с названием. Используйте его в любой игре или выберите при установке.",
+    "zh-CN": "预设是这些设置的一份带名称的副本。可用于任何游戏，也可在安装时选择。"
+  },
+  "For example: gyro always on, sens 2.5": {
+    "fr": "Par exemple : gyro toujours actif, sens. 2.5",
+    "de": "Zum Beispiel: Gyro immer an, Empf. 2.5",
+    "es": "Por ejemplo: giroscopio siempre, sens. 2.5",
+    "it": "Per esempio: giroscopio sempre attivo, sens. 2.5",
+    "pt": "Por exemplo: giroscópio sempre ativo, sens. 2.5",
+    "ru": "Например: гироскоп всегда, чувств. 2.5",
+    "zh-CN": "例如：陀螺仪常开，灵敏度 2.5"
+  },
+  "Write a name.": {
+    "fr": "Écrivez un nom.",
+    "de": "Gib einen Namen ein.",
+    "es": "Escribe un nombre.",
+    "it": "Scrivi un nome.",
+    "pt": "Escreva um nome.",
+    "ru": "Введите название.",
+    "zh-CN": "请输入名称。"
+  },
+  "There is already a preset called {0}.": {
+    "fr": "Il existe déjà un préréglage nommé {0}.",
+    "de": "Es gibt bereits eine Voreinstellung namens {0}.",
+    "es": "Ya hay un preajuste llamado {0}.",
+    "it": "Esiste già un preset chiamato {0}.",
+    "pt": "Já existe uma predefinição chamada {0}.",
+    "ru": "Пресет с названием {0} уже есть.",
+    "zh-CN": "已有名为 {0} 的预设。"
+  },
+  "Preset {0} saved: use it in any game, or choose it when you install Gyro4All.": {
+    "fr": "Préréglage {0} enregistré : utilisez-le dans n'importe quel jeu, ou choisissez-le en installant Gyro4All.",
+    "de": "Voreinstellung {0} gespeichert: Verwende sie in jedem Spiel oder wähle sie beim Installieren von Gyro4All.",
+    "es": "Preajuste {0} guardado: úsalo en cualquier juego o elígelo al instalar Gyro4All.",
+    "it": "Preset {0} salvato: usalo in qualsiasi gioco, o sceglilo quando installi Gyro4All.",
+    "pt": "Predefinição {0} salva: use-a em qualquer jogo ou escolha-a ao instalar o Gyro4All.",
+    "ru": "Пресет {0} сохранён: используйте его в любой игре или выберите при установке Gyro4All.",
+    "zh-CN": "预设 {0} 已保存：可用于任何游戏，也可在安装 Gyro4All 时选择。"
+  },
+  "The preset {0} is now in this game (its old settings are kept as .bak).": {
+    "fr": "Le préréglage {0} est maintenant dans ce jeu (ses anciens réglages sont gardés en .bak).",
+    "de": "Die Voreinstellung {0} ist jetzt in diesem Spiel (die alten Einstellungen bleiben als .bak erhalten).",
+    "es": "El preajuste {0} está ahora en este juego (los ajustes anteriores se guardan como .bak).",
+    "it": "Il preset {0} è ora in questo gioco (le vecchie impostazioni restano come .bak).",
+    "pt": "A predefinição {0} agora está neste jogo (as configurações antigas ficam guardadas como .bak).",
+    "ru": "Пресет {0} теперь в этой игре (прежние настройки сохранены как .bak).",
+    "zh-CN": "预设 {0} 已应用到此游戏（原设置保存为 .bak）。"
+  },
+  "Change the names or delete presets, then press Save. Games where you already used one don't change.": {
+    "fr": "Changez les noms ou supprimez des préréglages, puis appuyez sur Enregistrer. Les jeux où vous en avez déjà utilisé un ne changent pas.",
+    "de": "Ändere die Namen oder lösche Voreinstellungen und drücke dann Speichern. Spiele, in denen du schon eine verwendet hast, ändern sich nicht.",
+    "es": "Cambia los nombres o elimina preajustes y pulsa Guardar. Los juegos donde ya usaste uno no cambian.",
+    "it": "Cambia i nomi o elimina i preset, poi premi Salva. I giochi in cui ne hai già usato uno non cambiano.",
+    "pt": "Mude os nomes ou exclua predefinições e pressione Salvar. Os jogos em que você já usou uma não mudam.",
+    "ru": "Измените названия или удалите пресеты, затем нажмите «Сохранить». Игры, где вы их уже использовали, не изменятся.",
+    "zh-CN": "修改名称或删除预设，然后按“保存”。已使用过预设的游戏不会改变。"
+  },
+  "Delete": {
+    "fr": "Supprimer",
+    "de": "Löschen",
+    "es": "Eliminar",
+    "it": "Elimina",
+    "pt": "Excluir",
+    "ru": "Удалить",
+    "zh-CN": "删除"
+  },
+  "Its files are missing: it can't be used.": {
+    "fr": "Ses fichiers sont absents : il est inutilisable.",
+    "de": "Die Dateien fehlen: Sie kann nicht verwendet werden.",
+    "es": "Faltan sus archivos: no se puede usar.",
+    "it": "Mancano i suoi file: non si può usare.",
+    "pt": "Os arquivos dela não existem: não pode ser usada.",
+    "ru": "Его файлы отсутствуют: использовать его нельзя.",
+    "zh-CN": "其文件缺失：无法使用。"
+  },
+  "This preset's files are missing. Delete it and save it again.": {
+    "fr": "Les fichiers de ce préréglage sont absents. Supprimez-le et enregistrez-le de nouveau.",
+    "de": "Die Dateien dieser Voreinstellung fehlen. Lösche sie und speichere sie erneut.",
+    "es": "Faltan los archivos de este preajuste. Elimínalo y guárdalo de nuevo.",
+    "it": "Mancano i file di questo preset. Eliminalo e salvalo di nuovo.",
+    "pt": "Os arquivos desta predefinição não existem. Exclua-a e salve-a de novo.",
+    "ru": "Файлы этого пресета отсутствуют. Удалите его и сохраните снова.",
+    "zh-CN": "此预设的文件缺失。请删除后重新保存。"
+  },
+  "Presets saved.": {
+    "fr": "Préréglages enregistrés.",
+    "de": "Voreinstellungen gespeichert.",
+    "es": "Preajustes guardados.",
+    "it": "Preset salvati.",
+    "pt": "Predefinições salvas.",
+    "ru": "Пресеты сохранены.",
+    "zh-CN": "预设已保存。"
+  },
+  "My settings": {
+    "fr": "Mes réglages",
+    "de": "Meine Einstellungen",
+    "es": "Mis ajustes",
+    "it": "Le mie impostazioni",
+    "pt": "Minhas configurações",
+    "ru": "Мои настройки",
+    "zh-CN": "我的设置"
+  },
+  "Profile": {
+    "fr": "Profil",
+    "de": "Profil",
+    "es": "Perfil",
+    "it": "Profilo",
+    "pt": "Perfil",
+    "ru": "Профиль",
+    "zh-CN": "配置文件"
+  },
+  "Log": {
+    "fr": "Journal",
+    "de": "Log",
+    "es": "Registro",
+    "it": "Log",
+    "pt": "Log",
+    "ru": "Журнал",
+    "zh-CN": "日志"
+  },
+  "Not working?": {
+    "fr": "Ça ne marche pas ?",
+    "de": "Funktioniert es nicht?",
+    "es": "¿No funciona?",
+    "it": "Non funziona?",
+    "pt": "Não funciona?",
+    "ru": "Не работает?",
+    "zh-CN": "无法使用？"
+  },
+  "If the camera doesn't follow the gyro, let the camera probe find it:": {
+    "fr": "Si la caméra ne suit pas le gyro, laissez la sonde de caméra la trouver :",
+    "de": "Wenn die Kamera dem Gyro nicht folgt, lass die Kamerasonde sie finden:",
+    "es": "Si la cámara no sigue al giroscopio, deja que la sonda de cámara la encuentre:",
+    "it": "Se la visuale non segue il giroscopio, lascia che la sonda della visuale la trovi:",
+    "pt": "Se a câmera não segue o giroscópio, deixe a sonda de câmera encontrá-la:",
+    "ru": "Если камера не следует за гироскопом, дайте зонду камеры найти её:",
+    "zh-CN": "如果视角不跟随陀螺仪，让视角探测功能来查找："
+  },
+  "1. Play windowed or borderless: the probe's messages don't show in exclusive fullscreen.": {
+    "fr": "1. Jouez en fenêtré ou sans bordure : les messages de la sonde ne s'affichent pas en plein écran exclusif.",
+    "de": "1. Im Fenster oder randlos spielen: Im exklusiven Vollbild sind die Meldungen der Sonde nicht zu sehen.",
+    "es": "1. Juega en ventana o sin bordes: los mensajes de la sonda no se ven en pantalla completa exclusiva.",
+    "it": "1. Gioca in finestra o senza bordi: i messaggi della sonda non si vedono a schermo intero esclusivo.",
+    "pt": "1. Jogue em janela ou sem bordas: as mensagens da sonda não aparecem em tela cheia exclusiva.",
+    "ru": "1. Играйте в окне или без рамки: в эксклюзивном полноэкранном режиме сообщения зонда не видны.",
+    "zh-CN": "1. 使用窗口或无边框模式：独占全屏下看不到探测的提示。"
+  },
+  "2. Play until you control the camera. The probe starts by itself when the camera ignores the gyro. If it doesn't, press Ctrl + F7.": {
+    "fr": "2. Jouez jusqu'à contrôler la caméra. La sonde démarre seule quand la caméra ignore le gyro. Sinon, appuyez sur Ctrl + F7.",
+    "de": "2. Spiele, bis du die Kamera steuerst. Die Sonde startet von selbst, wenn die Kamera das Gyro ignoriert. Falls nicht, drücke Strg + F7.",
+    "es": "2. Juega hasta que controles la cámara. La sonda empieza sola cuando la cámara ignora el giroscopio. Si no lo hace, pulsa Ctrl + F7.",
+    "it": "2. Gioca finché non controlli la visuale. La sonda parte da sola quando la visuale ignora il giroscopio. Se non parte, premi Ctrl + F7.",
+    "pt": "2. Jogue até controlar a câmera. A sonda começa sozinha quando a câmera ignora o giroscópio. Se não começar, pressione Ctrl + F7.",
+    "ru": "2. Играйте, пока не начнёте управлять камерой. Зонд запускается сам, когда камера не реагирует на гироскоп. Если нет, нажмите Ctrl + F7.",
+    "zh-CN": "2. 玩到可以控制视角为止。视角不响应陀螺仪时，探测会自动开始。如果没有开始，请按 Ctrl + F7。"
+  },
+  "3. When the message asks for it, turn the camera with the right stick, to the sides and also up and down, and stop. Do it 3 times.": {
+    "fr": "3. Quand le message le demande, tournez la caméra avec le stick droit, sur les côtés et aussi de haut en bas, puis arrêtez. Faites-le 3 fois.",
+    "de": "3. Wenn die Meldung es verlangt, drehe die Kamera mit dem rechten Stick, seitwärts und auch auf und ab, und halte an. Das Ganze 3-mal.",
+    "es": "3. Cuando el mensaje lo pida, gira la cámara con el stick derecho, hacia los lados y también arriba y abajo, y para. Hazlo 3 veces.",
+    "it": "3. Quando il messaggio lo chiede, gira la visuale con lo stick destro, ai lati e anche su e giù, e fermati. Fallo 3 volte.",
+    "pt": "3. Quando a mensagem pedir, gire a câmera com o stick direito, para os lados e também para cima e para baixo, e pare. Faça isso 3 vezes.",
+    "ru": "3. Когда появится сообщение, поворачивайте камеру правым стиком в стороны, а также вверх и вниз, и остановитесь. Сделайте это 3 раза.",
+    "zh-CN": "3. 出现提示时，用右摇杆左右转动视角，也要上下转动，然后停下。重复 3 次。"
+  },
+  "4. When it tells you, leave the controller and the mouse alone for a few seconds while it tests what it found.": {
+    "fr": "4. Quand elle vous le dit, ne touchez ni à la manette ni à la souris pendant quelques secondes, le temps qu'elle teste ce qu'elle a trouvé.",
+    "de": "4. Wenn sie es dir sagt, lass Controller und Maus ein paar Sekunden in Ruhe, während sie das Gefundene testet.",
+    "es": "4. Cuando te lo indique, no toques el mando ni el ratón durante unos segundos mientras prueba lo que ha encontrado.",
+    "it": "4. Quando te lo dice, non toccare controller e mouse per qualche secondo mentre prova ciò che ha trovato.",
+    "pt": "4. Quando ela avisar, não toque no controle nem no mouse por alguns segundos enquanto ela testa o que encontrou.",
+    "ru": "4. Когда он сообщит, не трогайте контроллер и мышь несколько секунд, пока он проверяет найденное.",
+    "zh-CN": "4. 出现提示时，几秒钟内不要碰手柄和鼠标，让它测试找到的结果。"
+  },
+  "5. The camera it finds is saved in this game's profile. Restart the game if the message asks you to.": {
+    "fr": "5. La caméra trouvée est enregistrée dans le profil de ce jeu. Redémarrez le jeu si le message le demande.",
+    "de": "5. Die gefundene Kamera wird im Profil dieses Spiels gespeichert. Starte das Spiel neu, wenn die Meldung es verlangt.",
+    "es": "5. La cámara que encuentra se guarda en el perfil de este juego. Reinicia el juego si el mensaje te lo pide.",
+    "it": "5. La visuale trovata viene salvata nel profilo di questo gioco. Riavvia il gioco se il messaggio lo chiede.",
+    "pt": "5. A câmera encontrada é salva no perfil deste jogo. Reinicie o jogo se a mensagem pedir.",
+    "ru": "5. Найденная камера сохраняется в профиле этой игры. Перезапустите игру, если об этом попросит сообщение.",
+    "zh-CN": "5. 找到的视角会保存到此游戏的配置文件中。如果提示要求，请重启游戏。"
+  },
+  "More about the probe": {
+    "fr": "En savoir plus sur la sonde",
+    "de": "Mehr über die Sonde",
+    "es": "Más sobre la sonda",
+    "it": "Altro sulla sonda",
+    "pt": "Mais sobre a sonda",
+    "ru": "Подробнее о зонде",
+    "zh-CN": "进一步了解视角探测"
+  },
+  "Still not working? Play for a minute, turn the camera with the stick and then with the gyro, quit and send a report.": {
+    "fr": "Toujours rien ? Jouez une minute, tournez la caméra avec le stick puis avec le gyro, quittez et envoyez un rapport.",
+    "de": "Geht es immer noch nicht? Spiele eine Minute, drehe die Kamera mit dem Stick und dann mit dem Gyro, beende das Spiel und sende einen Bericht.",
+    "es": "¿Sigue sin funcionar? Juega un minuto, gira la cámara con el stick y luego con el giroscopio, sal y envía un informe.",
+    "it": "Ancora non funziona? Gioca per un minuto, gira la visuale con lo stick e poi con il giroscopio, esci e invia una segnalazione.",
+    "pt": "Ainda não funciona? Jogue por um minuto, gire a câmera com o stick e depois com o giroscópio, saia e envie um relatório.",
+    "ru": "Всё ещё не работает? Поиграйте минуту, поверните камеру стиком, затем гироскопом, выйдите и отправьте отчёт.",
+    "zh-CN": "仍然无法使用？玩一分钟，先用摇杆再用陀螺仪转动视角，退出游戏后发送报告。"
+  },
+  "Prepare a report...": {
+    "fr": "Préparer un rapport...",
+    "de": "Bericht vorbereiten...",
+    "es": "Preparar un informe...",
+    "it": "Prepara una segnalazione...",
+    "pt": "Preparar um relatório...",
+    "ru": "Подготовить отчёт...",
+    "zh-CN": "准备报告..."
+  },
+  "Offline single-player games only. Never use Gyro4All online or with anti-cheat running.": {
+    "fr": "Jeux solo hors ligne uniquement. N'utilisez jamais Gyro4All en ligne ou avec un anti-triche actif.",
+    "de": "Nur für Offline-Einzelspielerspiele. Gyro4All nie online oder mit laufendem Anti-Cheat verwenden.",
+    "es": "Solo para juegos de un jugador sin conexión. Nunca uses Gyro4All en línea ni con un antitrampas activo.",
+    "it": "Solo giochi single player offline. Non usare mai Gyro4All online o con un anti-cheat attivo.",
+    "pt": "Só para jogos offline de um jogador. Nunca use o Gyro4All online ou com um antitrapaça ativo.",
+    "ru": "Только для одиночных офлайн-игр. Никогда не используйте Gyro4All онлайн или с включённым античитом.",
+    "zh-CN": "仅限离线单人游戏。切勿在联网或反作弊运行时使用 Gyro4All。"
+  },
+  "{0}: \"{1}\" isn't a button name. Use names like LT, RB, Y or Triangle, separated by commas.": {
+    "fr": "{0} : \"{1}\" n'est pas un nom de bouton. Utilisez des noms comme LT, RB, Y ou Triangle, séparés par des virgules.",
+    "de": "{0}: \"{1}\" ist kein Tastenname. Verwende Namen wie LT, RB, Y oder Triangle, durch Kommas getrennt.",
+    "es": "{0}: \"{1}\" no es el nombre de un botón. Usa nombres como LT, RB, Y o Triangle, separados por comas.",
+    "it": "{0}: \"{1}\" non è il nome di un pulsante. Usa nomi come LT, RB, Y o Triangle, separati da virgole.",
+    "pt": "{0}: \"{1}\" não é o nome de um botão. Use nomes como LT, RB, Y ou Triangle, separados por vírgulas.",
+    "ru": "{0}: \"{1}\" не является именем кнопки. Используйте имена вроде LT, RB, Y или Triangle через запятую.",
+    "zh-CN": "{0}：“{1}”不是按键名称。请使用 LT、RB、Y 或 Triangle 等名称，用逗号分隔。"
+  },
+  "{0}: \"{1}\" isn't a number of degrees between 1 and 179.": {
+    "fr": "{0} : \"{1}\" n'est pas un nombre de degrés entre 1 et 179.",
+    "de": "{0}: \"{1}\" ist keine Gradzahl zwischen 1 und 179.",
+    "es": "{0}: \"{1}\" no es un número de grados entre 1 y 179.",
+    "it": "{0}: \"{1}\" non è un numero di gradi tra 1 e 179.",
+    "pt": "{0}: \"{1}\" não é um número de graus entre 1 e 179.",
+    "ru": "{0}: \"{1}\" не является числом градусов от 1 до 179.",
+    "zh-CN": "{0}：“{1}”不是 1 到 179 之间的角度。"
+  },
+  "{0} is gone.": {
+    "fr": "{0} n'existe plus.",
+    "de": "{0} ist nicht mehr da.",
+    "es": "{0} ya no existe.",
+    "it": "{0} non c'è più.",
+    "pt": "{0} não existe mais.",
+    "ru": "{0} больше нет.",
+    "zh-CN": "{0} 已不存在。"
+  },
+  "This is an online game protected by VAC. Gyro4All is for offline single-player games only.": {
+    "fr": "C'est un jeu en ligne protégé par VAC. Gyro4All est réservé aux jeux solo hors ligne.",
+    "de": "Dies ist ein Online-Spiel mit VAC-Schutz. Gyro4All ist nur für Offline-Einzelspielerspiele.",
+    "es": "Este es un juego en línea protegido por VAC. Gyro4All es solo para juegos de un jugador sin conexión.",
+    "it": "Questo è un gioco online protetto da VAC. Gyro4All è solo per giochi single player offline.",
+    "pt": "Este é um jogo online protegido pelo VAC. O Gyro4All é só para jogos offline de um jogador.",
+    "ru": "Это онлайн-игра под защитой VAC. Gyro4All предназначен только для одиночных офлайн-игр.",
+    "zh-CN": "这是受 VAC 保护的联网游戏。Gyro4All 仅用于离线单人游戏。"
+  },
+  "This game ships anti-cheat ({0}) and isn't in the supported list. Gyro4All is for offline single-player games without anti-cheat only.": {
+    "fr": "Ce jeu contient un anti-triche ({0}) et n'est pas dans la liste des jeux compatibles. Gyro4All est réservé aux jeux solo hors ligne sans anti-triche.",
+    "de": "Dieses Spiel enthält ein Anti-Cheat ({0}) und steht nicht in der Liste der unterstützten Spiele. Gyro4All ist nur für Offline-Einzelspielerspiele ohne Anti-Cheat.",
+    "es": "Este juego incluye un antitrampas ({0}) y no está en la lista de compatibles. Gyro4All es solo para juegos de un jugador sin conexión y sin antitrampas.",
+    "it": "Questo gioco include un anti-cheat ({0}) e non è nell'elenco dei supportati. Gyro4All è solo per giochi single player offline senza anti-cheat.",
+    "pt": "Este jogo inclui um antitrapaça ({0}) e não está na lista de compatíveis. O Gyro4All é só para jogos offline de um jogador sem antitrapaça.",
+    "ru": "В этой игре есть античит ({0}), и её нет в списке поддерживаемых. Gyro4All предназначен только для одиночных офлайн-игр без античита.",
+    "zh-CN": "此游戏带有反作弊（{0}），且不在支持列表中。Gyro4All 仅用于没有反作弊的离线单人游戏。"
+  },
+  "Another mod already uses {0} in this game's folder. Choose another name and install again.": {
+    "fr": "Un autre mod utilise déjà {0} dans le dossier de ce jeu. Choisissez un autre nom et réinstallez.",
+    "de": "Eine andere Mod verwendet {0} bereits im Ordner dieses Spiels. Wähle einen anderen Namen und installiere erneut.",
+    "es": "Otro mod ya usa {0} en la carpeta de este juego. Elige otro nombre e instala de nuevo.",
+    "it": "Un'altra mod usa già {0} nella cartella di questo gioco. Scegli un altro nome e installa di nuovo.",
+    "pt": "Outro mod já usa {0} na pasta deste jogo. Escolha outro nome e instale de novo.",
+    "ru": "Другой мод уже использует {0} в папке этой игры. Выберите другое имя и установите снова.",
+    "zh-CN": "另一个模组已在此游戏的文件夹中使用 {0}。请选择其他名称后重新安装。"
+  },
+  "Windows refused to change {0}. Close the game and try again; if it is closed, the folder needs administrator rights.": {
+    "fr": "Windows a refusé de modifier {0}. Fermez le jeu et réessayez ; s'il est fermé, le dossier demande des droits d'administrateur.",
+    "de": "Windows hat die Änderung von {0} verweigert. Schließe das Spiel und versuche es erneut; ist es schon geschlossen, braucht der Ordner Administratorrechte.",
+    "es": "Windows no ha permitido cambiar {0}. Cierra el juego e inténtalo de nuevo; si ya está cerrado, la carpeta necesita permisos de administrador.",
+    "it": "Windows ha rifiutato di modificare {0}. Chiudi il gioco e riprova; se è già chiuso, la cartella richiede i diritti di amministratore.",
+    "pt": "O Windows não permitiu alterar {0}. Feche o jogo e tente de novo; se ele já estiver fechado, a pasta precisa de direitos de administrador.",
+    "ru": "Windows не разрешила изменить {0}. Закройте игру и попробуйте снова; если она закрыта, для папки нужны права администратора.",
+    "zh-CN": "Windows 拒绝更改 {0}。请关闭游戏后重试；如果游戏已关闭，则该文件夹需要管理员权限。"
+  },
+  "Could not change the files in {0}: {1} Close the game and try again.": {
+    "fr": "Impossible de modifier les fichiers dans {0} : {1} Fermez le jeu et réessayez.",
+    "de": "Die Dateien in {0} konnten nicht geändert werden: {1} Schließe das Spiel und versuche es erneut.",
+    "es": "No se han podido cambiar los archivos de {0}: {1} Cierra el juego e inténtalo de nuevo.",
+    "it": "Impossibile modificare i file in {0}: {1} Chiudi il gioco e riprova.",
+    "pt": "Não foi possível alterar os arquivos em {0}: {1} Feche o jogo e tente de novo.",
+    "ru": "Не удалось изменить файлы в {0}: {1} Закройте игру и попробуйте снова.",
+    "zh-CN": "无法更改 {0} 中的文件：{1} 请关闭游戏后重试。"
+  },
+  "This game has no settings yet. Install Gyro4All, start the game once, set it up with F10, then try again.": {
+    "fr": "Ce jeu n'a pas encore de réglages. Installez Gyro4All, lancez le jeu une fois, réglez-le avec F10, puis réessayez.",
+    "de": "Dieses Spiel hat noch keine Einstellungen. Installiere Gyro4All, starte das Spiel einmal, stelle es mit F10 ein und versuche es erneut.",
+    "es": "Este juego aún no tiene ajustes. Instala Gyro4All, inicia el juego una vez, configúralo con F10 e inténtalo de nuevo.",
+    "it": "Questo gioco non ha ancora impostazioni. Installa Gyro4All, avvia il gioco una volta, configuralo con F10 e riprova.",
+    "pt": "Este jogo ainda não tem configurações. Instale o Gyro4All, inicie o jogo uma vez, configure-o com F10 e tente de novo.",
+    "ru": "У этой игры ещё нет настроек. Установите Gyro4All, запустите игру один раз, настройте её через F10 и попробуйте снова.",
+    "zh-CN": "此游戏还没有设置。请安装 Gyro4All，启动一次游戏，按 F10 进行设置，然后重试。"
+  },
+  "Install Gyro4All in this game first.": {
+    "fr": "Installez d'abord Gyro4All dans ce jeu.",
+    "de": "Installiere zuerst Gyro4All in diesem Spiel.",
+    "es": "Primero instala Gyro4All en este juego.",
+    "it": "Prima installa Gyro4All in questo gioco.",
+    "pt": "Instale primeiro o Gyro4All neste jogo.",
+    "ru": "Сначала установите Gyro4All в эту игру.",
+    "zh-CN": "请先在此游戏中安装 Gyro4All。"
+  },
+  "The update's download stopped: no data arrived for a while. Check your connection and try again.": {
+    "fr": "Le téléchargement de la mise à jour s'est arrêté : aucune donnée reçue depuis un moment. Vérifiez votre connexion et réessayez.",
+    "de": "Der Download des Updates ist stehen geblieben: Eine Weile kamen keine Daten an. Prüfe deine Verbindung und versuche es erneut.",
+    "es": "La descarga de la actualización se ha detenido: no han llegado datos durante un rato. Comprueba tu conexión e inténtalo de nuevo.",
+    "it": "Il download dell'aggiornamento si è fermato: da un po' non arrivano dati. Controlla la connessione e riprova.",
+    "pt": "O download da atualização parou: nenhum dado chegou por um tempo. Verifique sua conexão e tente de novo.",
+    "ru": "Загрузка обновления остановилась: данные давно не поступают. Проверьте соединение и попробуйте снова.",
+    "zh-CN": "更新下载已停止：一段时间没有收到数据。请检查网络连接后重试。"
+  },
+  "The downloaded update is damaged (its checksum doesn't match). Try again later.": {
+    "fr": "La mise à jour téléchargée est endommagée (sa somme de contrôle ne correspond pas). Réessayez plus tard.",
+    "de": "Das heruntergeladene Update ist beschädigt (die Prüfsumme stimmt nicht). Versuche es später erneut.",
+    "es": "La actualización descargada está dañada (su suma de comprobación no coincide). Inténtalo más tarde.",
+    "it": "L'aggiornamento scaricato è danneggiato (il checksum non corrisponde). Riprova più tardi.",
+    "pt": "A atualização baixada está corrompida (a soma de verificação não confere). Tente de novo mais tarde.",
+    "ru": "Загруженное обновление повреждено (контрольная сумма не совпадает). Попробуйте позже.",
+    "zh-CN": "下载的更新已损坏（校验和不匹配）。请稍后重试。"
+  },
+  "The downloaded update is incomplete. Download the manager by hand from the releases page.": {
+    "fr": "La mise à jour téléchargée est incomplète. Téléchargez le gestionnaire à la main depuis la page des versions.",
+    "de": "Das heruntergeladene Update ist unvollständig. Lade den Manager von Hand von der Release-Seite herunter.",
+    "es": "La actualización descargada está incompleta. Descarga el gestor a mano desde la página de versiones.",
+    "it": "L'aggiornamento scaricato è incompleto. Scarica il gestore a mano dalla pagina delle versioni.",
+    "pt": "A atualização baixada está incompleta. Baixe o gerenciador manualmente na página de versões.",
+    "ru": "Загруженное обновление неполное. Скачайте менеджер вручную со страницы релизов.",
+    "zh-CN": "下载的更新不完整。请从发布页面手动下载管理器。"
+  },
+  "The manager could not replace its own files in {0}: {1}": {
+    "fr": "Le gestionnaire n'a pas pu remplacer ses propres fichiers dans {0} : {1}",
+    "de": "Der Manager konnte seine eigenen Dateien in {0} nicht ersetzen: {1}",
+    "es": "El gestor no ha podido reemplazar sus propios archivos en {0}: {1}",
+    "it": "Il gestore non ha potuto sostituire i propri file in {0}: {1}",
+    "pt": "O gerenciador não conseguiu substituir os próprios arquivos em {0}: {1}",
+    "ru": "Менеджер не смог заменить свои файлы в {0}: {1}",
+    "zh-CN": "管理器无法替换 {0} 中自身的文件：{1}"
+  },
+  "There is no Gyro4All.log for this game yet. Install Gyro4All, play for a minute (turn the camera with the stick and with the gyro), quit, then report.": {
+    "fr": "Il n'y a pas encore de Gyro4All.log pour ce jeu. Installez Gyro4All, jouez une minute (tournez la caméra avec le stick et avec le gyro), quittez, puis faites le rapport.",
+    "de": "Für dieses Spiel gibt es noch kein Gyro4All.log. Installiere Gyro4All, spiele eine Minute (drehe die Kamera mit dem Stick und mit dem Gyro), beende das Spiel und erstelle dann den Bericht.",
+    "es": "Aún no hay un Gyro4All.log de este juego. Instala Gyro4All, juega un minuto (gira la cámara con el stick y con el giroscopio), sal y crea el informe.",
+    "it": "Non c'è ancora un Gyro4All.log per questo gioco. Installa Gyro4All, gioca per un minuto (gira la visuale con lo stick e con il giroscopio), esci e poi crea la segnalazione.",
+    "pt": "Ainda não há um Gyro4All.log deste jogo. Instale o Gyro4All, jogue por um minuto (gire a câmera com o stick e com o giroscópio), saia e depois crie o relatório.",
+    "ru": "Для этой игры ещё нет Gyro4All.log. Установите Gyro4All, поиграйте минуту (поворачивайте камеру стиком и гироскопом), выйдите и создайте отчёт.",
+    "zh-CN": "此游戏还没有 Gyro4All.log。请安装 Gyro4All，玩一分钟（用摇杆和陀螺仪转动视角），退出后再创建报告。"
+  },
+  "Next to {0}": {
+    "fr": "À côté de {0}",
+    "de": "Neben {0}",
+    "es": "Junto a {0}",
+    "it": "Accanto a {0}",
+    "pt": "Ao lado de {0}",
+    "ru": "Рядом с {0}",
+    "zh-CN": "与 {0} 同一文件夹"
+  },
+  "Manager {0}": {
+    "fr": "Gestionnaire {0}",
+    "de": "Manager {0}",
+    "es": "Gestor {0}",
+    "it": "Gestore {0}",
+    "pt": "Gerenciador {0}",
+    "ru": "Менеджер {0}",
+    "zh-CN": "管理器 {0}"
+  },
+  "installs Gyro4All {0}": {
+    "fr": "installe Gyro4All {0}",
+    "de": "installiert Gyro4All {0}",
+    "es": "instala Gyro4All {0}",
+    "it": "installa Gyro4All {0}",
+    "pt": "instala o Gyro4All {0}",
+    "ru": "содержит Gyro4All {0}",
+    "zh-CN": "安装 Gyro4All {0}"
+  },
+  "no Gyro4All in its payload folder": {
+    "fr": "pas de Gyro4All dans son dossier payload",
+    "de": "kein Gyro4All in seinem Ordner payload",
+    "es": "sin Gyro4All en su carpeta payload",
+    "it": "nessun Gyro4All nella sua cartella payload",
+    "pt": "sem Gyro4All na pasta payload",
+    "ru": "в папке payload нет Gyro4All",
+    "zh-CN": "payload 文件夹中没有 Gyro4All"
+  },
+  "None": {
+    "fr": "Aucune",
+    "de": "Keine",
+    "es": "Ninguna",
+    "it": "Nessuno",
+    "pt": "Nenhuma",
+    "ru": "Нет",
+    "zh-CN": "无"
+  },
+  "Select a game on the left.": {
+    "fr": "Sélectionnez un jeu à gauche.",
+    "de": "Wähle links ein Spiel aus.",
+    "es": "Selecciona un juego a la izquierda.",
+    "it": "Seleziona un gioco a sinistra.",
+    "pt": "Selecione um jogo à esquerda.",
+    "ru": "Выберите игру слева.",
+    "zh-CN": "请在左侧选择一个游戏。"
+  },
+  "Looking for games: {0} ({1} of {2})": {
+    "fr": "Recherche de jeux : {0} ({1} sur {2})",
+    "de": "Spiele werden gesucht: {0} ({1} von {2})",
+    "es": "Buscando juegos: {0} ({1} de {2})",
+    "it": "Ricerca dei giochi: {0} ({1} di {2})",
+    "pt": "Procurando jogos: {0} ({1} de {2})",
+    "ru": "Поиск игр: {0} ({1} из {2})",
+    "zh-CN": "正在查找游戏：{0}（{1} / {2}）"
+  },
+  "{0} of {1}": {
+    "fr": "{0} sur {1}",
+    "de": "{0} von {1}",
+    "es": "{0} de {1}",
+    "it": "{0} di {1}",
+    "pt": "{0} de {1}",
+    "ru": "{0} из {1}",
+    "zh-CN": "{0} / {1}"
+  },
+  "No games found. Press + and add the folder where your games are.": {
+    "fr": "Aucun jeu trouvé. Appuyez sur + et ajoutez le dossier où se trouvent vos jeux.",
+    "de": "Keine Spiele gefunden. Drücke + und füge den Ordner mit deinen Spielen hinzu.",
+    "es": "No se han encontrado juegos. Pulsa + y añade la carpeta donde están tus juegos.",
+    "it": "Nessun gioco trovato. Premi + e aggiungi la cartella dei tuoi giochi.",
+    "pt": "Nenhum jogo encontrado. Pressione + e adicione a pasta onde estão seus jogos.",
+    "ru": "Игры не найдены. Нажмите + и добавьте папку, где лежат ваши игры.",
+    "zh-CN": "未找到游戏。点击 + 并添加游戏所在的文件夹。"
+  },
+  "No game here matches.": {
+    "fr": "Aucun jeu ne correspond.",
+    "de": "Kein Spiel passt dazu.",
+    "es": "Ningún juego coincide.",
+    "it": "Nessun gioco corrisponde.",
+    "pt": "Nenhum jogo corresponde.",
+    "ru": "Нет подходящих игр.",
+    "zh-CN": "没有匹配的游戏。"
+  },
+  "No game has an older Gyro4All than {0}.": {
+    "fr": "Aucun jeu n'a un Gyro4All plus ancien que {0}.",
+    "de": "Kein Spiel hat ein älteres Gyro4All als {0}.",
+    "es": "Ningún juego tiene un Gyro4All anterior a {0}.",
+    "it": "Nessun gioco ha un Gyro4All precedente alla {0}.",
+    "pt": "Nenhum jogo tem um Gyro4All anterior ao {0}.",
+    "ru": "Нет игр с Gyro4All старше {0}.",
+    "zh-CN": "没有游戏的 Gyro4All 版本低于 {0}。"
+  },
+  "Gyro4All {0} is out: update the manager first to install that one.": {
+    "fr": "Gyro4All {0} est sorti : mettez d'abord à jour le gestionnaire pour installer cette version.",
+    "de": "Gyro4All {0} ist erschienen: Aktualisiere zuerst den Manager, um diese Version zu installieren.",
+    "es": "Ya ha salido Gyro4All {0}: actualiza antes el gestor para instalar esa versión.",
+    "it": "È uscito Gyro4All {0}: per installarlo aggiorna prima il gestore.",
+    "pt": "O Gyro4All {0} já saiu: atualize primeiro o gerenciador para instalar essa versão.",
+    "ru": "Вышел Gyro4All {0}: чтобы установить его, сначала обновите менеджер.",
+    "zh-CN": "Gyro4All {0} 已发布：要安装该版本，请先更新管理器。"
+  },
+  "Update {0} of your games to Gyro4All {1}?": {
+    "fr": "Mettre à jour {0} de vos jeux vers Gyro4All {1} ?",
+    "de": "{0} deiner Spiele auf Gyro4All {1} aktualisieren?",
+    "es": "¿Actualizar {0} de tus juegos a Gyro4All {1}?",
+    "it": "Aggiornare {0} dei tuoi giochi a Gyro4All {1}?",
+    "pt": "Atualizar {0} dos seus jogos para o Gyro4All {1}?",
+    "ru": "Обновить игры до Gyro4All {1}? Количество: {0}",
+    "zh-CN": "将 {0} 个游戏更新到 Gyro4All {1}？"
+  },
+  "Your settings stay. A game profile that you edited is replaced by the new one, and yours is kept beside it as .bak. Close these games first:": {
+    "fr": "Vos réglages sont conservés. Un profil de jeu que vous avez modifié est remplacé par le nouveau, et le vôtre est gardé à côté en .bak. Fermez d'abord ces jeux :",
+    "de": "Deine Einstellungen bleiben. Ein von dir bearbeitetes Spielprofil wird durch das neue ersetzt, deines bleibt als .bak daneben. Schließe vorher diese Spiele:",
+    "es": "Tus ajustes se mantienen. Si editaste el perfil de un juego, se reemplaza por el nuevo y el tuyo se guarda al lado como .bak. Cierra antes estos juegos:",
+    "it": "Le tue impostazioni restano. Un profilo di gioco che hai modificato viene sostituito da quello nuovo e il tuo resta accanto come .bak. Chiudi prima questi giochi:",
+    "pt": "Suas configurações são mantidas. Um perfil de jogo que você editou é substituído pelo novo, e o seu fica ao lado como .bak. Feche estes jogos antes:",
+    "ru": "Ваши настройки останутся. Изменённый вами профиль игры заменяется новым, а ваш сохраняется рядом как .bak. Сначала закройте эти игры:",
+    "zh-CN": "你的设置会保留。你编辑过的游戏配置文件会被新的替换，原文件以 .bak 保存在旁边。请先关闭这些游戏："
+  },
+  "Updating {0}...": {
+    "fr": "Mise à jour de {0}...",
+    "de": "{0} wird aktualisiert...",
+    "es": "Actualizando {0}...",
+    "it": "Aggiornamento di {0}...",
+    "pt": "Atualizando {0}...",
+    "ru": "Обновление {0}...",
+    "zh-CN": "正在更新 {0}..."
+  },
+  "Games updated to Gyro4All {0}: {1}.": {
+    "fr": "Jeux mis à jour vers Gyro4All {0} : {1}.",
+    "de": "Auf Gyro4All {0} aktualisierte Spiele: {1}.",
+    "es": "Juegos actualizados a Gyro4All {0}: {1}.",
+    "it": "Giochi aggiornati a Gyro4All {0}: {1}.",
+    "pt": "Jogos atualizados para o Gyro4All {0}: {1}.",
+    "ru": "Обновлено игр до Gyro4All {0}: {1}.",
+    "zh-CN": "已更新到 Gyro4All {0} 的游戏：{1}。"
+  },
+  "Games updated: {0} of {1}. Not updated:": {
+    "fr": "Jeux mis à jour : {0} sur {1}. Non mis à jour :",
+    "de": "Aktualisierte Spiele: {0} von {1}. Nicht aktualisiert:",
+    "es": "Juegos actualizados: {0} de {1}. Sin actualizar:",
+    "it": "Giochi aggiornati: {0} di {1}. Non aggiornati:",
+    "pt": "Jogos atualizados: {0} de {1}. Não atualizados:",
+    "ru": "Обновлено игр: {0} из {1}. Не обновлены:",
+    "zh-CN": "已更新的游戏：{0} / {1}。未更新："
+  },
+  "Add a folder...": {
+    "fr": "Ajouter un dossier...",
+    "de": "Ordner hinzufügen...",
+    "es": "Añadir una carpeta...",
+    "it": "Aggiungi una cartella...",
+    "pt": "Adicionar uma pasta...",
+    "ru": "Добавить папку...",
+    "zh-CN": "添加文件夹..."
+  },
+  "Folders to look in": {
+    "fr": "Dossiers à parcourir",
+    "de": "Zu durchsuchende Ordner",
+    "es": "Carpetas donde buscar",
+    "it": "Cartelle in cui cercare",
+    "pt": "Pastas onde procurar",
+    "ru": "Папки для поиска",
+    "zh-CN": "查找的文件夹"
+  },
+  "Steam, Epic, GOG, Xbox, EA, Ubisoft and Rockstar games are found by themselves. Add here the folders with your other games: each folder inside counts as one game.": {
+    "fr": "Les jeux Steam, Epic, GOG, Xbox, EA, Ubisoft et Rockstar sont trouvés tout seuls. Ajoutez ici les dossiers de vos autres jeux : chaque dossier qu'ils contiennent compte pour un jeu.",
+    "de": "Spiele von Steam, Epic, GOG, Xbox, EA, Ubisoft und Rockstar werden von selbst gefunden. Füge hier die Ordner mit deinen anderen Spielen hinzu: Jeder Ordner darin zählt als ein Spiel.",
+    "es": "Los juegos de Steam, Epic, GOG, Xbox, EA, Ubisoft y Rockstar se encuentran solos. Añade aquí las carpetas con tus otros juegos: cada carpeta que haya dentro cuenta como un juego.",
+    "it": "I giochi di Steam, Epic, GOG, Xbox, EA, Ubisoft e Rockstar vengono trovati da soli. Aggiungi qui le cartelle con gli altri tuoi giochi: ogni cartella al loro interno conta come un gioco.",
+    "pt": "Os jogos da Steam, Epic, GOG, Xbox, EA, Ubisoft e Rockstar são encontrados sozinhos. Adicione aqui as pastas com seus outros jogos: cada pasta dentro delas conta como um jogo.",
+    "ru": "Игры из Steam, Epic, GOG, Xbox, EA, Ubisoft и Rockstar находятся сами. Добавьте сюда папки с остальными играми: каждая папка внутри считается одной игрой.",
+    "zh-CN": "Steam、Epic、GOG、Xbox、EA、Ubisoft 和 Rockstar 的游戏会自动找到。请在此添加其他游戏所在的文件夹：其中每个文件夹算作一个游戏。"
+  },
+  "Done": {
+    "fr": "Terminé",
+    "de": "Fertig",
+    "es": "Listo",
+    "it": "Fatto",
+    "pt": "Pronto",
+    "ru": "Готово",
+    "zh-CN": "完成"
+  },
+  "Remove": {
+    "fr": "Retirer",
+    "de": "Entfernen",
+    "es": "Quitar",
+    "it": "Rimuovi",
+    "pt": "Remover",
+    "ru": "Удалить",
+    "zh-CN": "移除"
+  },
+  "Supported": {
+    "fr": "Compatible",
+    "de": "Unterstützt",
+    "es": "Compatible",
+    "it": "Supportato",
+    "pt": "Compatível",
+    "ru": "Поддерживается",
+    "zh-CN": "支持"
+  },
+  "Probably supported": {
+    "fr": "Probablement compatible",
+    "de": "Wahrscheinlich unterstützt",
+    "es": "Probablemente compatible",
+    "it": "Probabilmente supportato",
+    "pt": "Provavelmente compatível",
+    "ru": "Вероятно, поддерживается",
+    "zh-CN": "可能支持"
+  },
+  "Not supported": {
+    "fr": "Non compatible",
+    "de": "Nicht unterstützt",
+    "es": "No compatible",
+    "it": "Non supportato",
+    "pt": "Não compatível",
+    "ru": "Не поддерживается",
+    "zh-CN": "不支持"
+  },
+  "Show in the list again": {
+    "fr": "Réafficher dans la liste",
+    "de": "Wieder in der Liste anzeigen",
+    "es": "Volver a mostrar en la lista",
+    "it": "Mostra di nuovo nell'elenco",
+    "pt": "Mostrar na lista de novo",
+    "ru": "Снова показать в списке",
+    "zh-CN": "重新显示在列表中"
+  },
+  "Hide from the list": {
+    "fr": "Masquer de la liste",
+    "de": "In der Liste ausblenden",
+    "es": "Ocultar de la lista",
+    "it": "Nascondi dall'elenco",
+    "pt": "Ocultar da lista",
+    "ru": "Скрыть из списка",
+    "zh-CN": "从列表中隐藏"
+  },
+  "Not installed": {
+    "fr": "Non installé",
+    "de": "Nicht installiert",
+    "es": "No instalado",
+    "it": "Non installato",
+    "pt": "Não instalado",
+    "ru": "Не установлено",
+    "zh-CN": "未安装"
+  },
+  "{0} as {1}": {
+    "fr": "{0} en tant que {1}",
+    "de": "{0} als {1}",
+    "es": "{0} como {1}",
+    "it": "{0} come {1}",
+    "pt": "{0} como {1}",
+    "ru": "{0} как {1}",
+    "zh-CN": "{0}，安装为 {1}"
+  },
+  "{0} available": {
+    "fr": "{0} disponible",
+    "de": "{0} verfügbar",
+    "es": "{0} disponible",
+    "it": "{0} disponibile",
+    "pt": "{0} disponível",
+    "ru": "доступна {0}",
+    "zh-CN": "{0} 可用"
+  },
+  "newer than this manager's {0}": {
+    "fr": "plus récent que la {0} de ce gestionnaire",
+    "de": "neuer als die {0} dieses Managers",
+    "es": "más reciente que la {0} de este gestor",
+    "it": "più recente della {0} di questo gestore",
+    "pt": "mais recente que a {0} deste gerenciador",
+    "ru": "новее, чем {0} в этом менеджере",
+    "zh-CN": "比此管理器的 {0} 更新"
+  },
+  "Not for this game": {
+    "fr": "Pas pour ce jeu",
+    "de": "Nicht für dieses Spiel",
+    "es": "No apto para este juego",
+    "it": "Non per questo gioco",
+    "pt": "Não é para este jogo",
+    "ru": "Не для этой игры",
+    "zh-CN": "不适用于此游戏"
+  },
+  "This game ships {0}": {
+    "fr": "Ce jeu contient {0}",
+    "de": "Dieses Spiel enthält {0}",
+    "es": "Este juego incluye {0}",
+    "it": "Questo gioco include {0}",
+    "pt": "Este jogo inclui {0}",
+    "ru": "В этой игре есть {0}",
+    "zh-CN": "此游戏带有 {0}"
+  },
+  "Play only offline, with the anti-cheat turned off. Read \"What to know\" first.": {
+    "fr": "Jouez uniquement hors ligne, avec l'anti-triche désactivé. Lisez d'abord \"À savoir\".",
+    "de": "Nur offline spielen, mit ausgeschaltetem Anti-Cheat. Lies zuerst \"Wissenswertes\".",
+    "es": "Juega solo sin conexión, con el antitrampas desactivado. Lee antes \"Qué debes saber\".",
+    "it": "Gioca solo offline, con l'anti-cheat disattivato. Leggi prima \"Da sapere\".",
+    "pt": "Jogue só offline, com o antitrapaça desativado. Leia antes \"O que saber\".",
+    "ru": "Играйте только офлайн, с отключённым античитом. Сначала прочитайте «Что нужно знать».",
+    "zh-CN": "仅限离线游玩，并关闭反作弊。请先阅读“须知”。"
+  },
+  "Chosen by you": {
+    "fr": "Choisi par vous",
+    "de": "Von dir gewählt",
+    "es": "Elegida por ti",
+    "it": "Scelta da te",
+    "pt": "Escolhida por você",
+    "ru": "Выбрана вами",
+    "zh-CN": "由你选择"
+  },
+  "Where this version of the game loads it, not next to {0}": {
+    "fr": "Là où cette version du jeu le charge, pas à côté de {0}",
+    "de": "Wo diese Version des Spiels es lädt, nicht neben {0}",
+    "es": "Donde lo carga esta versión del juego, no junto a {0}",
+    "it": "Dove lo carica questa versione del gioco, non accanto a {0}",
+    "pt": "Onde esta versão do jogo o carrega, não ao lado de {0}",
+    "ru": "Там, откуда его загружает эта версия игры, а не рядом с {0}",
+    "zh-CN": "此版本的游戏从这里加载，而不是 {0} 所在的文件夹"
+  },
+  "(the manager's best guess: change it if the game runs another exe)": {
+    "fr": "(la meilleure supposition du gestionnaire : changez-le si le jeu lance un autre exe)",
+    "de": "(die beste Vermutung des Managers: ändere ihn, wenn das Spiel eine andere Exe startet)",
+    "es": "(lo más probable según el gestor: cámbiala si el juego usa otro exe)",
+    "it": "(l'ipotesi migliore del gestore: cambiala se il gioco avvia un altro exe)",
+    "pt": "(o melhor palpite do gerenciador: altere se o jogo executa outro exe)",
+    "ru": "(лучшая догадка менеджера: измените, если игра запускает другой exe)",
+    "zh-CN": "（管理器的最佳猜测：如果游戏运行的是其他 exe，请更改）"
+  },
+  "(used by another mod)": {
+    "fr": "(utilisé par un autre mod)",
+    "de": "(von einer anderen Mod verwendet)",
+    "es": "(lo usa otro mod)",
+    "it": "(usato da un'altra mod)",
+    "pt": "(usado por outro mod)",
+    "ru": "(используется другим модом)",
+    "zh-CN": "（已被其他模组使用）"
+  },
+  "(recommended)": {
+    "fr": "(recommandé)",
+    "de": "(empfohlen)",
+    "es": "(recomendado)",
+    "it": "(consigliato)",
+    "pt": "(recomendado)",
+    "ru": "(рекомендуется)",
+    "zh-CN": "（推荐）"
+  },
+  "Keep this game's settings": {
+    "fr": "Garder les réglages de ce jeu",
+    "de": "Einstellungen dieses Spiels behalten",
+    "es": "Mantener los ajustes de este juego",
+    "it": "Mantieni le impostazioni di questo gioco",
+    "pt": "Manter as configurações deste jogo",
+    "ru": "Сохранить настройки этой игры",
+    "zh-CN": "保留此游戏的设置"
+  },
+  "Clean install": {
+    "fr": "Installation propre",
+    "de": "Saubere Installation",
+    "es": "Instalación limpia",
+    "it": "Installazione pulita",
+    "pt": "Instalação limpa",
+    "ru": "Чистая установка",
+    "zh-CN": "全新安装"
+  },
+  "Not in the supported list, but Gyro4All ships a profile for it.": {
+    "fr": "Pas dans la liste des jeux compatibles, mais Gyro4All fournit un profil pour lui.",
+    "de": "Nicht in der Liste der unterstützten Spiele, aber Gyro4All bringt ein Profil dafür mit.",
+    "es": "No está en la lista de compatibles, pero Gyro4All incluye un perfil para él.",
+    "it": "Non è nell'elenco dei supportati, ma Gyro4All include un profilo per questo gioco.",
+    "pt": "Não está na lista de compatíveis, mas o Gyro4All inclui um perfil para ele.",
+    "ru": "Нет в списке поддерживаемых, но в Gyro4All есть профиль для этой игры.",
+    "zh-CN": "不在支持列表中，但 Gyro4All 附带了它的配置文件。"
+  },
+  "Not in the supported list. It is a Unity game: Gyro4All looks for its camera while you play.": {
+    "fr": "Pas dans la liste des jeux compatibles. C'est un jeu Unity : Gyro4All cherche sa caméra pendant que vous jouez.",
+    "de": "Nicht in der Liste der unterstützten Spiele. Es ist ein Unity-Spiel: Gyro4All sucht seine Kamera, während du spielst.",
+    "es": "No está en la lista de compatibles. Es un juego de Unity: Gyro4All busca su cámara mientras juegas.",
+    "it": "Non è nell'elenco dei supportati. È un gioco Unity: Gyro4All ne cerca la visuale mentre giochi.",
+    "pt": "Não está na lista de compatíveis. É um jogo Unity: o Gyro4All procura a câmera enquanto você joga.",
+    "ru": "Нет в списке поддерживаемых. Это игра на Unity: Gyro4All ищет её камеру, пока вы играете.",
+    "zh-CN": "不在支持列表中。这是 Unity 游戏：Gyro4All 会在你游玩时查找其视角。"
+  },
+  "Not in the supported list. It is an Unreal Engine game: those usually work without any setup.": {
+    "fr": "Pas dans la liste des jeux compatibles. C'est un jeu Unreal Engine : ils marchent en général sans aucun réglage.",
+    "de": "Nicht in der Liste der unterstützten Spiele. Es ist ein Unreal-Engine-Spiel: Die funktionieren meist ohne Einrichtung.",
+    "es": "No está en la lista de compatibles. Es un juego de Unreal Engine: suelen funcionar sin configurar nada.",
+    "it": "Non è nell'elenco dei supportati. È un gioco Unreal Engine: di solito funzionano senza configurazione.",
+    "pt": "Não está na lista de compatíveis. É um jogo Unreal Engine: eles costumam funcionar sem configuração.",
+    "ru": "Нет в списке поддерживаемых. Это игра на Unreal Engine: такие обычно работают без настройки.",
+    "zh-CN": "不在支持列表中。这是 Unreal Engine 游戏：通常无需任何设置即可使用。"
+  },
+  "This game isn't supported yet. Ask for it: the project adds new games from these requests.": {
+    "fr": "Ce jeu n'est pas encore compatible. Demandez-le : le projet ajoute de nouveaux jeux d'après ces demandes.",
+    "de": "Dieses Spiel wird noch nicht unterstützt. Frag danach: Das Projekt nimmt neue Spiele anhand dieser Anfragen auf.",
+    "es": "Este juego aún no es compatible. Pídelo: el proyecto añade juegos nuevos a partir de estas peticiones.",
+    "it": "Questo gioco non è ancora supportato. Chiedilo: il progetto aggiunge nuovi giochi in base a queste richieste.",
+    "pt": "Este jogo ainda não é compatível. Peça: o projeto adiciona novos jogos a partir desses pedidos.",
+    "ru": "Эта игра пока не поддерживается. Попросите о ней: проект добавляет новые игры по таким запросам.",
+    "zh-CN": "此游戏尚不支持。可以提出请求：项目会根据这些请求添加新游戏。"
+  },
+  "Start the game once with Gyro4All to change it.": {
+    "fr": "Lancez le jeu une fois avec Gyro4All pour la changer.",
+    "de": "Starte das Spiel einmal mit Gyro4All, um sie zu ändern.",
+    "es": "Inicia el juego una vez con Gyro4All para cambiarla.",
+    "it": "Avvia il gioco una volta con Gyro4All per cambiarlo.",
+    "pt": "Inicie o jogo uma vez com o Gyro4All para alterá-la.",
+    "ru": "Запустите игру один раз с Gyro4All, чтобы изменить её.",
+    "zh-CN": "用 Gyro4All 启动一次游戏后才能更改。"
+  },
+  "Start + Select on the controller opens it too.": {
+    "fr": "Start + Select sur la manette l'ouvre aussi.",
+    "de": "Start + Select am Controller öffnet es auch.",
+    "es": "Start + Select en el mando también lo abre.",
+    "it": "Anche Start + Select sul controller lo apre.",
+    "pt": "Start + Select no controle também o abre.",
+    "ru": "Start + Select на контроллере тоже открывает её.",
+    "zh-CN": "手柄上的 Start + Select 也能打开。"
+  },
+  "Nothing opens the panel now.": {
+    "fr": "Rien n'ouvre le panneau pour l'instant.",
+    "de": "Im Moment öffnet nichts das Panel.",
+    "es": "Ahora nada abre el panel.",
+    "it": "Ora niente apre il pannello.",
+    "pt": "Agora nada abre o painel.",
+    "ru": "Сейчас панель ничем не открывается.",
+    "zh-CN": "目前没有按键能打开面板。"
+  },
+  "Try another name when nothing happens in the game.": {
+    "fr": "Essayez un autre nom si rien ne se passe en jeu.",
+    "de": "Versuche einen anderen Namen, wenn im Spiel nichts passiert.",
+    "es": "Prueba otro nombre si no pasa nada en el juego.",
+    "it": "Prova un altro nome se nel gioco non succede nulla.",
+    "pt": "Tente outro nome se nada acontecer no jogo.",
+    "ru": "Попробуйте другое имя, если в игре ничего не происходит.",
+    "zh-CN": "如果游戏中没有任何反应，请尝试其他名称。"
+  },
+  "Replaces this game's settings (kept as .bak).": {
+    "fr": "Remplace les réglages de ce jeu (gardés en .bak).",
+    "de": "Ersetzt die Einstellungen dieses Spiels (bleiben als .bak erhalten).",
+    "es": "Reemplaza los ajustes de este juego (se guardan como .bak).",
+    "it": "Sostituisce le impostazioni di questo gioco (conservate come .bak).",
+    "pt": "Substitui as configurações deste jogo (guardadas como .bak).",
+    "ru": "Заменяет настройки этой игры (сохраняются как .bak).",
+    "zh-CN": "替换此游戏的设置（原设置保存为 .bak）。"
+  },
+  "Starts over with Gyro4All's own settings (yours kept as .bak).": {
+    "fr": "Repart de zéro avec les réglages de Gyro4All (les vôtres sont gardés en .bak).",
+    "de": "Beginnt neu mit den Einstellungen von Gyro4All (deine bleiben als .bak erhalten).",
+    "es": "Empieza de cero con los ajustes propios de Gyro4All (los tuyos se guardan como .bak).",
+    "it": "Ricomincia con le impostazioni di Gyro4All (le tue restano come .bak).",
+    "pt": "Recomeça com as configurações do Gyro4All (as suas ficam guardadas como .bak).",
+    "ru": "Начинает заново с настройками Gyro4All (ваши сохраняются как .bak).",
+    "zh-CN": "使用 Gyro4All 自带的设置重新开始（你的设置保存为 .bak）。"
+  },
+  "Starts with Gyro4All's own settings.": {
+    "fr": "Démarre avec les réglages de Gyro4All.",
+    "de": "Beginnt mit den Einstellungen von Gyro4All.",
+    "es": "Empieza con los ajustes propios de Gyro4All.",
+    "it": "Parte con le impostazioni di Gyro4All.",
+    "pt": "Começa com as configurações do Gyro4All.",
+    "ru": "Начинает с настройками Gyro4All.",
+    "zh-CN": "使用 Gyro4All 自带的设置。"
+  },
+  "Install": {
+    "fr": "Installer",
+    "de": "Installieren",
+    "es": "Instalar",
+    "it": "Installa",
+    "pt": "Instalar",
+    "ru": "Установить",
+    "zh-CN": "安装"
+  },
+  "Change to {0}": {
+    "fr": "Passer à {0}",
+    "de": "Zu {0} wechseln",
+    "es": "Cambiar a {0}",
+    "it": "Passa a {0}",
+    "pt": "Mudar para {0}",
+    "ru": "Сменить на {0}",
+    "zh-CN": "改为 {0}"
+  },
+  "(older {0})": {
+    "fr": "({0}, plus ancienne)",
+    "de": "(ältere {0})",
+    "es": "({0}, anterior)",
+    "it": "({0}, precedente)",
+    "pt": "({0}, anterior)",
+    "ru": "(более старая {0})",
+    "zh-CN": "（较旧的 {0}）"
+  },
+  "Update to {0}": {
+    "fr": "Mettre à jour vers {0}",
+    "de": "Auf {0} aktualisieren",
+    "es": "Actualizar a {0}",
+    "it": "Aggiorna a {0}",
+    "pt": "Atualizar para {0}",
+    "ru": "Обновить до {0}",
+    "zh-CN": "更新到 {0}"
+  },
+  "Install the older {0}": {
+    "fr": "Installer la {0}, plus ancienne",
+    "de": "Die ältere {0} installieren",
+    "es": "Instalar la {0}, anterior",
+    "it": "Installa la {0}, precedente",
+    "pt": "Instalar a {0}, anterior",
+    "ru": "Установить более старую {0}",
+    "zh-CN": "安装较旧的 {0}"
+  },
+  "Reinstall": {
+    "fr": "Réinstaller",
+    "de": "Neu installieren",
+    "es": "Reinstalar",
+    "it": "Reinstalla",
+    "pt": "Reinstalar",
+    "ru": "Переустановить",
+    "zh-CN": "重新安装"
+  },
+  "Looking for an ASI loader...": {
+    "fr": "Recherche d'un ASI loader...",
+    "de": "ASI-Loader wird gesucht...",
+    "es": "Buscando un ASI loader...",
+    "it": "Ricerca di un ASI loader...",
+    "pt": "Procurando um ASI loader...",
+    "ru": "Поиск ASI loader...",
+    "zh-CN": "正在查找 ASI loader..."
+  },
+  "This game needs {0}, used by another mod.": {
+    "fr": "Ce jeu a besoin de {0}, utilisé par un autre mod.",
+    "de": "Dieses Spiel braucht {0}, das eine andere Mod verwendet.",
+    "es": "Este juego necesita {0}, que usa otro mod.",
+    "it": "Questo gioco richiede {0}, usato da un'altra mod.",
+    "pt": "Este jogo precisa de {0}, usado por outro mod.",
+    "ru": "Этой игре нужен {0}, занятый другим модом.",
+    "zh-CN": "此游戏需要 {0}，但已被其他模组使用。"
+  },
+  "ASI loader found: {0}": {
+    "fr": "ASI loader trouvé : {0}",
+    "de": "ASI-Loader gefunden: {0}",
+    "es": "ASI loader encontrado: {0}",
+    "it": "ASI loader trovato: {0}",
+    "pt": "ASI loader encontrado: {0}",
+    "ru": "Найден ASI loader: {0}",
+    "zh-CN": "已找到 ASI loader：{0}"
+  },
+  "Needs an ASI loader, not found in this folder.": {
+    "fr": "Nécessite un ASI loader, absent de ce dossier.",
+    "de": "Braucht einen ASI-Loader, in diesem Ordner ist keiner.",
+    "es": "Necesita un ASI loader y no lo hay en esta carpeta.",
+    "it": "Richiede un ASI loader, assente in questa cartella.",
+    "pt": "Precisa de um ASI loader, que não está nesta pasta.",
+    "ru": "Нужен ASI loader, в этой папке его нет.",
+    "zh-CN": "需要 ASI loader，此文件夹中没有。"
+  },
+  "Gyro4All changes the game while it runs. With the anti-cheat on, or online, that can get your account banned. Play only offline, with the anti-cheat turned off as \"What to know\" says.": {
+    "fr": "Gyro4All modifie le jeu pendant qu'il tourne. Avec l'anti-triche actif, ou en ligne, cela peut faire bannir votre compte. Jouez uniquement hors ligne, avec l'anti-triche désactivé comme l'indique \"À savoir\".",
+    "de": "Gyro4All verändert das Spiel, während es läuft. Mit aktivem Anti-Cheat oder online kann dein Konto dafür gesperrt werden. Spiele nur offline, mit ausgeschaltetem Anti-Cheat, wie unter \"Wissenswertes\" beschrieben.",
+    "es": "Gyro4All modifica el juego mientras funciona. Con el antitrampas activo, o en línea, eso puede hacer que bloqueen tu cuenta. Juega solo sin conexión, con el antitrampas desactivado como indica \"Qué debes saber\".",
+    "it": "Gyro4All modifica il gioco mentre è in esecuzione. Con l'anti-cheat attivo, o online, il tuo account può essere bannato. Gioca solo offline, con l'anti-cheat disattivato come indicato in \"Da sapere\".",
+    "pt": "O Gyro4All altera o jogo enquanto ele é executado. Com o antitrapaça ativo, ou online, sua conta pode ser banida. Jogue só offline, com o antitrapaça desativado como indica \"O que saber\".",
+    "ru": "Gyro4All изменяет игру во время её работы. С включённым античитом или онлайн за это могут заблокировать ваш аккаунт. Играйте только офлайн, с отключённым античитом, как указано в «Что нужно знать».",
+    "zh-CN": "Gyro4All 会在游戏运行时修改游戏。如果反作弊开启或处于联网状态，你的账号可能被封禁。请按“须知”所述，仅离线游玩并关闭反作弊。"
+  },
+  "I will play offline only": {
+    "fr": "Je jouerai uniquement hors ligne",
+    "de": "Ich spiele nur offline",
+    "es": "Jugaré solo sin conexión",
+    "it": "Giocherò solo offline",
+    "pt": "Vou jogar só offline",
+    "ru": "Я буду играть только офлайн",
+    "zh-CN": "我只会离线游玩"
+  },
+  "Installed. Set the launch options below once, then start the game and move the controller: the camera turns.": {
+    "fr": "Installé. Définissez une fois les options de lancement ci-dessous, puis lancez le jeu et bougez la manette : la caméra tourne.",
+    "de": "Installiert. Setze einmal die Startoptionen unten, starte dann das Spiel und bewege den Controller: Die Kamera dreht sich.",
+    "es": "Instalado. Pon una vez los parámetros de lanzamiento de abajo, inicia el juego y mueve el mando: la cámara gira.",
+    "it": "Installato. Imposta una volta le opzioni di avvio qui sotto, poi avvia il gioco e muovi il controller: la visuale gira.",
+    "pt": "Instalado. Defina uma vez as opções de inicialização abaixo, depois inicie o jogo e mova o controle: a câmera gira.",
+    "ru": "Установлено. Один раз задайте параметры запуска ниже, затем запустите игру и подвигайте контроллером: камера поворачивается.",
+    "zh-CN": "已安装。先设置一次下方的启动选项，然后启动游戏并移动手柄：视角会随之转动。"
+  },
+  "Installed. Start the game and move the controller: the camera turns.": {
+    "fr": "Installé. Lancez le jeu et bougez la manette : la caméra tourne.",
+    "de": "Installiert. Starte das Spiel und bewege den Controller: Die Kamera dreht sich.",
+    "es": "Instalado. Inicia el juego y mueve el mando: la cámara gira.",
+    "it": "Installato. Avvia il gioco e muovi il controller: la visuale gira.",
+    "pt": "Instalado. Inicie o jogo e mova o controle: a câmera gira.",
+    "ru": "Установлено. Запустите игру и подвигайте контроллером: камера поворачивается.",
+    "zh-CN": "已安装。启动游戏并移动手柄：视角会随之转动。"
+  },
+  "This game's profile was replaced by the new one. If you had edited it, your copy is {0}, in Gyro4All\\profiles.": {
+    "fr": "Le profil de ce jeu a été remplacé par le nouveau. Si vous l'aviez modifié, votre copie est {0}, dans Gyro4All\\profiles.",
+    "de": "Das Profil dieses Spiels wurde durch das neue ersetzt. Falls du es bearbeitet hattest, ist deine Kopie {0}, in Gyro4All\\profiles.",
+    "es": "El perfil de este juego se ha reemplazado por el nuevo. Si lo habías editado, tu copia es {0}, en Gyro4All\\profiles.",
+    "it": "Il profilo di questo gioco è stato sostituito da quello nuovo. Se lo avevi modificato, la tua copia è {0}, in Gyro4All\\profiles.",
+    "pt": "O perfil deste jogo foi substituído pelo novo. Se você o tinha editado, sua cópia é {0}, em Gyro4All\\profiles.",
+    "ru": "Профиль этой игры заменён новым. Если вы его меняли, ваша копия — {0}, в Gyro4All\\profiles.",
+    "zh-CN": "此游戏的配置文件已被新的替换。如果你编辑过它，你的副本是 {0}，位于 Gyro4All\\profiles。"
+  },
+  "This game needs an ASI loader": {
+    "fr": "Ce jeu a besoin d'un ASI loader",
+    "de": "Dieses Spiel braucht einen ASI-Loader",
+    "es": "Este juego necesita un ASI loader",
+    "it": "Questo gioco richiede un ASI loader",
+    "pt": "Este jogo precisa de um ASI loader",
+    "ru": "Этой игре нужен ASI loader",
+    "zh-CN": "此游戏需要 ASI loader"
+  },
+  "{0} doesn't load by itself: an ASI loader in the game's folder starts it, and there is none.": {
+    "fr": "{0} ne se charge pas tout seul : un ASI loader dans le dossier du jeu le lance, et il n'y en a pas.",
+    "de": "{0} lädt sich nicht selbst: Ein ASI-Loader im Spielordner startet es, und dort ist keiner.",
+    "es": "{0} no se carga solo: lo inicia un ASI loader en la carpeta del juego, y no hay ninguno.",
+    "it": "{0} non si carica da solo: lo avvia un ASI loader nella cartella del gioco, e non ce n'è nessuno.",
+    "pt": "{0} não carrega sozinho: um ASI loader na pasta do jogo o inicia, e não há nenhum.",
+    "ru": "{0} не загружается сам: его запускает ASI loader в папке игры, а его там нет.",
+    "zh-CN": "{0} 不会自行加载：需要由游戏文件夹中的 ASI loader 启动，而那里没有。"
+  },
+  "1. Download {0} from Ultimate ASI Loader's page (a free project by ThirteenAG).": {
+    "fr": "1. Téléchargez {0} depuis la page d'Ultimate ASI Loader (un projet gratuit de ThirteenAG).",
+    "de": "1. Lade {0} von der Seite von Ultimate ASI Loader herunter (ein kostenloses Projekt von ThirteenAG).",
+    "es": "1. Descarga {0} de la página de Ultimate ASI Loader (un proyecto gratuito de ThirteenAG).",
+    "it": "1. Scarica {0} dalla pagina di Ultimate ASI Loader (un progetto gratuito di ThirteenAG).",
+    "pt": "1. Baixe {0} na página do Ultimate ASI Loader (um projeto gratuito de ThirteenAG).",
+    "ru": "1. Скачайте {0} со страницы Ultimate ASI Loader (бесплатный проект ThirteenAG).",
+    "zh-CN": "1. 从 Ultimate ASI Loader 的页面下载 {0}（ThirteenAG 的免费项目）。"
+  },
+  "2. Put its DLL in this folder, named {0}:": {
+    "fr": "2. Mettez sa DLL dans ce dossier, sous le nom {0} :",
+    "de": "2. Lege dessen DLL in diesen Ordner, mit dem Namen {0}:",
+    "es": "2. Pon su DLL en esta carpeta, con el nombre {0}:",
+    "it": "2. Metti la sua DLL in questa cartella, con il nome {0}:",
+    "pt": "2. Coloque a DLL dele nesta pasta, com o nome {0}:",
+    "ru": "2. Поместите его DLL в эту папку под именем {0}:",
+    "zh-CN": "2. 将其 DLL 放入此文件夹，并命名为 {0}："
+  },
+  "2. Put its DLL in this folder, named {0} (or another name its page lists, if the game doesn't load that one):": {
+    "fr": "2. Mettez sa DLL dans ce dossier, sous le nom {0} (ou un autre nom indiqué sur sa page, si le jeu ne charge pas celui-là) :",
+    "de": "2. Lege dessen DLL in diesen Ordner, mit dem Namen {0} (oder einem anderen von dessen Seite, falls das Spiel diesen nicht lädt):",
+    "es": "2. Pon su DLL en esta carpeta, con el nombre {0} (u otro de los que indica su página, si el juego no carga ese):",
+    "it": "2. Metti la sua DLL in questa cartella, con il nome {0} (o un altro nome elencato nella sua pagina, se il gioco non carica quello):",
+    "pt": "2. Coloque a DLL dele nesta pasta, com o nome {0} (ou outro nome listado na página dele, se o jogo não carregar esse):",
+    "ru": "2. Поместите его DLL в эту папку под именем {0} (или под другим именем с его страницы, если игра не загружает это):",
+    "zh-CN": "2. 将其 DLL 放入此文件夹，并命名为 {0}（如果游戏不加载该名称，可用其页面列出的其他名称）："
+  },
+  "3. Come back and install.": {
+    "fr": "3. Revenez ici et installez.",
+    "de": "3. Komm zurück und installiere.",
+    "es": "3. Vuelve aquí e instala.",
+    "it": "3. Torna qui e installa.",
+    "pt": "3. Volte aqui e instale.",
+    "ru": "3. Вернитесь сюда и установите.",
+    "zh-CN": "3. 回到这里进行安装。"
+  },
+  "Open the download page": {
+    "fr": "Ouvrir la page de téléchargement",
+    "de": "Downloadseite öffnen",
+    "es": "Abrir la página de descarga",
+    "it": "Apri la pagina di download",
+    "pt": "Abrir a página de download",
+    "ru": "Открыть страницу загрузки",
+    "zh-CN": "打开下载页面"
+  },
+  "Install without it": {
+    "fr": "Installer sans",
+    "de": "Ohne ihn installieren",
+    "es": "Instalar sin él",
+    "it": "Installa senza",
+    "pt": "Instalar sem ele",
+    "ru": "Установить без него",
+    "zh-CN": "不使用它直接安装"
+  },
+  "Remove Gyro4All from {0}?": {
+    "fr": "Retirer Gyro4All de {0} ?",
+    "de": "Gyro4All aus {0} entfernen?",
+    "es": "¿Quitar Gyro4All de {0}?",
+    "it": "Rimuovere Gyro4All da {0}?",
+    "pt": "Remover o Gyro4All de {0}?",
+    "ru": "Удалить Gyro4All из {0}?",
+    "zh-CN": "从 {0} 中移除 Gyro4All？"
+  },
+  "\"Keep my settings\" removes only the DLL that loads Gyro4All: your settings, profiles and logs stay for the next install.": {
+    "fr": "\"Garder mes réglages\" ne retire que la DLL qui charge Gyro4All : vos réglages, profils et journaux restent pour la prochaine installation.",
+    "de": "\"Meine Einstellungen behalten\" entfernt nur die DLL, die Gyro4All lädt: Deine Einstellungen, Profile und Logs bleiben für die nächste Installation.",
+    "es": "\"Conservar mis ajustes\" quita solo la DLL que carga Gyro4All: tus ajustes, perfiles y registros se quedan para la próxima instalación.",
+    "it": "\"Mantieni le mie impostazioni\" rimuove solo la DLL che carica Gyro4All: impostazioni, profili e log restano per la prossima installazione.",
+    "pt": "\"Manter minhas configurações\" remove só a DLL que carrega o Gyro4All: suas configurações, perfis e logs ficam para a próxima instalação.",
+    "ru": "«Сохранить мои настройки» удаляет только DLL, загружающую Gyro4All: настройки, профили и журналы останутся для следующей установки.",
+    "zh-CN": "“保留我的设置”只移除加载 Gyro4All 的 DLL：你的设置、配置文件和日志会留给下次安装使用。"
+  },
+  "\"Remove everything\" also deletes this folder, which can't be undone:": {
+    "fr": "\"Tout supprimer\" efface aussi ce dossier, sans retour possible :",
+    "de": "\"Alles entfernen\" löscht auch diesen Ordner, das lässt sich nicht rückgängig machen:",
+    "es": "\"Quitar todo\" borra también esta carpeta, y no se puede deshacer:",
+    "it": "\"Rimuovi tutto\" elimina anche questa cartella, e non si può annullare:",
+    "pt": "\"Remover tudo\" também exclui esta pasta, e não dá para desfazer:",
+    "ru": "«Удалить всё» удаляет и эту папку, отменить это нельзя:",
+    "zh-CN": "“全部移除”还会删除此文件夹，且无法撤销："
+  },
+  "Keep my settings": {
+    "fr": "Garder mes réglages",
+    "de": "Meine Einstellungen behalten",
+    "es": "Conservar mis ajustes",
+    "it": "Mantieni le mie impostazioni",
+    "pt": "Manter minhas configurações",
+    "ru": "Сохранить мои настройки",
+    "zh-CN": "保留我的设置"
+  },
+  "Remove everything": {
+    "fr": "Tout supprimer",
+    "de": "Alles entfernen",
+    "es": "Quitar todo",
+    "it": "Rimuovi tutto",
+    "pt": "Remover tudo",
+    "ru": "Удалить всё",
+    "zh-CN": "全部移除"
+  },
+  "Removed.": {
+    "fr": "Retiré.",
+    "de": "Entfernt.",
+    "es": "Quitado.",
+    "it": "Rimosso.",
+    "pt": "Removido.",
+    "ru": "Удалено.",
+    "zh-CN": "已移除。"
+  },
+  "Choose the game's exe...": {
+    "fr": "Choisir l'exe du jeu...",
+    "de": "Exe des Spiels wählen...",
+    "es": "Elegir el exe del juego...",
+    "it": "Scegli l'exe del gioco...",
+    "pt": "Escolher o exe do jogo...",
+    "ru": "Выбрать exe игры...",
+    "zh-CN": "选择游戏的 exe..."
+  },
+  "Back to automatic": {
+    "fr": "Revenir à l'automatique",
+    "de": "Zurück zu automatisch",
+    "es": "Volver a automático",
+    "it": "Torna ad automatico",
+    "pt": "Voltar ao automático",
+    "ru": "Вернуть автоматический выбор",
+    "zh-CN": "恢复自动选择"
+  },
+  "Gyro4All is installed in the current folder": {
+    "fr": "Gyro4All est installé dans le dossier actuel",
+    "de": "Gyro4All ist im aktuellen Ordner installiert",
+    "es": "Gyro4All está instalado en la carpeta actual",
+    "it": "Gyro4All è installato nella cartella attuale",
+    "pt": "O Gyro4All está instalado na pasta atual",
+    "ru": "Gyro4All установлен в текущей папке",
+    "zh-CN": "Gyro4All 已安装在当前文件夹中"
+  },
+  "It stays there: remove it first if you don't want two copies.": {
+    "fr": "Il y reste : retirez-le d'abord si vous ne voulez pas deux copies.",
+    "de": "Es bleibt dort: Entferne es zuerst, wenn du keine zwei Kopien willst.",
+    "es": "Se queda ahí: quítalo antes si no quieres dos copias.",
+    "it": "Resta lì: rimuovilo prima se non vuoi due copie.",
+    "pt": "Ele fica lá: remova-o antes se não quiser duas cópias.",
+    "ru": "Он останется там: сначала удалите его, если не хотите две копии.",
+    "zh-CN": "它会留在那里：如果不想要两份，请先移除。"
+  },
+  "Change anyway": {
+    "fr": "Changer quand même",
+    "de": "Trotzdem ändern",
+    "es": "Cambiar igualmente",
+    "it": "Cambia comunque",
+    "pt": "Alterar mesmo assim",
+    "ru": "Всё равно изменить",
+    "zh-CN": "仍然更改"
+  },
+  "Copied. Paste it in the game's launch options in Steam.": {
+    "fr": "Copié. Collez-le dans les options de lancement du jeu dans Steam.",
+    "de": "Kopiert. Füge es in Steam in die Startoptionen des Spiels ein.",
+    "es": "Copiado. Pégalo en los parámetros de lanzamiento del juego en Steam.",
+    "it": "Copiato. Incollalo nelle opzioni di avvio del gioco in Steam.",
+    "pt": "Copiado. Cole nas opções de inicialização do jogo no Steam.",
+    "ru": "Скопировано. Вставьте в параметры запуска игры в Steam.",
+    "zh-CN": "已复制。请粘贴到 Steam 中该游戏的启动选项。"
+  },
+  "Start this game from its own launcher: from here it would run in the manager's Wine prefix, not in its own.": {
+    "fr": "Lancez ce jeu depuis son propre lanceur : d'ici, il tournerait dans le préfixe Wine du gestionnaire, pas dans le sien.",
+    "de": "Starte dieses Spiel über seinen eigenen Launcher: Von hier liefe es im Wine-Präfix des Managers, nicht in seinem eigenen.",
+    "es": "Inicia este juego desde su propio lanzador: desde aquí se ejecutaría en el prefijo de Wine del gestor, no en el suyo.",
+    "it": "Avvia questo gioco dal suo launcher: da qui girerebbe nel prefisso Wine del gestore, non nel suo.",
+    "pt": "Inicie este jogo pelo próprio launcher: daqui ele seria executado no prefixo Wine do gerenciador, não no dele.",
+    "ru": "Запустите эту игру из её собственного лаунчера: отсюда она работала бы в префиксе Wine менеджера, а не в своём.",
+    "zh-CN": "请从游戏自己的启动器启动：从这里启动会在管理器的 Wine 前缀中运行，而不是游戏自己的前缀。"
+  },
+  "Starting {0} with Gyro4All.": {
+    "fr": "Lancement de {0} avec Gyro4All.",
+    "de": "{0} wird mit Gyro4All gestartet.",
+    "es": "Iniciando {0} con Gyro4All.",
+    "it": "Avvio di {0} con Gyro4All.",
+    "pt": "Iniciando {0} com o Gyro4All.",
+    "ru": "Запуск {0} с Gyro4All.",
+    "zh-CN": "正在启动 {0}（使用 Gyro4All）。"
+  },
+  "Starting {0} without Gyro4All (not installed).": {
+    "fr": "Lancement de {0} sans Gyro4All (non installé).",
+    "de": "{0} wird ohne Gyro4All gestartet (nicht installiert).",
+    "es": "Iniciando {0} sin Gyro4All (no instalado).",
+    "it": "Avvio di {0} senza Gyro4All (non installato).",
+    "pt": "Iniciando {0} sem o Gyro4All (não instalado).",
+    "ru": "Запуск {0} без Gyro4All (не установлен).",
+    "zh-CN": "正在启动 {0}（未安装 Gyro4All）。"
+  },
+  "{0} opens its settings.": {
+    "fr": "{0} ouvre ses réglages.",
+    "de": "{0} öffnet die Einstellungen.",
+    "es": "{0} abre sus ajustes.",
+    "it": "{0} apre le sue impostazioni.",
+    "pt": "{0} abre as configurações.",
+    "ru": "{0} открывает настройки.",
+    "zh-CN": "按 {0} 打开其设置。"
+  },
+  "{0} now opens the panel in {1}.": {
+    "fr": "{0} ouvre maintenant le panneau dans {1}.",
+    "de": "{0} öffnet jetzt das Panel in {1}.",
+    "es": "{0} abre ahora el panel en {1}.",
+    "it": "{0} ora apre il pannello in {1}.",
+    "pt": "{0} agora abre o painel em {1}.",
+    "ru": "{0} теперь открывает панель в {1}.",
+    "zh-CN": "现在按 {0} 可在 {1} 中打开面板。"
+  },
+  "No key opens the panel in {0} now.": {
+    "fr": "Aucune touche n'ouvre plus le panneau dans {0}.",
+    "de": "Keine Taste öffnet jetzt das Panel in {0}.",
+    "es": "Ahora ninguna tecla abre el panel en {0}.",
+    "it": "Ora nessun tasto apre il pannello in {0}.",
+    "pt": "Agora nenhuma tecla abre o painel em {0}.",
+    "ru": "Теперь ни одна клавиша не открывает панель в {0}.",
+    "zh-CN": "现在没有按键能在 {0} 中打开面板。"
+  },
+  "Gyro4All settings: {0}": {
+    "fr": "Réglages de Gyro4All : {0}",
+    "de": "Gyro4All-Einstellungen: {0}",
+    "es": "Ajustes de Gyro4All: {0}",
+    "it": "Impostazioni di Gyro4All: {0}",
+    "pt": "Configurações do Gyro4All: {0}",
+    "ru": "Настройки Gyro4All: {0}",
+    "zh-CN": "Gyro4All 设置：{0}"
+  },
+  "Save": {
+    "fr": "Enregistrer",
+    "de": "Speichern",
+    "es": "Guardar",
+    "it": "Salva",
+    "pt": "Salvar",
+    "ru": "Сохранить",
+    "zh-CN": "保存"
+  },
+  "Open the file": {
+    "fr": "Ouvrir le fichier",
+    "de": "Datei öffnen",
+    "es": "Abrir el archivo",
+    "it": "Apri il file",
+    "pt": "Abrir o arquivo",
+    "ru": "Открыть файл",
+    "zh-CN": "打开文件"
+  },
+  "Saved. If the game is running, the settings that say so need a restart.": {
+    "fr": "Enregistré. Si le jeu est lancé, les réglages qui l'indiquent demandent un redémarrage.",
+    "de": "Gespeichert. Läuft das Spiel, brauchen die entsprechend gekennzeichneten Einstellungen einen Neustart.",
+    "es": "Guardado. Si el juego está abierto, los ajustes que lo indican necesitan reiniciarlo.",
+    "it": "Salvato. Se il gioco è in esecuzione, le impostazioni che lo indicano richiedono un riavvio.",
+    "pt": "Salvo. Se o jogo estiver aberto, as configurações que indicam isso precisam de um reinício.",
+    "ru": "Сохранено. Если игра запущена, для настроек с такой пометкой нужен перезапуск.",
+    "zh-CN": "已保存。如果游戏正在运行，注明需要重启的设置要重启后才生效。"
+  },
+  "{0} isn't there yet: Gyro4All creates it the first time the game runs with it.": {
+    "fr": "{0} n'existe pas encore : Gyro4All le crée la première fois que le jeu tourne avec lui.",
+    "de": "{0} gibt es noch nicht: Gyro4All legt es an, wenn das Spiel zum ersten Mal damit läuft.",
+    "es": "{0} aún no existe: Gyro4All lo crea la primera vez que el juego se ejecuta con él.",
+    "it": "{0} non c'è ancora: Gyro4All lo crea la prima volta che il gioco viene avviato con lui.",
+    "pt": "{0} ainda não existe: o Gyro4All o cria na primeira vez que o jogo é executado com ele.",
+    "ru": "{0} ещё нет: Gyro4All создаёт его при первом запуске игры с ним.",
+    "zh-CN": "{0} 尚不存在：游戏首次使用 Gyro4All 运行时会创建它。"
+  },
+  "This game has no profile: it uses the generic camera.": {
+    "fr": "Ce jeu n'a pas de profil : il utilise la caméra générique.",
+    "de": "Dieses Spiel hat kein Profil: Es verwendet die generische Kamera.",
+    "es": "Este juego no tiene perfil: usa la cámara genérica.",
+    "it": "Questo gioco non ha un profilo: usa la visuale generica.",
+    "pt": "Este jogo não tem perfil: usa a câmera genérica.",
+    "ru": "У этой игры нет профиля: используется общая камера.",
+    "zh-CN": "此游戏没有配置文件：使用通用视角。"
+  },
+  "The report is ready": {
+    "fr": "Le rapport est prêt",
+    "de": "Der Bericht ist fertig",
+    "es": "El informe está listo",
+    "it": "La segnalazione è pronta",
+    "pt": "O relatório está pronto",
+    "ru": "Отчёт готов",
+    "zh-CN": "报告已准备好"
+  },
+  "It holds this game's Gyro4All settings, logs and profile. Your Windows user folder was replaced by %USERPROFILE%; the logs still name the game's folder. Look inside before you send it.": {
+    "fr": "Il contient les réglages, journaux et profil Gyro4All de ce jeu. Votre dossier utilisateur Windows a été remplacé par %USERPROFILE% ; les journaux nomment encore le dossier du jeu. Regardez dedans avant de l'envoyer.",
+    "de": "Er enthält die Gyro4All-Einstellungen, Logs und das Profil dieses Spiels. Dein Windows-Benutzerordner wurde durch %USERPROFILE% ersetzt; die Logs nennen noch den Ordner des Spiels. Sieh hinein, bevor du ihn sendest.",
+    "es": "Contiene los ajustes, registros y perfil de Gyro4All de este juego. Tu carpeta de usuario de Windows se ha sustituido por %USERPROFILE%; los registros aún muestran la carpeta del juego. Revísalo antes de enviarlo.",
+    "it": "Contiene le impostazioni, i log e il profilo di Gyro4All di questo gioco. La tua cartella utente di Windows è stata sostituita da %USERPROFILE%; i log indicano ancora la cartella del gioco. Dai un'occhiata prima di inviarla.",
+    "pt": "Ele contém as configurações, os logs e o perfil do Gyro4All deste jogo. Sua pasta de usuário do Windows foi substituída por %USERPROFILE%; os logs ainda mostram a pasta do jogo. Confira antes de enviar.",
+    "ru": "В нём настройки, журналы и профиль Gyro4All для этой игры. Ваша папка пользователя Windows заменена на %USERPROFILE%; в журналах по-прежнему указана папка игры. Просмотрите его перед отправкой.",
+    "zh-CN": "其中包含此游戏的 Gyro4All 设置、日志和配置文件。你的 Windows 用户文件夹已替换为 %USERPROFILE%；日志中仍有游戏的文件夹名称。发送前请先查看内容。"
+  },
+  "Next, a GitHub form opens in your browser, already filled in. Drag the zip into it, add what happens in the game and submit it (needs a GitHub account). Nothing is sent until you do.": {
+    "fr": "Ensuite, un formulaire GitHub déjà rempli s'ouvre dans votre navigateur. Glissez-y le zip, ajoutez ce qui se passe en jeu et envoyez-le (compte GitHub nécessaire). Rien n'est envoyé avant.",
+    "de": "Als Nächstes öffnet sich im Browser ein bereits ausgefülltes GitHub-Formular. Ziehe die Zip-Datei hinein, beschreibe, was im Spiel passiert, und sende es ab (GitHub-Konto nötig). Vorher wird nichts gesendet.",
+    "es": "Ahora se abre en tu navegador un formulario de GitHub ya rellenado. Arrastra el zip, añade qué pasa en el juego y envíalo (necesitas una cuenta de GitHub). No se envía nada hasta que lo hagas.",
+    "it": "Ora si apre nel browser un modulo di GitHub già compilato. Trascina lo zip al suo interno, aggiungi cosa succede nel gioco e invialo (serve un account GitHub). Prima di allora non viene inviato nulla.",
+    "pt": "A seguir, um formulário do GitHub já preenchido abre no navegador. Arraste o zip para ele, acrescente o que acontece no jogo e envie (precisa de uma conta do GitHub). Nada é enviado antes disso.",
+    "ru": "Далее в браузере откроется уже заполненная форма GitHub. Перетащите в неё zip, опишите, что происходит в игре, и отправьте (нужен аккаунт GitHub). До этого ничего не отправляется.",
+    "zh-CN": "接下来，浏览器会打开一个已填好的 GitHub 表单。将 zip 拖入其中，补充游戏中发生的情况并提交（需要 GitHub 账号）。在此之前不会发送任何内容。"
+  },
+  "Open the form and show the zip": {
+    "fr": "Ouvrir le formulaire et montrer le zip",
+    "de": "Formular öffnen und Zip-Datei zeigen",
+    "es": "Abrir el formulario y mostrar el zip",
+    "it": "Apri il modulo e mostra lo zip",
+    "pt": "Abrir o formulário e mostrar o zip",
+    "ru": "Открыть форму и показать zip",
+    "zh-CN": "打开表单并显示 zip"
+  },
+  "Only show the zip": {
+    "fr": "Montrer seulement le zip",
+    "de": "Nur Zip-Datei zeigen",
+    "es": "Solo mostrar el zip",
+    "it": "Mostra solo lo zip",
+    "pt": "Só mostrar o zip",
+    "ru": "Только показать zip",
+    "zh-CN": "仅显示 zip"
+  },
+  "Close": {
+    "fr": "Fermer",
+    "de": "Schließen",
+    "es": "Cerrar",
+    "it": "Chiudi",
+    "pt": "Fechar",
+    "ru": "Закрыть",
+    "zh-CN": "关闭"
+  },
+  "There are no notices.": {
+    "fr": "Il n'y a pas de notifications.",
+    "de": "Es gibt keine Hinweise.",
+    "es": "No hay avisos.",
+    "it": "Non ci sono avvisi.",
+    "pt": "Não há avisos.",
+    "ru": "Уведомлений нет.",
+    "zh-CN": "没有通知。"
+  },
+  "Read more": {
+    "fr": "Lire la suite",
+    "de": "Weiterlesen",
+    "es": "Leer más",
+    "it": "Leggi tutto",
+    "pt": "Ler mais",
+    "ru": "Читать далее",
+    "zh-CN": "阅读更多"
+  },
+  "Could not ask GitHub for the latest version. Check your connection and try again.": {
+    "fr": "Impossible de demander la dernière version à GitHub. Vérifiez votre connexion et réessayez.",
+    "de": "GitHub konnte nicht nach der neuesten Version gefragt werden. Prüfe deine Verbindung und versuche es erneut.",
+    "es": "No se ha podido consultar la última versión en GitHub. Comprueba tu conexión e inténtalo de nuevo.",
+    "it": "Impossibile chiedere a GitHub l'ultima versione. Controlla la connessione e riprova.",
+    "pt": "Não foi possível consultar a versão mais recente no GitHub. Verifique sua conexão e tente de novo.",
+    "ru": "Не удалось узнать последнюю версию на GitHub. Проверьте соединение и попробуйте снова.",
+    "zh-CN": "无法从 GitHub 获取最新版本。请检查网络连接后重试。"
+  },
+  "You have the latest version ({0}).": {
+    "fr": "Vous avez la dernière version ({0}).",
+    "de": "Du hast die neueste Version ({0}).",
+    "es": "Tienes la última versión ({0}).",
+    "it": "Hai l'ultima versione ({0}).",
+    "pt": "Você tem a versão mais recente ({0}).",
+    "ru": "У вас последняя версия ({0}).",
+    "zh-CN": "你已是最新版本（{0}）。"
+  },
+  "Gyro4All {0} is available": {
+    "fr": "Gyro4All {0} est disponible",
+    "de": "Gyro4All {0} ist verfügbar",
+    "es": "Gyro4All {0} está disponible",
+    "it": "Gyro4All {0} è disponibile",
+    "pt": "O Gyro4All {0} está disponível",
+    "ru": "Доступен Gyro4All {0}",
+    "zh-CN": "Gyro4All {0} 已可用"
+  },
+  "The manager downloads it ({0} MB), replaces itself and starts again. Your games change only when you press Update on their page.": {
+    "fr": "Le gestionnaire la télécharge ({0} Mo), se remplace lui-même et redémarre. Vos jeux ne changent que lorsque vous appuyez sur Mettre à jour sur leur page.",
+    "de": "Der Manager lädt es herunter ({0} MB), ersetzt sich selbst und startet neu. Deine Spiele ändern sich erst, wenn du auf ihrer Seite auf Aktualisieren drückst.",
+    "es": "El gestor la descarga ({0} MB), se reemplaza a sí mismo y se reinicia. Tus juegos solo cambian cuando pulsas Actualizar en su página.",
+    "it": "Il gestore lo scarica ({0} MB), sostituisce se stesso e si riavvia. I tuoi giochi cambiano solo quando premi Aggiorna nella loro pagina.",
+    "pt": "O gerenciador o baixa ({0} MB), substitui a si mesmo e reinicia. Seus jogos só mudam quando você pressiona Atualizar na página deles.",
+    "ru": "Менеджер загрузит его ({0} МБ), заменит себя и запустится снова. Ваши игры изменятся, только когда вы нажмёте «Обновить» на их странице.",
+    "zh-CN": "管理器会下载它（{0} MB），替换自身并重新启动。只有在游戏页面上点击“更新”时，游戏才会改变。"
+  },
+  "Update canceled: nothing was changed.": {
+    "fr": "Mise à jour annulée : rien n'a été modifié.",
+    "de": "Update abgebrochen: Es wurde nichts geändert.",
+    "es": "Actualización cancelada: no ha cambiado nada.",
+    "it": "Aggiornamento annullato: non è cambiato nulla.",
+    "pt": "Atualização cancelada: nada foi alterado.",
+    "ru": "Обновление отменено: ничего не изменено.",
+    "zh-CN": "更新已取消：没有任何更改。"
+  },
+  "The update could not be downloaded: {0}": {
+    "fr": "La mise à jour n'a pas pu être téléchargée : {0}",
+    "de": "Das Update konnte nicht heruntergeladen werden: {0}",
+    "es": "No se ha podido descargar la actualización: {0}",
+    "it": "Impossibile scaricare l'aggiornamento: {0}",
+    "pt": "Não foi possível baixar a atualização: {0}",
+    "ru": "Не удалось загрузить обновление: {0}",
+    "zh-CN": "无法下载更新：{0}"
+  },
+  "Windows refused the change": {
+    "fr": "Windows a refusé la modification",
+    "de": "Windows hat die Änderung verweigert",
+    "es": "Windows ha rechazado el cambio",
+    "it": "Windows ha rifiutato la modifica",
+    "pt": "O Windows recusou a alteração",
+    "ru": "Windows отклонила изменение",
+    "zh-CN": "Windows 拒绝了更改"
+  },
+  "Restart the manager as administrator": {
+    "fr": "Redémarrer le gestionnaire en tant qu'administrateur",
+    "de": "Manager als Administrator neu starten",
+    "es": "Reiniciar el gestor como administrador",
+    "it": "Riavvia il gestore come amministratore",
+    "pt": "Reiniciar o gerenciador como administrador",
+    "ru": "Перезапустить менеджер от имени администратора",
+    "zh-CN": "以管理员身份重启管理器"
+  },
+  "The manager's settings could not be saved: {0}": {
+    "fr": "Les réglages du gestionnaire n'ont pas pu être enregistrés : {0}",
+    "de": "Die Einstellungen des Managers konnten nicht gespeichert werden: {0}",
+    "es": "No se han podido guardar los ajustes del gestor: {0}",
+    "it": "Impossibile salvare le impostazioni del gestore: {0}",
+    "pt": "Não foi possível salvar as configurações do gerenciador: {0}",
+    "ru": "Не удалось сохранить настройки менеджера: {0}",
+    "zh-CN": "无法保存管理器的设置：{0}"
+  },
+  "Choose the game's exe": {
+    "fr": "Choisissez l'exe du jeu",
+    "de": "Exe des Spiels wählen",
+    "es": "Elige el exe del juego",
+    "it": "Scegli l'exe del gioco",
+    "pt": "Escolha o exe do jogo",
+    "ru": "Выберите exe игры",
+    "zh-CN": "选择游戏的 exe"
+  },
+  "Programs": {
+    "fr": "Programmes",
+    "de": "Programme",
+    "es": "Programas",
+    "it": "Programmi",
+    "pt": "Programas",
+    "ru": "Программы",
+    "zh-CN": "程序"
+  },
+  "Choose a folder": {
+    "fr": "Choisissez un dossier",
+    "de": "Ordner wählen",
+    "es": "Elige una carpeta",
+    "it": "Scegli una cartella",
+    "pt": "Escolha uma pasta",
+    "ru": "Выберите папку",
+    "zh-CN": "选择文件夹"
+  },
+  "Could not open {0}: {1}": {
+    "fr": "Impossible d'ouvrir {0} : {1}",
+    "de": "{0} konnte nicht geöffnet werden: {1}",
+    "es": "No se ha podido abrir {0}: {1}",
+    "it": "Impossibile aprire {0}: {1}",
+    "pt": "Não foi possível abrir {0}: {1}",
+    "ru": "Не удалось открыть {0}: {1}",
+    "zh-CN": "无法打开 {0}：{1}"
+  },
+  "Reset {0}": {
+    "fr": "Réinitialiser {0}",
+    "de": "{0} zurücksetzen",
+    "es": "Restablecer {0}",
+    "it": "Ripristina {0}",
+    "pt": "Redefinir {0}",
+    "ru": "Сбросить: {0}",
+    "zh-CN": "重置 {0}"
+  },
+  "Back to the default": {
+    "fr": "Revenir à la valeur par défaut",
+    "de": "Zurück zum Standard",
+    "es": "Volver al valor predeterminado",
+    "it": "Torna al valore predefinito",
+    "pt": "Voltar ao padrão",
+    "ru": "Вернуть значение по умолчанию",
+    "zh-CN": "恢复默认值"
+  },
+  "Set by this game's profile: change it there (Profile button).": {
+    "fr": "Défini par le profil de ce jeu : modifiez-le là (bouton Profil).",
+    "de": "Vom Profil dieses Spiels gesetzt: dort ändern (Schaltfläche Profil).",
+    "es": "Lo fija el perfil de este juego: cámbialo ahí (botón Perfil).",
+    "it": "Impostato dal profilo di questo gioco: modificalo lì (pulsante Profilo).",
+    "pt": "Definido pelo perfil deste jogo: altere-o lá (botão Perfil).",
+    "ru": "Задано профилем этой игры: измените там (кнопка «Профиль»).",
+    "zh-CN": "由此游戏的配置文件设定：请在那里更改（“配置文件”按钮）。"
+  },
+  "On": {
+    "fr": "Activé",
+    "de": "An",
+    "es": "Activado",
+    "it": "Attivato",
+    "pt": "Ligado",
+    "ru": "Вкл.",
+    "zh-CN": "开"
+  },
+  "Off": {
+    "fr": "Désactivé",
+    "de": "Aus",
+    "es": "Desactivado",
+    "it": "Disattivato",
+    "pt": "Desligado",
+    "ru": "Выкл.",
+    "zh-CN": "关"
+  },
+  "(none)": {
+    "fr": "(aucun)",
+    "de": "(keine)",
+    "es": "(ninguno)",
+    "it": "(nessuno)",
+    "pt": "(nenhum)",
+    "ru": "(нет)",
+    "zh-CN": "（无）"
+  },
+  "(needs a button)": {
+    "fr": "(nécessite un bouton)",
+    "de": "(braucht eine Taste)",
+    "es": "(necesita un botón)",
+    "it": "(serve un pulsante)",
+    "pt": "(precisa de um botão)",
+    "ru": "(нужна кнопка)",
+    "zh-CN": "（需要指定按键）"
+  },
+  "Hold": {
+    "fr": "Maintenir",
+    "de": "Halten",
+    "es": "Mantener",
+    "it": "Tieni premuto",
+    "pt": "Segurar",
+    "ru": "Удерживать",
+    "zh-CN": "按住"
+  },
+  "Toggle": {
+    "fr": "Basculer",
+    "de": "Umschalten",
+    "es": "Alternar",
+    "it": "Alterna",
+    "pt": "Alternar",
+    "ru": "Переключать",
+    "zh-CN": "切换"
+  },
+  "Restart the game to apply.": {
+    "fr": "Redémarrez le jeu pour l'appliquer.",
+    "de": "Zum Übernehmen das Spiel neu starten.",
+    "es": "Reinicia el juego para aplicarlo.",
+    "it": "Riavvia il gioco per applicarlo.",
+    "pt": "Reinicie o jogo para aplicar.",
+    "ru": "Перезапустите игру, чтобы применить.",
+    "zh-CN": "重启游戏后生效。"
+  },
+  "Extra sensitivity tab in the in-game panel. It needs both its button and its mode.": {
+    "fr": "Onglet de sensibilité supplémentaire dans le panneau en jeu. Il lui faut son bouton et son mode.",
+    "de": "Zusätzlicher Empfindlichkeits-Tab im Panel im Spiel. Er braucht seine Taste und seinen Modus.",
+    "es": "Pestaña de sensibilidad adicional en el panel del juego. Necesita su botón y su modo.",
+    "it": "Scheda di sensibilità aggiuntiva nel pannello in gioco. Servono sia il pulsante sia la modalità.",
+    "pt": "Aba de sensibilidade extra no painel do jogo. Precisa do botão e do modo.",
+    "ru": "Дополнительная вкладка чувствительности в панели в игре. Нужны и кнопка, и режим.",
+    "zh-CN": "游戏内面板中的额外灵敏度选项卡。需要同时设置按键和模式。"
+  },
+  "Buttons": {
+    "fr": "Boutons",
+    "de": "Tasten",
+    "es": "Botones",
+    "it": "Pulsanti",
+    "pt": "Botões",
+    "ru": "Кнопки",
+    "zh-CN": "按键"
+  },
+  "Held for the time below, they stop the gyro until released (a weapon wheel). Separated by commas, e.g. Triangle or RB,LB.": {
+    "fr": "Maintenus pendant la durée ci-dessous, ils arrêtent le gyro jusqu'à leur relâchement (une roue d'armes). Séparés par des virgules, ex. Triangle ou RB,LB.",
+    "de": "Für die Zeit unten gehalten, stoppen sie das Gyro bis zum Loslassen (ein Waffenrad). Durch Kommas getrennt, z. B. Triangle oder RB,LB.",
+    "es": "Mantenidos durante el tiempo de abajo, detienen el giroscopio hasta que los sueltes (una rueda de armas). Separados por comas, p. ej., Triangle o RB,LB.",
+    "it": "Tenuti premuti per il tempo qui sotto, fermano il giroscopio fino al rilascio (una ruota delle armi). Separati da virgole, es. Triangle o RB,LB.",
+    "pt": "Segurados pelo tempo abaixo, param o giroscópio até serem soltos (uma roda de armas). Separados por vírgula, ex.: Triangle ou RB,LB.",
+    "ru": "При удержании в течение времени ниже останавливают гироскоп до отпускания (колесо оружия). Через запятую, напр. Triangle или RB,LB.",
+    "zh-CN": "按住达到下方时间后，陀螺仪会停止，直到松开（例如武器轮盘）。用逗号分隔，例如 Triangle 或 RB,LB。"
+  },
+  "Gyro off while held": {
+    "fr": "Gyro coupé pendant l'appui",
+    "de": "Gyro aus, solange gehalten",
+    "es": "Giroscopio desactivado al mantener",
+    "it": "Giroscopio disattivato tenendo premuto",
+    "pt": "Giroscópio desligado ao segurar",
+    "ru": "Гироскоп выключен при удержании",
+    "zh-CN": "按住时关闭陀螺仪"
+  },
+  "Hold time (ms)": {
+    "fr": "Durée d'appui (ms)",
+    "de": "Haltezeit (ms)",
+    "es": "Tiempo de pulsación (ms)",
+    "it": "Tempo di pressione (ms)",
+    "pt": "Tempo de pressão (ms)",
+    "ru": "Время удержания (мс)",
+    "zh-CN": "按住时间（毫秒）"
+  },
+  "How long a button must be held before the gyro stops. 0 = at once.": {
+    "fr": "Durée pendant laquelle un bouton doit être maintenu avant que le gyro s'arrête. 0 = aussitôt.",
+    "de": "Wie lange eine Taste gehalten werden muss, bevor das Gyro stoppt. 0 = sofort.",
+    "es": "Cuánto hay que mantener un botón antes de que el giroscopio se detenga. 0 = al instante.",
+    "it": "Per quanto tempo tenere premuto un pulsante prima che il giroscopio si fermi. 0 = subito.",
+    "pt": "Por quanto tempo um botão deve ser segurado antes de o giroscópio parar. 0 = na hora.",
+    "ru": "Сколько нужно удерживать кнопку, чтобы гироскоп остановился. 0 = сразу.",
+    "zh-CN": "按键需按住多久陀螺仪才会停止。0 = 立即。"
+  },
+  "XInput controller emulation": {
+    "fr": "Émulation de manette XInput",
+    "de": "XInput-Controller-Emulation",
+    "es": "Emulación de mando XInput",
+    "it": "Emulazione controller XInput",
+    "pt": "Emulação de controle XInput",
+    "ru": "Эмуляция контроллера XInput",
+    "zh-CN": "XInput 手柄模拟"
+  },
+  "Show a non-Xbox controller to the game as an Xbox one. Auto: only when the game doesn't read the controller itself.": {
+    "fr": "Présente au jeu une manette non Xbox comme une manette Xbox. Auto : seulement si le jeu ne lit pas la manette lui-même.",
+    "de": "Zeigt dem Spiel einen Nicht-Xbox-Controller als Xbox-Controller. Auto: nur wenn das Spiel den Controller nicht selbst liest.",
+    "es": "Muestra al juego un mando que no es de Xbox como uno de Xbox. Auto: solo si el juego no lee el mando por sí mismo.",
+    "it": "Mostra al gioco un controller non Xbox come uno Xbox. Auto: solo se il gioco non legge il controller da sé.",
+    "pt": "Mostra ao jogo um controle que não é Xbox como um de Xbox. Auto: só quando o jogo não lê o controle sozinho.",
+    "ru": "Показывать игре контроллер не Xbox как контроллер Xbox. Авто: только если игра сама не читает контроллер.",
+    "zh-CN": "让游戏把非 Xbox 手柄识别为 Xbox 手柄。自动：仅当游戏自身不读取手柄时。"
+  },
+  "Controller emulation": {
+    "fr": "Émulation de manette",
+    "de": "Controller-Emulation",
+    "es": "Emulación de mando",
+    "it": "Emulazione del controller",
+    "pt": "Emulação de controle",
+    "ru": "Эмуляция контроллера",
+    "zh-CN": "手柄模拟"
+  },
+  "Auto": {
+    "fr": "Auto",
+    "de": "Auto",
+    "es": "Auto",
+    "it": "Auto",
+    "pt": "Auto",
+    "ru": "Авто",
+    "zh-CN": "自动"
+  },
+  "Always": {
+    "fr": "Toujours",
+    "de": "Immer",
+    "es": "Siempre",
+    "it": "Sempre",
+    "pt": "Sempre",
+    "ru": "Всегда",
+    "zh-CN": "始终"
+  },
+  "Swap A/B and X/Y (Nintendo layout)": {
+    "fr": "Inverser A/B et X/Y (disposition Nintendo)",
+    "de": "A/B und X/Y tauschen (Nintendo-Layout)",
+    "es": "Intercambiar A/B y X/Y (distribución Nintendo)",
+    "it": "Scambia A/B e X/Y (layout Nintendo)",
+    "pt": "Trocar A/B e X/Y (layout Nintendo)",
+    "ru": "Поменять A/B и X/Y (раскладка Nintendo)",
+    "zh-CN": "交换 A/B 和 X/Y（任天堂布局）"
+  },
+  "Face buttons by label, not by position.": {
+    "fr": "Boutons de façade selon leur nom, pas leur position.",
+    "de": "Aktionstasten nach Beschriftung, nicht nach Position.",
+    "es": "Botones frontales por su letra, no por su posición.",
+    "it": "Pulsanti frontali per etichetta, non per posizione.",
+    "pt": "Botões frontais pela letra, não pela posição.",
+    "ru": "Основные кнопки по надписи, а не по расположению.",
+    "zh-CN": "按字母而不是按位置对应按键。"
+  },
+  "Touchpad click also presses View (Back)": {
+    "fr": "Le clic du pavé tactile appuie aussi sur View (Back)",
+    "de": "Touchpad-Klick drückt auch View (Back)",
+    "es": "El clic del panel táctil también pulsa View (Back)",
+    "it": "Il clic del touchpad preme anche View (Back)",
+    "pt": "O clique do touchpad também aperta View (Back)",
+    "ru": "Нажатие тачпада также нажимает View (Back)",
+    "zh-CN": "按下触摸板时同时按下 View (Back)"
+  },
+  "The DualSense touchpad click acts as the Create / View button.": {
+    "fr": "Le clic du pavé tactile de la DualSense agit comme le bouton Create / View.",
+    "de": "Der Touchpad-Klick des DualSense wirkt als Create-/View-Taste.",
+    "es": "El clic del panel táctil del DualSense actúa como el botón Create / View.",
+    "it": "Il clic del touchpad del DualSense funziona come il pulsante Create / View.",
+    "pt": "O clique do touchpad do DualSense funciona como o botão Create / View.",
+    "ru": "Нажатие тачпада DualSense работает как кнопка Create / View.",
+    "zh-CN": "按下 DualSense 的触摸板相当于按下 Create / View 键。"
+  },
+  "Show the DualSense to the game as a DualShock 4": {
+    "fr": "Présenter la DualSense au jeu comme une DualShock 4",
+    "de": "DualSense dem Spiel als DualShock 4 zeigen",
+    "es": "Mostrar el DualSense al juego como un DualShock 4",
+    "it": "Mostra il DualSense al gioco come un DualShock 4",
+    "pt": "Mostrar o DualSense ao jogo como um DualShock 4",
+    "ru": "Показывать игре DualSense как DualShock 4",
+    "zh-CN": "让游戏把 DualSense 识别为 DualShock 4"
+  },
+  "For games that support the DualShock 4 but not the DualSense.": {
+    "fr": "Pour les jeux qui gèrent la DualShock 4 mais pas la DualSense.",
+    "de": "Für Spiele, die den DualShock 4 unterstützen, aber nicht den DualSense.",
+    "es": "Para juegos que admiten el DualShock 4 pero no el DualSense.",
+    "it": "Per i giochi che supportano il DualShock 4 ma non il DualSense.",
+    "pt": "Para jogos que suportam o DualShock 4 mas não o DualSense.",
+    "ru": "Для игр, которые поддерживают DualShock 4, но не DualSense.",
+    "zh-CN": "适用于支持 DualShock 4 但不支持 DualSense 的游戏。"
+  },
+  "Flick stick with the game's own PlayStation support": {
+    "fr": "Flick stick avec la prise en charge PlayStation du jeu",
+    "de": "Flick Stick mit der eigenen PlayStation-Unterstützung des Spiels",
+    "es": "Flick stick con el soporte de PlayStation propio del juego",
+    "it": "Flick stick con il supporto PlayStation del gioco",
+    "pt": "Flick stick com o suporte a PlayStation do próprio jogo",
+    "ru": "Flick Stick с собственной поддержкой PlayStation в игре",
+    "zh-CN": "在游戏自带的 PlayStation 手柄支持下使用 Flick Stick"
+  },
+  "Flick stick also in games that read the PlayStation controller themselves, keeping their PlayStation icons.": {
+    "fr": "Flick stick aussi dans les jeux qui lisent eux-mêmes la manette PlayStation, en gardant leurs icônes PlayStation.",
+    "de": "Flick Stick auch in Spielen, die den PlayStation-Controller selbst lesen, mit ihren PlayStation-Symbolen.",
+    "es": "Flick stick también en juegos que leen por sí mismos el mando de PlayStation, manteniendo sus iconos de PlayStation.",
+    "it": "Flick stick anche nei giochi che leggono da sé il controller PlayStation, mantenendo le icone PlayStation.",
+    "pt": "Flick stick também em jogos que leem sozinhos o controle de PlayStation, mantendo os ícones de PlayStation.",
+    "ru": "Flick Stick и в играх, которые сами читают контроллер PlayStation, с сохранением значков PlayStation.",
+    "zh-CN": "在自行读取 PlayStation 手柄的游戏中也可使用 Flick Stick，并保留 PlayStation 图标。"
+  },
+  "Flick stick": {
+    "fr": "Flick stick",
+    "de": "Flick Stick",
+    "es": "Flick stick",
+    "it": "Flick stick",
+    "pt": "Flick stick",
+    "ru": "Flick Stick",
+    "zh-CN": "Flick Stick"
+  },
+  "The right stick turns the camera through Gyro4All": {
+    "fr": "Le stick droit tourne la caméra via Gyro4All",
+    "de": "Der rechte Stick dreht die Kamera über Gyro4All",
+    "es": "El stick derecho gira la cámara a través de Gyro4All",
+    "it": "Lo stick destro gira la visuale tramite Gyro4All",
+    "pt": "O stick direito gira a câmera pelo Gyro4All",
+    "ru": "Правый стик поворачивает камеру через Gyro4All",
+    "zh-CN": "右摇杆通过 Gyro4All 转动视角"
+  },
+  "For games whose right-stick turn is too slow even at full deflection.": {
+    "fr": "Pour les jeux où le stick droit tourne trop lentement même à fond.",
+    "de": "Für Spiele, in denen der rechte Stick selbst voll ausgelenkt zu langsam dreht.",
+    "es": "Para juegos en los que el stick derecho gira demasiado lento incluso a fondo.",
+    "it": "Per i giochi in cui lo stick destro gira troppo lentamente anche a fondo corsa.",
+    "pt": "Para jogos em que o stick direito gira devagar demais mesmo no máximo.",
+    "ru": "Для игр, где правый стик поворачивает слишком медленно даже при полном отклонении.",
+    "zh-CN": "适用于右摇杆推到底仍转动太慢的游戏。"
+  },
+  "Stick camera": {
+    "fr": "Caméra au stick",
+    "de": "Stick-Kamera",
+    "es": "Cámara con stick",
+    "it": "Visuale con lo stick",
+    "pt": "Câmera pelo stick",
+    "ru": "Камера на стике",
+    "zh-CN": "摇杆视角"
+  },
+  "Speed, sideways (degrees/s)": {
+    "fr": "Vitesse horizontale (degrés/s)",
+    "de": "Geschwindigkeit, seitwärts (Grad/s)",
+    "es": "Velocidad horizontal (grados/s)",
+    "it": "Velocità orizzontale (gradi/s)",
+    "pt": "Velocidade horizontal (graus/s)",
+    "ru": "Скорость по горизонтали (градусы/с)",
+    "zh-CN": "水平速度（度/秒）"
+  },
+  "Speed, up and down (degrees/s)": {
+    "fr": "Vitesse verticale (degrés/s)",
+    "de": "Geschwindigkeit, auf und ab (Grad/s)",
+    "es": "Velocidad vertical (grados/s)",
+    "it": "Velocità verticale (gradi/s)",
+    "pt": "Velocidade vertical (graus/s)",
+    "ru": "Скорость по вертикали (градусы/с)",
+    "zh-CN": "垂直速度（度/秒）"
+  },
+  "Deadzone (%)": {
+    "fr": "Zone morte (%)",
+    "de": "Totzone (%)",
+    "es": "Zona muerta (%)",
+    "it": "Zona morta (%)",
+    "pt": "Zona morta (%)",
+    "ru": "Мёртвая зона (%)",
+    "zh-CN": "死区（%）"
+  },
+  "Response curve": {
+    "fr": "Courbe de réponse",
+    "de": "Reaktionskurve",
+    "es": "Curva de respuesta",
+    "it": "Curva di risposta",
+    "pt": "Curva de resposta",
+    "ru": "Кривая отклика",
+    "zh-CN": "响应曲线"
+  },
+  "1 = linear, higher = finer near the centre.": {
+    "fr": "1 = linéaire, plus haut = plus fin près du centre.",
+    "de": "1 = linear, höher = feiner nahe der Mitte.",
+    "es": "1 = lineal, más alto = más fino cerca del centro.",
+    "it": "1 = lineare, più alto = più fine vicino al centro.",
+    "pt": "1 = linear, mais alto = mais fino perto do centro.",
+    "ru": "1 = линейная, больше = точнее у центра.",
+    "zh-CN": "1 = 线性，越高则中心附近越精细。"
+  },
+  "Edge (%)": {
+    "fr": "Bord (%)",
+    "de": "Rand (%)",
+    "es": "Borde (%)",
+    "it": "Bordo (%)",
+    "pt": "Borda (%)",
+    "ru": "Край (%)",
+    "zh-CN": "边缘（%）"
+  },
+  "Past this deflection the speed goes up to the edge speed.": {
+    "fr": "Au-delà de cette inclinaison, la vitesse monte jusqu'à celle du bord.",
+    "de": "Ab dieser Auslenkung steigt die Geschwindigkeit bis zur Randgeschwindigkeit.",
+    "es": "A partir de esta inclinación, la velocidad sube hasta la del borde.",
+    "it": "Oltre questa inclinazione la velocità sale fino a quella al bordo.",
+    "pt": "A partir desta inclinação, a velocidade sobe até a da borda.",
+    "ru": "За этим отклонением скорость растёт до скорости на краю.",
+    "zh-CN": "超过此推动幅度后，速度会升至边缘速度。"
+  },
+  "Edge speed (degrees/s)": {
+    "fr": "Vitesse au bord (degrés/s)",
+    "de": "Randgeschwindigkeit (Grad/s)",
+    "es": "Velocidad en el borde (grados/s)",
+    "it": "Velocità al bordo (gradi/s)",
+    "pt": "Velocidade na borda (graus/s)",
+    "ru": "Скорость на краю (градусы/с)",
+    "zh-CN": "边缘速度（度/秒）"
+  },
+  "Edge ramp (ms)": {
+    "fr": "Montée au bord (ms)",
+    "de": "Rand-Anstieg (ms)",
+    "es": "Rampa en el borde (ms)",
+    "it": "Rampa al bordo (ms)",
+    "pt": "Rampa na borda (ms)",
+    "ru": "Разгон на краю (мс)",
+    "zh-CN": "边缘加速时间（毫秒）"
+  },
+  "How long the speed takes to reach the edge speed.": {
+    "fr": "Temps que met la vitesse à atteindre celle du bord.",
+    "de": "Wie lange es dauert, bis die Randgeschwindigkeit erreicht ist.",
+    "es": "Cuánto tarda la velocidad en llegar a la del borde.",
+    "it": "Quanto impiega la velocità a raggiungere quella al bordo.",
+    "pt": "Quanto tempo a velocidade leva para chegar à da borda.",
+    "ru": "За какое время скорость достигает скорости на краю.",
+    "zh-CN": "达到边缘速度所需的时间。"
+  },
+  "Invert up and down": {
+    "fr": "Inverser haut et bas",
+    "de": "Auf und ab invertieren",
+    "es": "Invertir arriba y abajo",
+    "it": "Inverti su e giù",
+    "pt": "Inverter cima e baixo",
+    "ru": "Инвертировать верх и низ",
+    "zh-CN": "上下反转"
+  },
+  "Pass buttons": {
+    "fr": "Boutons qui rendent le stick",
+    "de": "Tasten, die den Stick freigeben",
+    "es": "Botones que devuelven el stick",
+    "it": "Pulsanti che restituiscono lo stick",
+    "pt": "Botões que devolvem o stick",
+    "ru": "Кнопки, возвращающие стик",
+    "zh-CN": "交还摇杆的按键"
+  },
+  "Held, they give the right stick back to the game (weapon wheels). Separated by commas, e.g. RB,LB.": {
+    "fr": "Maintenus, ils rendent le stick droit au jeu (roues d'armes). Séparés par des virgules, ex. RB,LB.",
+    "de": "Gehalten geben sie den rechten Stick an das Spiel zurück (Waffenräder). Durch Kommas getrennt, z. B. RB,LB.",
+    "es": "Mantenidos, devuelven el stick derecho al juego (ruedas de armas). Separados por comas, p. ej., RB,LB.",
+    "it": "Tenuti premuti, restituiscono lo stick destro al gioco (ruote delle armi). Separati da virgole, es. RB,LB.",
+    "pt": "Segurados, devolvem o stick direito ao jogo (rodas de armas). Separados por vírgula, ex.: RB,LB.",
+    "ru": "При удержании возвращают правый стик игре (колесо оружия). Через запятую, напр. RB,LB.",
+    "zh-CN": "按住时将右摇杆交还给游戏（武器轮盘）。用逗号分隔，例如 RB,LB。"
+  },
+  "Stick fallback": {
+    "fr": "Repli sur le stick",
+    "de": "Stick-Ersatz",
+    "es": "Respaldo por stick",
+    "it": "Ripiego sullo stick",
+    "pt": "Alternativa pelo stick",
+    "ru": "Резервный режим через стик",
+    "zh-CN": "摇杆备用方案"
+  },
+  "When the game undoes Gyro4All's camera turns, or its camera wasn't found, the gyro goes to the game as right-stick input.": {
+    "fr": "Quand le jeu annule les rotations de caméra de Gyro4All, ou que sa caméra n'a pas été trouvée, le gyro est envoyé au jeu comme stick droit.",
+    "de": "Wenn das Spiel die Kameradrehungen von Gyro4All rückgängig macht oder seine Kamera nicht gefunden wurde, geht das Gyro als rechter Stick an das Spiel.",
+    "es": "Si el juego deshace los giros de cámara de Gyro4All, o no se encontró su cámara, el giroscopio llega al juego como stick derecho.",
+    "it": "Quando il gioco annulla le rotazioni di Gyro4All, o la sua visuale non è stata trovata, il giroscopio arriva al gioco come stick destro.",
+    "pt": "Quando o jogo desfaz os giros de câmera do Gyro4All, ou a câmera não foi encontrada, o giroscópio vai para o jogo como stick direito.",
+    "ru": "Если игра отменяет повороты камеры Gyro4All или её камера не найдена, гироскоп передаётся игре как правый стик.",
+    "zh-CN": "当游戏撤销 Gyro4All 的视角转动，或未找到其视角时，陀螺仪会作为右摇杆输入传给游戏。"
+  },
+  "Unzoomed FOV (horizontal degrees)": {
+    "fr": "FOV sans zoom (degrés horizontaux)",
+    "de": "FOV ohne Zoom (horizontale Grad)",
+    "es": "FOV sin zoom (grados horizontales)",
+    "it": "FOV senza zoom (gradi orizzontali)",
+    "pt": "FOV sem zoom (graus horizontais)",
+    "ru": "FOV без зума (градусы по горизонтали)",
+    "zh-CN": "未缩放时的 FOV（水平角度）"
+  },
+  "The game's field of view when not aiming. 0 = the game's own value where Gyro4All reads it, else 90.": {
+    "fr": "Le champ de vision du jeu sans viser. 0 = la valeur du jeu là où Gyro4All la lit, sinon 90.",
+    "de": "Das Sichtfeld des Spiels ohne Zielen. 0 = der Wert des Spiels, wo Gyro4All ihn liest, sonst 90.",
+    "es": "El campo de visión del juego sin apuntar. 0 = el valor del propio juego donde Gyro4All lo lee; si no, 90.",
+    "it": "Il campo visivo del gioco quando non miri. 0 = il valore del gioco dove Gyro4All lo legge, altrimenti 90.",
+    "pt": "O campo de visão do jogo sem mirar. 0 = o valor do próprio jogo onde o Gyro4All o lê, senão 90.",
+    "ru": "Поле зрения игры без прицеливания. 0 = значение самой игры там, где Gyro4All его читает, иначе 90.",
+    "zh-CN": "未瞄准时游戏的视野。0 = 在 Gyro4All 能读取时使用游戏自身的值，否则为 90。"
+  },
+  "Zoom compensation (needs \"Adapt to Zoom\" on in the in-game panel)": {
+    "fr": "Compensation du zoom (nécessite \"Adapter au zoom\" activé dans le panneau en jeu)",
+    "de": "Zoom-Ausgleich (braucht \"An Zoom anpassen\" im Panel im Spiel)",
+    "es": "Compensación del zoom (necesita \"Adaptar al zoom\" activado en el panel del juego)",
+    "it": "Compensazione dello zoom (richiede \"Adatta allo zoom\" attivo nel pannello in gioco)",
+    "pt": "Compensação de zoom (precisa de \"Adaptar ao zoom\" ligado no painel do jogo)",
+    "ru": "Компенсация зума (нужно включить «Адаптация к зуму» в панели в игре)",
+    "zh-CN": "缩放补偿（需要在游戏内面板中开启“适应缩放”）"
+  },
+  "Strength (%)": {
+    "fr": "Intensité (%)",
+    "de": "Stärke (%)",
+    "es": "Intensidad (%)",
+    "it": "Intensità (%)",
+    "pt": "Intensidade (%)",
+    "ru": "Сила (%)",
+    "zh-CN": "强度（%）"
+  },
+  "100 = a zoom moves the view on screen as fast as unzoomed play. Lower keeps zoomed views faster. 0 = no effect.": {
+    "fr": "100 = avec zoom, la vue se déplace à l'écran aussi vite que sans zoom. Plus bas, elle reste plus rapide avec zoom. 0 = aucun effet.",
+    "de": "100 = mit Zoom bewegt sich das Bild so schnell wie ohne. Niedriger bleibt es mit Zoom schneller. 0 = keine Wirkung.",
+    "es": "100 = con zoom, la imagen se mueve en pantalla tan rápido como sin zoom. Más bajo, más rápido con zoom. 0 = sin efecto.",
+    "it": "100 = con lo zoom la visuale si muove sullo schermo veloce come senza. Più basso, resta più veloce con lo zoom. 0 = nessun effetto.",
+    "pt": "100 = com zoom, a imagem se move na tela tão rápido quanto sem zoom. Mais baixo, fica mais rápida com zoom. 0 = sem efeito.",
+    "ru": "100 = с зумом изображение движется по экрану так же быстро, как без него. Меньше — с зумом быстрее. 0 = без эффекта.",
+    "zh-CN": "100 = 缩放时画面移动速度与未缩放时相同。数值越低，缩放时越快。0 = 无效果。"
+  },
+  "FOV source": {
+    "fr": "Source du FOV",
+    "de": "FOV-Quelle",
+    "es": "Origen del FOV",
+    "it": "Origine del FOV",
+    "pt": "Origem do FOV",
+    "ru": "Источник FOV",
+    "zh-CN": "FOV 来源"
+  },
+  "Manual: for games whose field of view Gyro4All can't read, or that doesn't follow their scopes.": {
+    "fr": "Manuel : pour les jeux dont Gyro4All ne peut pas lire le champ de vision, ou dont il ne suit pas les lunettes.",
+    "de": "Manuell: für Spiele, deren Sichtfeld Gyro4All nicht lesen kann oder bei denen es den Zielfernrohren nicht folgt.",
+    "es": "Manual: para juegos cuyo campo de visión Gyro4All no puede leer, o que no cambia con sus miras.",
+    "it": "Manuale: per i giochi di cui Gyro4All non può leggere il campo visivo, o in cui non segue i mirini.",
+    "pt": "Manual: para jogos cujo campo de visão o Gyro4All não consegue ler, ou que não acompanha as miras.",
+    "ru": "Вручную: для игр, поле зрения которых Gyro4All не может прочитать или где оно не следует за прицелами.",
+    "zh-CN": "手动：适用于 Gyro4All 无法读取视野，或视野不随瞄准镜变化的游戏。"
+  },
+  "Auto (the game's FOV)": {
+    "fr": "Auto (le FOV du jeu)",
+    "de": "Auto (das FOV des Spiels)",
+    "es": "Auto (el FOV del juego)",
+    "it": "Auto (il FOV del gioco)",
+    "pt": "Auto (o FOV do jogo)",
+    "ru": "Авто (FOV игры)",
+    "zh-CN": "自动（游戏的 FOV）"
+  },
+  "Manual (levels for aim buttons below)": {
+    "fr": "Manuel (niveaux pour les boutons de visée ci-dessous)",
+    "de": "Manuell (Stufen für die Ziel-Tasten unten)",
+    "es": "Manual (niveles para los botones de apuntar de abajo)",
+    "it": "Manuale (livelli per i pulsanti di mira qui sotto)",
+    "pt": "Manual (níveis para os botões de mirar abaixo)",
+    "ru": "Вручную (уровни для кнопок прицеливания ниже)",
+    "zh-CN": "手动（下方瞄准按键的级别）"
+  },
+  "Aim button": {
+    "fr": "Bouton de visée",
+    "de": "Ziel-Taste",
+    "es": "Botón de apuntar",
+    "it": "Pulsante di mira",
+    "pt": "Botão de mirar",
+    "ru": "Кнопка прицеливания",
+    "zh-CN": "瞄准按键"
+  },
+  "Manual zoom: selects the first zoom level.": {
+    "fr": "Zoom manuel : sélectionne le premier niveau de zoom.",
+    "de": "Manueller Zoom: wählt die erste Zoomstufe.",
+    "es": "Zoom manual: selecciona el primer nivel de zoom.",
+    "it": "Zoom manuale: seleziona il primo livello di zoom.",
+    "pt": "Zoom manual: seleciona o primeiro nível de zoom.",
+    "ru": "Ручной зум: выбирает первый уровень зума.",
+    "zh-CN": "手动缩放：选择第一个缩放级别。"
+  },
+  "Aim mode": {
+    "fr": "Mode de visée",
+    "de": "Zielmodus",
+    "es": "Modo de apuntado",
+    "it": "Modalità di mira",
+    "pt": "Modo de mira",
+    "ru": "Режим прицеливания",
+    "zh-CN": "瞄准模式"
+  },
+  "Next zoom level": {
+    "fr": "Niveau de zoom suivant",
+    "de": "Nächste Zoomstufe",
+    "es": "Siguiente nivel de zoom",
+    "it": "Livello di zoom successivo",
+    "pt": "Próximo nível de zoom",
+    "ru": "Следующий уровень зума",
+    "zh-CN": "下一个缩放级别"
+  },
+  "While aiming, each press goes to the next level, and back to the first after the last.": {
+    "fr": "En visant, chaque appui passe au niveau suivant, puis revient au premier après le dernier.",
+    "de": "Beim Zielen geht jedes Drücken zur nächsten Stufe und nach der letzten zurück zur ersten.",
+    "es": "Mientras apuntas, cada pulsación pasa al siguiente nivel, y tras el último vuelve al primero.",
+    "it": "Mentre miri, ogni pressione passa al livello successivo e, dopo l'ultimo, torna al primo.",
+    "pt": "Ao mirar, cada toque passa para o próximo nível e, depois do último, volta ao primeiro.",
+    "ru": "При прицеливании каждое нажатие переходит к следующему уровню, а после последнего — к первому.",
+    "zh-CN": "瞄准时，每按一次切换到下一级别，最后一级之后回到第一级。"
+  },
+  "Zoom levels (horizontal degrees)": {
+    "fr": "Niveaux de zoom (degrés horizontaux)",
+    "de": "Zoomstufen (horizontale Grad)",
+    "es": "Niveles de zoom (grados horizontales)",
+    "it": "Livelli di zoom (gradi orizzontali)",
+    "pt": "Níveis de zoom (graus horizontais)",
+    "ru": "Уровни зума (градусы по горизонтали)",
+    "zh-CN": "缩放级别（水平角度）"
+  },
+  "The field of view of each level, the aim first. Separated by commas, e.g. 55,30,15.": {
+    "fr": "Le champ de vision de chaque niveau, la visée d'abord. Séparés par des virgules, ex. 55,30,15.",
+    "de": "Das Sichtfeld jeder Stufe, das Zielen zuerst. Durch Kommas getrennt, z. B. 55,30,15.",
+    "es": "El campo de visión de cada nivel, primero el de apuntar. Separados por comas, p. ej., 55,30,15.",
+    "it": "Il campo visivo di ogni livello, prima quello di mira. Separati da virgole, es. 55,30,15.",
+    "pt": "O campo de visão de cada nível, primeiro o da mira. Separados por vírgula, ex.: 55,30,15.",
+    "ru": "Поле зрения каждого уровня, сначала прицеливание. Через запятую, напр. 55,30,15.",
+    "zh-CN": "每个级别的视野，瞄准在前。用逗号分隔，例如 55,30,15。"
+  },
+  "Remember the last zoom level": {
+    "fr": "Mémoriser le dernier niveau de zoom",
+    "de": "Letzte Zoomstufe merken",
+    "es": "Recordar el último nivel de zoom",
+    "it": "Ricorda l'ultimo livello di zoom",
+    "pt": "Lembrar o último nível de zoom",
+    "ru": "Запоминать последний уровень зума",
+    "zh-CN": "记住上次的缩放级别"
+  },
+  "The next aim starts at the level used last.": {
+    "fr": "La visée suivante commence au dernier niveau utilisé.",
+    "de": "Das nächste Zielen beginnt mit der zuletzt benutzten Stufe.",
+    "es": "El próximo apuntado empieza en el último nivel usado.",
+    "it": "La mira successiva parte dall'ultimo livello usato.",
+    "pt": "A próxima mira começa no último nível usado.",
+    "ru": "Следующее прицеливание начинается с последнего использованного уровня.",
+    "zh-CN": "下次瞄准从上次使用的级别开始。"
+  },
+  "Reset buttons": {
+    "fr": "Boutons de réinitialisation",
+    "de": "Zurücksetzen-Tasten",
+    "es": "Botones de reinicio",
+    "it": "Pulsanti di ripristino",
+    "pt": "Botões de redefinição",
+    "ru": "Кнопки сброса",
+    "zh-CN": "重置按键"
+  },
+  "Usually the weapon switch: back to the first level. Separated by commas, e.g. Y.": {
+    "fr": "Souvent le changement d'arme : retour au premier niveau. Séparés par des virgules, ex. Y.",
+    "de": "Meist der Waffenwechsel: zurück zur ersten Stufe. Durch Kommas getrennt, z. B. Y.",
+    "es": "Normalmente el cambio de arma: vuelve al primer nivel. Separados por comas, p. ej., Y.",
+    "it": "Di solito il cambio arma: torna al primo livello. Separati da virgole, es. Y.",
+    "pt": "Geralmente a troca de arma: volta ao primeiro nível. Separados por vírgula, ex.: Y.",
+    "ru": "Обычно смена оружия: возврат к первому уровню. Через запятую, напр. Y.",
+    "zh-CN": "通常是切换武器：回到第一级。用逗号分隔，例如 Y。"
+  },
+  "Ramp (ms)": {
+    "fr": "Transition (ms)",
+    "de": "Übergang (ms)",
+    "es": "Transición (ms)",
+    "it": "Transizione (ms)",
+    "pt": "Transição (ms)",
+    "ru": "Переход (мс)",
+    "zh-CN": "过渡时间（毫秒）"
+  },
+  "The gyro eases to each level's speed over this time.": {
+    "fr": "Le gyro passe en douceur à la vitesse de chaque niveau pendant ce temps.",
+    "de": "Das Gyro gleitet in dieser Zeit zur Geschwindigkeit jeder Stufe.",
+    "es": "El giroscopio pasa a la velocidad de cada nivel a lo largo de este tiempo.",
+    "it": "Il giroscopio passa gradualmente alla velocità di ogni livello in questo tempo.",
+    "pt": "O giroscópio passa suavemente para a velocidade de cada nível durante este tempo.",
+    "ru": "За это время гироскоп плавно переходит к скорости каждого уровня.",
+    "zh-CN": "陀螺仪在此时间内平滑过渡到每个级别的速度。"
+  },
+  "ADS (aiming down sights)": {
+    "fr": "ADS (visée à la mire)",
+    "de": "ADS (Zielen über Kimme und Korn)",
+    "es": "ADS (apuntar con la mira)",
+    "it": "ADS (mira di precisione)",
+    "pt": "ADS (mirar pela mira)",
+    "ru": "ADS (прицеливание через прицел)",
+    "zh-CN": "ADS（开镜瞄准）"
+  },
+  "Sensitivity profiles (other gyro settings while aiming)": {
+    "fr": "Profils de sensibilité (d'autres réglages gyro en visant)",
+    "de": "Empfindlichkeitsprofile (andere Gyro-Einstellungen beim Zielen)",
+    "es": "Perfiles de sensibilidad (otros ajustes del giroscopio al apuntar)",
+    "it": "Profili di sensibilità (altre impostazioni del giroscopio mirando)",
+    "pt": "Perfis de sensibilidade (outras configurações do giroscópio ao mirar)",
+    "ru": "Профили чувствительности (другие настройки гироскопа при прицеливании)",
+    "zh-CN": "灵敏度配置（瞄准时使用另一套陀螺仪设置）"
+  },
+  "ALT_ADS (second aim)": {
+    "fr": "ALT_ADS (seconde visée)",
+    "de": "ALT_ADS (zweites Zielen)",
+    "es": "ALT_ADS (segundo apuntado)",
+    "it": "ALT_ADS (seconda mira)",
+    "pt": "ALT_ADS (segunda mira)",
+    "ru": "ALT_ADS (второе прицеливание)",
+    "zh-CN": "ALT_ADS（第二种瞄准）"
+  },
+  "OTHER": {
+    "fr": "OTHER",
+    "de": "OTHER",
+    "es": "OTHER",
+    "it": "OTHER",
+    "pt": "OTHER",
+    "ru": "OTHER",
+    "zh-CN": "OTHER"
+  },
+  "Play each frame's own sensor time": {
+    "fr": "Rejouer le temps capteur propre à chaque image",
+    "de": "Die eigene Sensorzeit jedes Frames abspielen",
+    "es": "Reproducir el tiempo de sensor de cada fotograma",
+    "it": "Riproduci il tempo del sensore di ogni fotogramma",
+    "pt": "Reproduzir o tempo de sensor de cada quadro",
+    "ru": "Воспроизводить время датчика каждого кадра",
+    "zh-CN": "按每帧自身的传感器时间播放"
+  },
+  "An even turn at a steady hand.": {
+    "fr": "Une rotation régulière avec une main stable.",
+    "de": "Eine gleichmäßige Drehung bei ruhiger Hand.",
+    "es": "Un giro uniforme con la mano firme.",
+    "it": "Una rotazione uniforme con la mano ferma.",
+    "pt": "Um giro uniforme com a mão firme.",
+    "ru": "Ровный поворот при твёрдой руке.",
+    "zh-CN": "手稳时转动更均匀。"
+  },
+  "Sensor pacing": {
+    "fr": "Cadencement du capteur",
+    "de": "Sensor-Taktung",
+    "es": "Ritmo del sensor",
+    "it": "Cadenza del sensore",
+    "pt": "Ritmo do sensor",
+    "ru": "Синхронизация датчика",
+    "zh-CN": "传感器节奏"
+  },
+  "Pacing delay (microseconds)": {
+    "fr": "Délai de cadencement (microsecondes)",
+    "de": "Taktungsverzögerung (Mikrosekunden)",
+    "es": "Retardo del ritmo (microsegundos)",
+    "it": "Ritardo della cadenza (microsecondi)",
+    "pt": "Atraso do ritmo (microssegundos)",
+    "ru": "Задержка (микросекунды)",
+    "zh-CN": "节奏延迟（微秒）"
+  },
+  "How far behind the frame the motion is played. -1 = automatic, 0 = none.": {
+    "fr": "Retard du mouvement sur l'image. -1 = automatique, 0 = aucun.",
+    "de": "Wie weit die Bewegung hinter dem Frame abgespielt wird. -1 = automatisch, 0 = keine.",
+    "es": "Cuánto va el movimiento por detrás del fotograma. -1 = automático, 0 = nada.",
+    "it": "Di quanto il movimento segue il fotogramma. -1 = automatico, 0 = nessuno.",
+    "pt": "Quanto o movimento fica atrás do quadro. -1 = automático, 0 = nada.",
+    "ru": "Насколько движение отстаёт от кадра. -1 = автоматически, 0 = нет.",
+    "zh-CN": "动作比画面帧落后多少。-1 = 自动，0 = 无。"
+  },
+  "On-screen notices": {
+    "fr": "Notifications à l'écran",
+    "de": "Hinweise auf dem Bildschirm",
+    "es": "Avisos en pantalla",
+    "it": "Avvisi a schermo",
+    "pt": "Avisos na tela",
+    "ru": "Уведомления на экране",
+    "zh-CN": "屏幕通知"
+  },
+  "Off: they go to the log only.": {
+    "fr": "Désactivé : elles vont seulement dans le journal.",
+    "de": "Aus: Sie gehen nur ins Log.",
+    "es": "Desactivado: solo van al registro.",
+    "it": "Disattivato: vanno solo nel log.",
+    "pt": "Desligado: eles vão só para o log.",
+    "ru": "Выкл.: они попадают только в журнал.",
+    "zh-CN": "关：只写入日志。"
+  },
+  "Mode": {
+    "fr": "Mode",
+    "de": "Modus",
+    "es": "Modo",
+    "it": "Modalità",
+    "pt": "Modo",
+    "ru": "Режим",
+    "zh-CN": "模式"
+  },
+  "Trigger threshold (%)": {
+    "fr": "Seuil de la gâchette (%)",
+    "de": "Trigger-Schwelle (%)",
+    "es": "Umbral del gatillo (%)",
+    "it": "Soglia del grilletto (%)",
+    "pt": "Limiar do gatilho (%)",
+    "ru": "Порог триггера (%)",
+    "zh-CN": "扳机阈值（%）"
+  },
+  "How far the trigger must be pulled. 100 = only a full pull.": {
+    "fr": "Course nécessaire de la gâchette. 100 = seulement à fond.",
+    "de": "Wie weit der Trigger gezogen werden muss. 100 = nur ganz durchgezogen.",
+    "es": "Cuánto hay que apretar el gatillo. 100 = solo a fondo.",
+    "it": "Quanto va premuto il grilletto. 100 = solo a fondo.",
+    "pt": "Quanto o gatilho precisa ser puxado. 100 = só até o fim.",
+    "ru": "Насколько нужно нажать триггер. 100 = только до упора.",
+    "zh-CN": "扳机需要按下的幅度。100 = 仅在按到底时。"
+  },
+  "Folder": {
+    "fr": "Dossier",
+    "de": "Ordner",
+    "es": "Carpeta",
+    "it": "Cartella",
+    "pt": "Pasta",
+    "ru": "Папка",
+    "zh-CN": "文件夹"
+  },
+  "Added": {
+    "fr": "Ajouté",
+    "de": "Hinzugefügt",
+    "es": "Añadido",
+    "it": "Aggiunto",
+    "pt": "Adicionado",
+    "ru": "Добавлено",
+    "zh-CN": "已添加"
+  },
+  "The manager's payload folder is missing or incomplete. Extract the whole manager zip again and start the manager from there. If files go missing again, check that your antivirus didn't remove them.": {
+    "fr": "Le dossier payload du gestionnaire est absent ou incomplet. Extrayez à nouveau tout le zip du gestionnaire et lancez-le depuis là. Si des fichiers disparaissent encore, vérifiez que votre antivirus ne les a pas supprimés.",
+    "de": "Der Ordner payload des Managers fehlt oder ist unvollständig. Entpacke die ganze Zip-Datei des Managers erneut und starte ihn von dort. Wenn wieder Dateien fehlen, prüfe, ob dein Antivirenprogramm sie entfernt hat.",
+    "es": "Falta la carpeta payload del gestor o está incompleta. Extrae de nuevo el zip completo del gestor y ábrelo desde ahí. Si vuelven a faltar archivos, comprueba que tu antivirus no los haya eliminado.",
+    "it": "La cartella payload del gestore manca o è incompleta. Estrai di nuovo tutto lo zip del gestore e avvialo da lì. Se mancano ancora dei file, controlla che l'antivirus non li abbia rimossi.",
+    "pt": "A pasta payload do gerenciador não existe ou está incompleta. Extraia de novo todo o zip do gerenciador e abra-o a partir dali. Se faltarem arquivos outra vez, verifique se o antivírus não os removeu.",
+    "ru": "Папка payload менеджера отсутствует или неполная. Снова распакуйте весь zip менеджера и запустите его оттуда. Если файлы опять пропадут, проверьте, не удалил ли их антивирус.",
+    "zh-CN": "管理器的 payload 文件夹缺失或不完整。请重新解压管理器的整个 zip，并从那里启动。如果文件再次丢失，请检查是否被杀毒软件删除。"
+  },
+  "The manager's files are incomplete": {
+    "fr": "Des fichiers du gestionnaire manquent",
+    "de": "Dateien des Managers fehlen",
+    "es": "Faltan archivos del gestor",
+    "it": "Mancano dei file del gestore",
+    "pt": "Faltam arquivos do gerenciador",
+    "ru": "Не хватает файлов менеджера",
+    "zh-CN": "管理器的文件不完整"
+  },
+  "Missing:": {
+    "fr": "Manquants :",
+    "de": "Es fehlen:",
+    "es": "Faltan:",
+    "it": "Mancano:",
+    "pt": "Faltam:",
+    "ru": "Отсутствуют:",
+    "zh-CN": "缺少："
+  },
+  "Old Visual C++ runtime": {
+    "fr": "Ancien runtime Visual C++",
+    "de": "Alte Visual-C++-Laufzeit",
+    "es": "Runtime de Visual C++ antiguo",
+    "it": "Vecchio runtime Visual C++",
+    "pt": "Runtime Visual C++ antigo",
+    "ru": "Старая среда выполнения Visual C++",
+    "zh-CN": "旧版 Visual C++ 运行库"
+  },
+  "The gyro stays off in this game until its old files are renamed.": {
+    "fr": "Le gyroscope reste désactivé dans ce jeu tant que ses anciens fichiers ne sont pas renommés.",
+    "de": "Das Gyro bleibt in diesem Spiel aus, bis seine alten Dateien umbenannt sind.",
+    "es": "El giroscopio seguirá apagado en este juego hasta que se renombren sus archivos antiguos.",
+    "it": "Il giroscopio resta spento in questo gioco finché i suoi vecchi file non vengono rinominati.",
+    "pt": "O giroscópio fica desligado neste jogo até que os arquivos antigos sejam renomeados.",
+    "ru": "Гироскоп в этой игре не заработает, пока её старые файлы не переименованы.",
+    "zh-CN": "在重命名此游戏的旧文件之前，陀螺仪会一直关闭。"
+  },
+  "The gyro stays off until you install Microsoft's latest one.": {
+    "fr": "Le gyroscope reste désactivé tant que vous n'installez pas le dernier de Microsoft.",
+    "de": "Das Gyro bleibt aus, bis du die neueste von Microsoft installierst.",
+    "es": "El giroscopio seguirá apagado hasta que instales el último de Microsoft.",
+    "it": "Il giroscopio resta spento finché non installi l'ultimo di Microsoft.",
+    "pt": "O giroscópio fica desligado até você instalar o mais recente da Microsoft.",
+    "ru": "Гироскоп не заработает, пока вы не установите последнюю версию от Microsoft.",
+    "zh-CN": "在安装 Microsoft 的最新版本之前，陀螺仪会一直关闭。"
+  },
+  "Fix it...": {
+    "fr": "Corriger...",
+    "de": "Beheben...",
+    "es": "Solucionarlo...",
+    "it": "Risolvi...",
+    "pt": "Corrigir...",
+    "ru": "Исправить...",
+    "zh-CN": "修复..."
+  },
+  "Renamed. The game now uses Windows' own Visual C++ runtime.": {
+    "fr": "Renommés. Le jeu utilise maintenant le runtime Visual C++ de Windows.",
+    "de": "Umbenannt. Das Spiel verwendet jetzt die Visual-C++-Laufzeit von Windows.",
+    "es": "Renombrados. El juego usa ahora el runtime de Visual C++ de Windows.",
+    "it": "Rinominati. Il gioco ora usa il runtime Visual C++ di Windows.",
+    "pt": "Renomeados. O jogo agora usa o runtime Visual C++ do Windows.",
+    "ru": "Переименовано. Теперь игра использует среду выполнения Visual C++ из Windows.",
+    "zh-CN": "已重命名。游戏现在使用 Windows 自带的 Visual C++ 运行库。"
+  },
+  "This game brings an old Visual C++ runtime ({0}). With it, Gyro4All turns the gyro off.": {
+    "fr": "Ce jeu fournit un ancien runtime Visual C++ ({0}). Avec lui, Gyro4All désactive le gyroscope.",
+    "de": "Dieses Spiel bringt eine alte Visual-C++-Laufzeit mit ({0}). Damit schaltet Gyro4All das Gyro aus.",
+    "es": "Este juego trae un runtime de Visual C++ antiguo ({0}). Con él, Gyro4All apaga el giroscopio.",
+    "it": "Questo gioco include un vecchio runtime Visual C++ ({0}). Con esso Gyro4All spegne il giroscopio.",
+    "pt": "Este jogo traz um runtime Visual C++ antigo ({0}). Com ele, o Gyro4All desliga o giroscópio.",
+    "ru": "Вместе с игрой поставляется старая среда выполнения Visual C++ ({0}). С ней Gyro4All отключает гироскоп.",
+    "zh-CN": "此游戏自带旧版 Visual C++ 运行库（{0}）。使用它时，Gyro4All 会关闭陀螺仪。"
+  },
+  "The manager can rename these files (adding {0}), so the game uses Windows' newer ones. Removing Gyro4All gives them back. Close the game first if it is running.": {
+    "fr": "Le gestionnaire peut renommer ces fichiers (en ajoutant {0}) pour que le jeu utilise ceux de Windows, plus récents. Ils sont rétablis quand vous retirez Gyro4All. Fermez d'abord le jeu s'il est lancé.",
+    "de": "Der Manager kann diese Dateien umbenennen (mit dem Zusatz {0}), damit das Spiel die neueren von Windows verwendet. Beim Entfernen von Gyro4All werden sie wiederhergestellt. Schließe das Spiel zuerst, falls es läuft.",
+    "es": "El gestor puede renombrar estos archivos (añadiendo {0}) para que el juego use los de Windows, más nuevos. Al quitar Gyro4All se restauran. Cierra antes el juego si está abierto.",
+    "it": "Il gestore può rinominare questi file (aggiungendo {0}), così il gioco usa quelli più recenti di Windows. Rimuovendo Gyro4All vengono ripristinati. Chiudi prima il gioco se è aperto.",
+    "pt": "O gerenciador pode renomear esses arquivos (acrescentando {0}) para que o jogo use os do Windows, mais novos. Ao remover o Gyro4All, eles são restaurados. Feche o jogo antes, se estiver aberto.",
+    "ru": "Менеджер может переименовать эти файлы (добавив {0}), чтобы игра использовала более новые из Windows. При удалении Gyro4All они возвращаются. Если игра запущена, сначала закройте её.",
+    "zh-CN": "管理器可以重命名这些文件（添加 {0}），让游戏使用 Windows 中较新的版本。移除 Gyro4All 时会恢复它们。如果游戏正在运行，请先关闭。"
+  },
+  "Windows' Visual C++ runtime is missing or too old, and Gyro4All needs it. Install Microsoft's latest Visual C++ Redistributable ({0}), then come back.": {
+    "fr": "Le runtime Visual C++ de Windows est absent ou trop ancien, et Gyro4All en a besoin. Installez le dernier Visual C++ Redistributable de Microsoft ({0}), puis revenez.",
+    "de": "Die Visual-C++-Laufzeit von Windows fehlt oder ist zu alt, und Gyro4All braucht sie. Installiere das neueste Visual C++ Redistributable von Microsoft ({0}) und komm dann zurück.",
+    "es": "El runtime de Visual C++ de Windows falta o es demasiado antiguo, y Gyro4All lo necesita. Instala el último Visual C++ Redistributable de Microsoft ({0}) y vuelve.",
+    "it": "Il runtime Visual C++ di Windows manca o è troppo vecchio, e Gyro4All ne ha bisogno. Installa l'ultimo Visual C++ Redistributable di Microsoft ({0}), poi torna qui.",
+    "pt": "O runtime Visual C++ do Windows está ausente ou é antigo demais, e o Gyro4All precisa dele. Instale o Visual C++ Redistributable mais recente da Microsoft ({0}) e volte.",
+    "ru": "Среда выполнения Visual C++ в Windows отсутствует или слишком старая, а Gyro4All она нужна. Установите последнюю версию Visual C++ Redistributable от Microsoft ({0}) и вернитесь.",
+    "zh-CN": "Windows 的 Visual C++ 运行库缺失或版本太旧，而 Gyro4All 需要它。请安装 Microsoft 最新的 Visual C++ Redistributable（{0}），然后再回来。"
+  },
+  "Rename them": {
+    "fr": "Les renommer",
+    "de": "Umbenennen",
+    "es": "Renombrarlos",
+    "it": "Rinominali",
+    "pt": "Renomear",
+    "ru": "Переименовать",
+    "zh-CN": "重命名"
+  },
+  "Install without renaming": {
+    "fr": "Installer sans renommer",
+    "de": "Ohne Umbenennen installieren",
+    "es": "Instalar sin renombrar",
+    "it": "Installa senza rinominare",
+    "pt": "Instalar sem renomear",
+    "ru": "Установить без переименования",
+    "zh-CN": "不重命名直接安装"
+  },
+  "Install anyway": {
+    "fr": "Installer quand même",
+    "de": "Trotzdem installieren",
+    "es": "Instalar igualmente",
+    "it": "Installa comunque",
+    "pt": "Instalar mesmo assim",
+    "ru": "Всё равно установить",
+    "zh-CN": "仍然安装"
+  }
+}

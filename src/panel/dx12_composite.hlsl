@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Portions Copyright (c) 2026 GyroLib contributors (MIT, docs/CREDITS.md)
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // The DX12 HDR composite pass of the Gyro4All window (panel_dx12.cpp), GyroLib's own overlay_hdr.hpp shader (GyroLib
 // 1.1.0's DX12 HDR overlay): the window is rendered into an SDR RGBA8 texture (ImGui's own blending, over transparent
 // black), then this pass composites it over a copy of the game's image in linear light, UI white at 203 nits, with the

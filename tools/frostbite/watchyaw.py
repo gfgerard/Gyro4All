@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Picks live copies of the camera's (yaw, pitch) pair (Dead Space: untyped objects with these vtables, pair at +0x30
 # and +0x60) while the player turns the camera, and sets the first one as WriteWatch=<address> in the given ini, so
 # Gyro4All's write watcher logs the code that writes it. Usage: watchyaw.py <tools dir> <Gyro4All.ini> [vtable rva ...]

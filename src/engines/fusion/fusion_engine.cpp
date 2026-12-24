@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Fusion Engine (Hangar 13, grown out of the Illusion Engine): Mafia: Definitive Edition, x64, D3D11 (MODLOG 2026-12-08).
 // The exe sits in the game's root next to sds_retail\. Nothing of Mafia II's camera code is left in it.
 //

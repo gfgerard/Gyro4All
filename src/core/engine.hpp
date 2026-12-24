@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // The interface between the engine-neutral core and an engine module (engines/<engine>/). The core owns the loader,
 // hooks, GyroLib, the controller (XInput, native pad), the overlay and notices; an engine module finds the game's
@@ -89,11 +93,19 @@ public:
     // The engine's games call controller APIs from managed code, resolved at run time: no import table shows those calls.
     // (Games that resolve XInput with GetProcAddress need nothing here: the core sees they have no XInput import.)
     virtual bool managed_input() const { return false; }
+    // Games that receive Start and Back as Steam Input actions can name them for the panel shortcut.
+    // The core reads these actions independently of the Steam motion reader.
+    struct SteamMenuActions { const char* start = nullptr; const char* back = nullptr; };
+    virtual SteamMenuActions steam_menu_actions() const { return {}; }
     // The game reads gamepads through Windows.Gaming.Input first and loads XInput only when its classes can't be
     // activated (Unity 6's player). With XInput=2 they are refused in the game modules, so the game reads the Xbox
     // controller Gyro4All shows (Windows.Gaming.Input sees real devices only). Off by default: a game without that
     // fallback would lose every gamepad.
     virtual bool wgi_falls_back_to_xinput() const { return false; }
+    // The game reads controllers through XInput only, whatever it opens through DirectInput or HID, and looks for them
+    // only at certain moments (at start): any controller is shown as XInput at once, and its slot reads as connected even
+    // before the first frames. Not for games with their own DualSense support.
+    virtual bool reads_xinput_only() const { return false; }
     // Window class of the game's windows, which get WM_DEVICECHANGE when the virtual Xbox controller comes or goes
     // (nullptr = every top-level window of the game thread).
     virtual const wchar_t* window_class() const { return nullptr; }
@@ -170,6 +182,9 @@ public:
     // up, yaw right; any zero), and which camera they belong to (any value that changes with it). For the stick fallback
     // (stick_fallback.hpp): false = this view can't be read, no fallback for it.
     virtual bool view_angles(double& /*pitch*/, double& /*yaw*/, uintptr_t& /*camera*/) { return false; }
+    // The yaw (degrees, right) in those angles that the game turned the view by itself since the last frame (its own
+    // camera steering), where the engine can read it: without it, steering against the gyro looks like undone writes.
+    virtual double game_yaw_turn() const { return 0; }
     // The engine reports menus and pauses (EngineFrame in_game/paused/cursor/view_id). False: GyroLib's "menus only"
     // automatic calibration would never run, so the core makes it "any time".
     virtual bool sees_menus() const { return true; }

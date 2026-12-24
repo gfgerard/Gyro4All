@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // The panel in D3D9 games: ImGui's DX9 backend, in a scene of its own on the game's backbuffer just before Present.
 // The game's state comes back from a D3DSBT_ALL state block (ImGui's backend keeps one too) plus its render targets and
 // depth surface, which state blocks don't hold. The backend's resources live in D3DPOOL_DEFAULT, so they are released

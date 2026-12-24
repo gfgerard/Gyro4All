@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // The panel in D3D11 games: ImGui's DX11 backend, drawn on the game's backbuffer just before its Present.
 //
 // The game's pipeline state is left as it was: everything the panel's drawing changes is saved first and restored after

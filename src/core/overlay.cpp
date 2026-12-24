@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #include "overlay.hpp"
 
 #include "com.hpp"
@@ -17,6 +21,7 @@
 #include <d3d11.h>
 #include <d3d12.h>
 #include <dxgi1_6.h>
+#include <dxgi_api.hpp>
 #include <gyro4all_panel.h>
 #include <gyrolib/gyrolib.h>
 #include <gyrolib/overlay.h>
@@ -822,15 +827,7 @@ bool adopt_presented(IDXGISwapChain* sc) {
     const ULONGLONG idle = panel_host::target_idle_ms();
     if (idle < kAdoptIdleMs) return false;
     DXGI_SWAP_CHAIN_DESC desc{};
-    ID3D11Device* d3d11 = nullptr;
-    ID3D10Device* d3d10 = nullptr;
-    const char* api = nullptr;
-    if (SUCCEEDED(sc->GetDesc(&desc)) && desc.OutputWindow)
-        api = SUCCEEDED(sc->GetDevice(IID_PPV_ARGS(&d3d11))) ? "D3D11"
-              : SUCCEEDED(sc->GetDevice(IID_PPV_ARGS(&d3d10))) ? "D3D10"
-                                                               : nullptr;
-    if (d3d11) d3d11->Release();
-    if (d3d10) d3d10->Release();
+    const char* api = SUCCEEDED(sc->GetDesc(&desc)) && desc.OutputWindow ? dxgi_api_name(sc) : nullptr;
     if (!api) {
         g_not_adopted = sc;
         return false;
@@ -844,13 +841,7 @@ bool adopt_presented(IDXGISwapChain* sc) {
 void on_other_swapchain(IUnknown* created, HWND hwnd) {
     IDXGISwapChain* sc = nullptr;
     if (!created || FAILED(created->QueryInterface(IID_PPV_ARGS(&sc)))) return;
-    ID3D11Device* d3d11 = nullptr;
-    ID3D10Device* d3d10 = nullptr;
-    const char* api = SUCCEEDED(sc->GetDevice(IID_PPV_ARGS(&d3d11))) ? "D3D11"
-                      : SUCCEEDED(sc->GetDevice(IID_PPV_ARGS(&d3d10))) ? "D3D10"
-                                                                       : nullptr;
-    if (d3d11) d3d11->Release();
-    if (d3d10) d3d10->Release();
+    const char* api = dxgi_api_name(sc);
     if (!api) {
         log("overlay: swapchain %s is neither D3D12, D3D11 nor D3D10; panel unavailable", describe(sc).c_str());
         sc->Release();
@@ -1292,6 +1283,31 @@ bool hook_cursor_moves() {
     return ok;
 }
 
+// Keys already held when a panel takes the input: the game saw their press, so it must see their release too, or it keeps
+// them pressed for good (The Last of Us Part II reads the keyboard from WM_INPUT, which a panel with the mouse consumes
+// whole: the release of the key that opened the panel was lost, and the game kept switching to keyboard and mouse).
+// One list per route, raw input and key messages: a game may read either. Written as the panel takes the input, cleared
+// key by key in the window procedure.
+std::atomic<bool> g_held_keys[2][256]{};
+void remember_held_keys() {
+    for (int vk = VK_XBUTTON2 + 1; vk < 256; ++vk) {
+        const bool held = (GetAsyncKeyState(vk) & 0x8000) != 0;
+        g_held_keys[0][vk] = held;
+        g_held_keys[1][vk] = held;
+    }
+}
+// Whether this message releases one of those keys. Before the panels see it: they may free a WM_INPUT's data.
+bool releases_held_key(UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_KEYUP || msg == WM_SYSKEYUP) return wp < 256 && g_held_keys[1][wp].exchange(false);
+    if (msg != WM_INPUT || !g_mouse_captured.load(std::memory_order_relaxed)) return false;
+    RAWINPUT raw{};
+    UINT size = sizeof raw;
+    if (GetRawInputData(reinterpret_cast<HRAWINPUT>(lp), RID_INPUT, &raw, &size, sizeof(RAWINPUTHEADER)) == UINT(-1) ||
+        raw.header.dwType != RIM_TYPEKEYBOARD || !(raw.data.keyboard.Flags & RI_KEY_BREAK))
+        return false;
+    return raw.data.keyboard.VKey < 256 && g_held_keys[0][raw.data.keyboard.VKey].exchange(false);
+}
+
 // The panel took the mouse (unclip it) or let it go (the game's clip again).
 void mouse_capture_changed(bool captured) {
     if (!hook_cursor_moves()) return;
@@ -1380,6 +1396,8 @@ LRESULT CALLBACK hk_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     const bool menu_key = (msg == WM_KEYDOWN || msg == WM_KEYUP || msg == WM_SYSKEYDOWN || msg == WM_SYSKEYUP) &&
                           g_menu_vk != 0 && wp == g_menu_vk;
     const bool alt_f4 = msg == WM_SYSKEYDOWN && wp == VK_F4;
+    const bool game_release = releases_held_key(msg, wp, lp);
+    if (game_release && msg == WM_INPUT) return CallWindowProcW(g_wndproc, hwnd, msg, wp, lp);
     // DX12 games have two frontends on this window (GyroLib's overlay and the panel DLL's Gyro4All window), each with
     // its own ImGui context. The panel DLL's claims are consulted first: a message it claims (the mouse over one of
     // its windows or holding one of its items, the keyboard while one of its windows is focused) never reaches
@@ -1406,7 +1424,7 @@ LRESULT CALLBACK hk_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         g_wm_input.fetch_add(1, std::memory_order_relaxed);
         if (cap & GL_OVERLAY_CAPTURE_MOUSE) g_wm_input_kept.fetch_add(1, std::memory_order_relaxed);
     }
-    if (((cap & GL_OVERLAY_CAPTURE_MOUSE) && is_mouse(msg)) || ((cap & GL_OVERLAY_CAPTURE_KEYBOARD) && is_keyboard(msg) && !alt_f4)) {
+    if (((cap & GL_OVERLAY_CAPTURE_MOUSE) && is_mouse(msg)) || ((cap & GL_OVERLAY_CAPTURE_KEYBOARD) && is_keyboard(msg) && !alt_f4 && !game_release)) {
         if (msg == WM_INPUT) DefWindowProcW(hwnd, msg, wp, lp);  // a consumed WM_INPUT still needs its cleanup
         return 0;  // consumed by a panel (GyroLib already cleaned up WM_INPUT)
     }
@@ -1484,7 +1502,7 @@ bool g_enabled = false;
 // the loader lock is released (no LoadLibrary/COM in DllMain) and well before the engine creates its RHI.
 // lazy (non-null): hooked for D3D10/D3D11 under a wrapper (ensure_native_factory), not as the DX12 path.
 bool g_late = false;  // install's late: Gyro4All was loaded after the game started
-void hook_existing_swapchain();
+void hook_existing_swapchain(const char* why);
 
 DWORD WINAPI hook_system_factory(void* lazy) {
     // A dxgi.dll wrapper next to the exe (ReShade) is loaded first, so it keeps its place: System32's loaded by full
@@ -1516,7 +1534,7 @@ DWORD WINAPI hook_system_factory(void* lazy) {
     log("overlay: system DXGI factory vtable hooked%s (CreateSwapChain %s, CreateSwapChainForHwnd %s)",
         lazy ? " for D3D10/D3D11 under any wrapper" : "", g_create_swapchain ? "ok" : "failed",
         g_create_swapchain_hwnd ? "ok" : "failed");
-    if (!lazy && g_late) hook_existing_swapchain();
+    if (!lazy && g_late) hook_existing_swapchain("loaded late");
     return 0;
 }
 
@@ -1525,7 +1543,7 @@ DWORD WINAPI hook_system_factory(void* lazy) {
 // swapchain vtable (on_other_swapchain), which the game's swapchain uses too. The panel's target is then that swapchain,
 // gone once released, so the game's first Present moves the panel to the game's own (adopt_presented, after kAdoptIdleMs).
 // D3D12 swapchains are captured only when created (on_swapchain): a late load doesn't get the DX12 panel.
-void hook_existing_swapchain() {
+void hook_existing_swapchain(const char* why) {
     wchar_t path[MAX_PATH];
     const UINT n = GetSystemDirectoryW(path, MAX_PATH);
     lstrcpynW(path + n, L"\\d3d11.dll", MAX_PATH - int(n));
@@ -1559,10 +1577,10 @@ void hook_existing_swapchain() {
         hr = factory->CreateSwapChain(device, &desc, &sc);  // hooked: swapchain_created
     }
     if (SUCCEEDED(hr) && sc && !panel_host::is_dxgi_target(sc)) on_other_swapchain(sc, hwnd);  // not through the hook
-    log("overlay: loaded late: throwaway D3D11 swapchain %s (0x%08lx)%s", SUCCEEDED(hr) ? "made" : "not made",
+    log("overlay: %s: throwaway D3D11 swapchain %s (0x%08lx)%s", why, SUCCEEDED(hr) ? "made" : "not made",
         static_cast<unsigned long>(hr),
         SUCCEEDED(hr) ? "; dxgi's swapchain Present hooked, the panel moves to the game's swapchain when it presents"
-                      : "; no panel and no Present-timed frames for a swapchain made before Gyro4All loaded");
+                      : "; no panel and no Present-timed frames for a swapchain the hooks didn't see");
     if (sc) sc->Release();
     if (factory) factory->Release();
     if (adapter) adapter->Release();
@@ -1570,6 +1588,28 @@ void hook_existing_swapchain() {
     if (device) device->Release();
     if (hwnd) DestroyWindow(hwnd);
     if (d3d11) FreeLibrary(d3d11);  // the game's own reference keeps it loaded
+}
+
+// An overlay took the game's D3D1x CreateDeviceAndSwapChain import back before the game called it (The Evil Within: Epic's
+// EOSOVH-Win64-Shipping.dll), and the game makes its swapchain there, with no factory import of its own: the hooks never
+// see it. Found the same way as after a late load, once. Called every frame until then.
+DWORD WINAPI hook_missed_swapchain(void*) {
+    hook_existing_swapchain("another module took the game's D3D swapchain import");
+    return 0;
+}
+
+void find_missed_swapchain() {
+    static bool done = false;
+    static ULONGLONG next = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (done || now < next || hooks::inline_mode() || g_import_factory_seen || panel_host::target()) return;
+    next = now + 1000;
+    if (!hooks::taken(reinterpret_cast<void*>(&hk_d3d11_create_sc)) &&
+        !hooks::taken(reinterpret_cast<void*>(&hk_d3d10_create_sc)) &&
+        !hooks::taken(reinterpret_cast<void*>(&hk_d3d10_create_sc1)))
+        return;
+    done = true;
+    if (HANDLE thread = CreateThread(nullptr, 0, &hook_missed_swapchain, nullptr, 0, nullptr)) CloseHandle(thread);
 }
 
 // Default (import-table) mode only: the game makes a D3D10/D3D11 device or swapchain. Synchronous, on the game's thread,
@@ -1712,6 +1752,7 @@ void install_legacy(bool native) {
 // Direct3DCreate9; Postal 2's OpenGLDrv.dll gets gdi32's SwapBuffers through Core.dll. The game modules' GetProcAddress hands out the same hooks the import tables get.
 using GetProcAddress_t = FARPROC(WINAPI*)(HMODULE, LPCSTR);
 GetProcAddress_t g_get_proc = nullptr;
+bool g_get_proc_d3d9_only = false;  // the DXGI factory comes from the system vtable hook: only D3D9's lookups are ours
 
 struct RuntimeExport {
     const char* dll;
@@ -1751,6 +1792,7 @@ FARPROC WINAPI hk_get_proc_address(HMODULE module, LPCSTR name) {
     if (!real || !module || IS_INTRESOURCE(name)) return real;
     for (RuntimeExport& e : g_runtime_exports) {
         if (std::strcmp(name, e.function) != 0 || module != GetModuleHandleA(e.dll)) continue;
+        if (g_get_proc_d3d9_only && std::strcmp(e.dll, "d3d9.dll") != 0) continue;
         void* hook = e.hook;
         if (hook) {
             if (!*e.original) *e.original = reinterpret_cast<void*>(real);
@@ -1798,6 +1840,13 @@ bool loads_graphics_api_itself() {
     return true;
 }
 
+void hook_get_proc_address(bool after_startup) {
+    void* hook = reinterpret_cast<void*>(&hk_get_proc_address);
+    void** original = reinterpret_cast<void**>(&g_get_proc);
+    if (after_startup) hooks::add_after_startup("kernel32.dll", "GetProcAddress", hook, original);
+    else hooks::add("kernel32.dll", "GetProcAddress", hook, original);
+}
+
 }  // namespace
 
 void install(const std::wstring& settings_path, bool late, bool get_proc_after_startup) {
@@ -1840,6 +1889,11 @@ void install(const std::wstring& settings_path, bool late, bool get_proc_after_s
             system_factory ? "OverlayFactory=system"
             : loads_api    ? "the game imports no graphics API (it loads DXGI itself)"
                            : "protected exe");
+        // The D3D DLL such a game loads may be d3d9.dll (Call of Juarez: Gunslinger): its Direct3DCreate9 lookup.
+        if (loads_api) {
+            g_get_proc_d3d9_only = true;
+            hook_get_proc_address(get_proc_after_startup);
+        }
         return;
     }
     // Registered for every game module; in modular builds the RHI module loads later and is patched then.
@@ -1854,14 +1908,9 @@ void install(const std::wstring& settings_path, bool late, bool get_proc_after_s
     // function's address in it: with our hook already there it found nothing and BepInEx never started (Tainted Grail).
     // Ours then goes in after the loader's, in front of it; the game's run-time lookups come later (Firewatch and Outer
     // Wilds get D3D11CreateDevice that way, and the panel with it).
-    if (get_proc_after_startup) {
-        hooks::add_after_startup("kernel32.dll", "GetProcAddress", reinterpret_cast<void*>(&hk_get_proc_address),
-                                 reinterpret_cast<void**>(&g_get_proc));
+    hook_get_proc_address(get_proc_after_startup);
+    if (get_proc_after_startup)
         log("overlay: a mod loader next to the game takes GetProcAddress at start: our hook on it goes in after start-up");
-    } else {
-        hooks::add("kernel32.dll", "GetProcAddress", reinterpret_cast<void*>(&hk_get_proc_address),
-                   reinterpret_cast<void**>(&g_get_proc));
-    }
     if (no_streamline) g_sl_mode = -1;
     else if (!watch_streamline()) log("overlay: cannot watch DLL loads: Streamline's factory not available to the panel");
     log("overlay: enabled (%s); DXGI factory hooks registered%s", why.c_str(),
@@ -1919,6 +1968,7 @@ bool attach(gl_context* ctx) {
         return true;
     }
     if (!g_overlay.load()) {  // no DX12 swapchain: a D3D10/D3D11/D3D9 game's panel, once it has a target
+        find_missed_swapchain();
         // A D3D10/D3D11 swapchain the game doesn't present to (Alan Wake 2 makes a D3D11 one ~2 s before its D3D12 one,
         // MODLOG 2026-10-30) gets no panel yet: one frontend per context, so it would keep it from the DX12 swapchain.
         if (panel_host::target() && (!panel_host::target_has_presented() || panel_host::target_idle_ms() >= kAdoptIdleMs))
@@ -2102,6 +2152,7 @@ unsigned capture() {
     if (gl_overlay* overlay = g_overlay.load()) cap |= gl_overlay_capture(overlay);
     if (const g4a_api* panel = panel_host::api()) cap |= panel->capture();
     const bool captured = (cap & GL_OVERLAY_CAPTURE_MOUSE) != 0;
+    if (captured && !g_mouse_captured.load(std::memory_order_relaxed)) remember_held_keys();  // before releases are looked up
     const bool was = g_mouse_captured.exchange(captured);
     if (was != captured) mouse_capture_changed(captured);
     if (captured || was) legacy_mouse(captured);

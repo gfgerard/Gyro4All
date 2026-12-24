@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Asura (Rebellion): Zombie Army 4: Dead War (Epic, ZA4_dx12.exe and ZA4_vulkan.exe in bin\). The game is detected by its
 // Asura archives: misc\common.asr in the folder above the exe's (or next to it). Denuvo-protected: no debugger was used;
 // the view was traced with the core's in-process WriteWatch (MODLOG 2026-11-02). The exe's code section is the one

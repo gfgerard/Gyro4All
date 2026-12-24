@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Genome (Piranha Bytes): ELEX, ELEX 2 and Risen 3 (MODLOG 2026-11-24/25), and Risen through its own route
 // (genome_risen1.cpp: the older engine generation, nothing below applies to it). Native x64 (Risen's 2023 release, Risen
 // 3's 2015 Enhanced Edition; the 32-bit Risen 2 and the original Risen/Risen 3 can't load this DLL), D3D9 (Risen 3),

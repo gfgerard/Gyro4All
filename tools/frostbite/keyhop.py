@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 """One WriteWatch hop started by the player: F6 arms it, F8 ends the wait early.
 
 Usage: python -I keyhop.py <WriteWatch value, e.g. r:state+52c> <Gyro4All folder of the game> [seconds]

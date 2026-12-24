@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Code in the running game that references given exe addresses rip-relatively (e.g. a global table): every
 # instruction whose [rip+disp] target is one of them, read-only.
 # Usage: riprefs.py <tools dir> <rva hex> ...   (needs: uv run --with numpy --with capstone)

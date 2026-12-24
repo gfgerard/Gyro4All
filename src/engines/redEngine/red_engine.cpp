@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // REDengine 4 (CD Projekt RED): Cyberpunk 2077 (games/Cyberpunk2077/MODDING_PLAN.md). The exe sits in <root>\bin\x64
 // with the packed content in <root>\archive\pc\content and the engine data in <root>\engine. The GOG and Steam
 // builds have no Denuvo and no anti-cheat, and the game is single player. RED4ext (as winmm.dll) and Cyber Engine
@@ -20,8 +24,9 @@
 //
 // The camera kinds (classes from RED4ext.SDK and the exe's RTTI names):
 // - on foot: gameFPPCameraComponent on the PlayerPuppet;
-// - car / motorcycle in third person: vehicleTPPCameraComponent, whose owner entity is a vehicleCarBaseObject (or another
-//   vehicleBaseObject) or a vehicleBikeBaseObject; in first person: the player's FPP camera while a vehicle camera exists;
+// - car / motorcycle in third person: vehicleTPPCameraComponent, owned by the PlayerPuppet, with a handle to its vehicle
+//   (vehicleCarBaseObject or another vehicleBaseObject, or vehicleBikeBaseObject); in first person: the player's FPP camera while a vehicle camera exists;
+// - turret (also a hacked surveillance camera): the gameCameraComponent of the device the player controls;
 // - cinematics: any other active camera (scene cameras, vehicleCinematicCameraComponent, gameWorldSpaceBlendCamera
 //   blends, photo mode's free camera): no gyro.
 // Which component is active is found by matching: the active camera data's orientation against the world orientation
@@ -29,8 +34,8 @@
 // offsets where each class keeps it are learnt at runtime and logged.
 //
 // In first person the gyro writes the view's own sources (constants below): on foot the body's yaw and the look node's
-// pitch; seated in a vehicle, only with a weapon drawn, the look node's yaw and pitch (off while driving). The vehicles' third-person cameras aren't matched yet (the
-// view counts as a cinematic there), and nothing turns in cinematics. The look node is written from the game thread while the animation graph runs on worker
+// pitch; seated in a vehicle, only with a weapon drawn, the look node's yaw and pitch (off while driving). In the vehicles'
+// third-person camera, also only with a weapon drawn, it writes that camera's own yaw and pitch; at a turret, the device's. Nothing turns in cinematics. The look node is written from the game thread while the animation graph runs on worker
 // threads, so a frame's turn can rarely be lost to the game's own update of it.
 #include "red.hpp"
 
@@ -44,6 +49,7 @@
 
 #include <atomic>
 #include <cmath>
+#include <iterator>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -92,6 +98,9 @@ constexpr Known kClasses[] = {
     RED_CLASS("entVirtualCameraComponent"),
     RED_CLASS("entAnimatedComponent"),
     RED_CLASS("moveComponent"),
+    RED_CLASS("entSlotComponent"),
+    RED_CLASS("SecurityTurret"),
+    RED_CLASS("SurveillanceCamera"),
 };
 #undef RED_CLASS
 constexpr uint64_t h(std::string_view s) { return fnv1a64(s); }
@@ -131,6 +140,7 @@ constexpr uintptr_t kLookFov = 0x1A8, kLookPitch = 0x1B0, kLookPitchExtra = 0x1B
 // stays within +-177.5, and the game brings it back to 0 within about 2 s when the stick is let go. Seated: moveComponent
 // +0x158 is 0 (1 on foot) and FPP +0x400 is 1 (0 on foot).
 constexpr uintptr_t kLookYaw = 0x1AC, kLookYawExtra = 0x1B4, kLookYawTotal = 0x1BC, kFppYawOut = 0x42C;
+constexpr uintptr_t kMoverVehicle = 0x270;  // the vehicle the player is in (read in the Basilisk, 2.51)
 constexpr uintptr_t kMoverBodyFollowsInput = 0x158, kFppSeated = 0x400;
 // Sitting on a chair (a workspot; sampled in game, MODLOG 2026-11-10): moveComponent +0x158 0 and FPP +0x400 0 (neither
 // on foot nor seated in a vehicle), FPP +0x418 1 (also 1 in a vehicle seat, 0 on foot). The look node turns the head
@@ -139,7 +149,73 @@ constexpr uintptr_t kMoverBodyFollowsInput = 0x158, kFppSeated = 0x400;
 // to the left). No recentring. Sitting down and getting up the limits ramp and the camera doesn't follow the look node.
 constexpr uintptr_t kFppLookDriven = 0x418, kFppYawMaxLeft = 0x3E8, kFppYawMaxRight = 0x3EC;
 constexpr ULONGLONG kChairSettleMs = 300;  // the limits unchanged this long before the chair's view is written
+// Any other combination of those flags is written like the chair. Seen: all three 0 as a passenger in a scripted chase
+// (MODLOG 2026-12-22), limits -21/80 and +-180, where the stick turns all the way round.
+constexpr float kFullCircle = 179.5f;  // yaw limits from here on don't stop the view: it goes on from 180 to -180
+// The FPP camera's outputs trail the look node by a frame or two, more than 10 degrees in a fast turn: only a longer
+// difference means that the camera doesn't follow the node.
+constexpr double kFollowTolerance = 10;
+constexpr ULONGLONG kFollowGraceMs = 300;
+// The game paused: the look node keeps what we write without taking it, and the view would jump on resuming.
+constexpr ULONGLONG kNodeFrozenMs = 150, kNodeRetryMs = 500;
+constexpr double kNodeLag = 0.25;  // degrees
 constexpr uintptr_t kFppSeatedCombatA = 0x454, kFppSeatedCombatB = 0x460;  // 10 / 50 driving, 0 with a weapon out
+// The weapon slot, on foot (patch 2.51, measured with cued draw/holster cycles): the entSlotComponent whose +0x07C is
+// 3 with nothing in hand, 4 with one weapon and 5 with two (dual wield); +0x0AC is always exactly one less, which
+// checks both offsets against each other on every frame and rejects another entSlotComponent before it is used. The
+// state depends on how many weapons are in hand, not on the weapon class (single pistol, dual pistols and a sniper
+// rifle all gave 3/4 and 3/5).
+constexpr uintptr_t kWeaponSlotState = 0x7C, kWeaponSlotStateMirror = 0xAC;
+constexpr int kWeaponSlotEmpty = 3, kWeaponSlotHighest = 5;
+// The view the on-foot camera uses while a weapon is in hand (views(), id 4, inheriting the on-foot one).
+constexpr uint32_t kWeaponDrawnView = 4;
+// The wheels and pop-ups played over the game without a mouse cursor, from the Bools the game's scripts keep in its
+// blackboards while they are open (MODLOG 2026-12-22). gameBlackboardSystem +0x48 is a DynArray<Handle<blackboard>>; a
+// blackboard has its fields' names (hashes) in the DynArray at +0x48, their values in the one at +0x58 (24-byte variants:
+// the type's address with bit 0 set when the value is inline, 0 when never set, then the value) and its own name at +0xD0.
+constexpr uintptr_t kSystemBlackboards = 0x48, kBoardFields = 0x48, kBoardValues = 0x58, kBoardName = 0xD0;
+constexpr uint32_t kMaxBoardFields = 64;
+constexpr ULONGLONG kUnknownCameraMs = 15000;  // an active camera not recognised for this long: not found
+constexpr int kBoardRetryFrames = 120;  // between searches for the blackboards while one isn't there
+constexpr uint64_t kOverlayBoards[] = {h("UI_QuickSlotsData"), h("UIGameData"), h("UI_ComDevice")};
+struct OverlayFlag {
+    size_t board;  // in kOverlayBoards
+    uint64_t field;
+    const char* name;
+};
+constexpr OverlayFlag kOverlayFlags[] = {
+    {0, h("UIRadialContextRequest"), "weapon wheel"},
+    {1, h("Popup_Radio_IsShown"), "radio"},
+    {1, h("Popup_VehiclesManager_IsShown"), "vehicle call"},
+    {2, h("ContactsActive"), "phone contacts"},
+    {2, h("SmsMessengerActive"), "phone messages"},
+};
+// Seated, the FPP camera recentres the look by itself: after +0x3FC seconds without camera input (counted at +0x404; the gyro's
+// writes aren't input) it sends its animation graph `input_reset_speed` = +0x3F8, and any input sends 0 (MODLOG 2026-12-23).
+constexpr uintptr_t kFppRecentreSpeed = 0x3F8, kFppRecentreDelay = 0x3FC, kFppIdleTime = 0x404;
+
+// vehicleTPPCameraComponent (not reflected; 2.51, matched against the camera while driving, and the code that adds the
+// stick to them): the pitch grows downwards and stays within its limits; the yaw grows to the left (-180 to 180) from a
+// direction the game moves. kTppOrientation is the resulting world orientation. Stick input also zeroes the idle time and
+// the recentring's progress: the game recentres the view once the idle time passes the vehicle's delay (2.9 s). The two
+// look-back flags are set while looking back; kTppAiming goes from 0 to 1 while aiming with a weapon.
+constexpr uintptr_t kTppVehicle = 0x320, kTppOrientation = 0x3B0, kTppPitch = 0x400, kTppYaw = 0x404;
+constexpr uintptr_t kTppIdleTime = 0x4D0, kTppRecentred = 0x500, kTppLookBack = 0x504, kTppLookBackEnding = 0x507;
+constexpr uintptr_t kTppPitchMin = 0x538, kTppPitchMax = 0x53C, kTppAiming = 0x278;
+constexpr uintptr_t kVehicleRecentreDelay = 0x5BC;  // vehicleBaseObject
+constexpr float kTppRecentreDelay = 2.9f;           // when it can't be read
+// apply_tpp: a turn is deliberate from this many degrees, net, over about the fade time (some 5 degrees a second).
+constexpr double kTppDeliberateTurn = 1.5, kTppTurnFadeMs = 300;
+// A device whose camera the player controls (a mounted turret; 2.51, found in game and confirmed with write tests, MODLOG
+// 2026-12-24): the PlayerPuppet points to its gameDeviceCameraControlComponent, which has the player, the device's camera
+// and its animation feature. The game reads the feature's yaw (grows to the left) and pitch (up), in degrees relative to
+// the device's base, adds the stick, limits them and stores them back every frame. Limits in 0 to 360, both 0 for none.
+constexpr uintptr_t kPlayerDeviceControl = 0x4F8;
+constexpr uintptr_t kControlOwner = 0x50, kControlPlayer = 0xA8, kControlFeature = 0xC0, kControlCamera = 0xE0;
+constexpr uintptr_t kControlPitchMin = 0x118, kControlPitchMax = 0x11C;
+constexpr uintptr_t kFeatureYaw = 0x40, kFeaturePitch = 0x44;
+constexpr uintptr_t kComponentOrientation = 0xF0;  // entIPlacedComponent: the world orientation
+constexpr double kDevicePitchLimit = 85;           // without limits of its own
 constexpr int kSeatedNudgeFrames = 6;   // stick frames shown when a weapon is drawn in the seat
 constexpr float kSeatedNudge = 0.2f;    // their deflection, alternating sides
 constexpr float kRecentreMinYaw = 3, kRecentreStep = 0.15f;  // the look yaw going back to 0 on its own (degrees/frame)
@@ -149,6 +225,7 @@ constexpr float kLookYawLimit = 177.5f;
 constexpr double kPi = 3.14159265358979323846;
 
 uintptr_t g_base = 0, g_end = 0;  // the exe's image
+std::atomic<bool> g_engine_missing{false};    // the address lookup failed: no scene in this session
 std::atomic<uintptr_t> g_engine_global{0};  // address of the CGameEngine* global, 0 until resolved (or never)
 
 bool in_exe(uintptr_t p) { return p >= g_base && p < g_end; }
@@ -286,6 +363,7 @@ DWORD WINAPI resolve_thread(void* param) {
         log("red: CGameEngine global at %s (address file)", mem::module_offset(g_base + rva).c_str());
     }
     delete path;
+    if (!g_engine_global) g_engine_missing = true;
     return 0;
 }
 
@@ -441,13 +519,14 @@ bool same_orientation(const float (&a)[4], const float (&b)[4], double min_dot =
     return fabs(dot) > min_dot;
 }
 
-enum class Kind { Unknown, OnFoot, Car, Motorcycle, Cinematic };
+enum class Kind { Unknown, OnFoot, Car, Motorcycle, Device, Cinematic };
 
 const char* kind_name(Kind k) {
     switch (k) {
         case Kind::OnFoot: return "on foot";
         case Kind::Car: return "car";
         case Kind::Motorcycle: return "motorcycle";
+        case Kind::Device: return "controlled device";
         case Kind::Cinematic: return "cinematic";
         default: return "unknown";
     }
@@ -507,11 +586,13 @@ public:
         } else {
             delete param;
             log("red: can't start the address lookup (error %lu): no scene (gyro as right stick)", GetLastError());
+            g_engine_missing = true;
         }
     }
 
     std::vector<ViewInfo> views() const override {
-        return {{1, "On foot", 0, true}, {2, "Car", 1, true}, {3, "Motorcycle", 1, true}};
+        return {{1, "On foot", 0, true}, {2, "Vehicle 3rd person aim", 1, true},
+                {4, "On foot (weapon drawn)", 1, true}};
     }
 
     EngineFrame read_frame() override {
@@ -531,24 +612,40 @@ public:
         }
         Kind kind = Kind::Unknown;
         if (active) kind = classify();
-        else candidates_.clear();
+        else {
+            candidates_.clear();
+            device_ = 0;
+        }
         if (kind != kind_) {
             log("red: camera %s -> %s%s", kind_name(kind_), kind_name(kind), active_desc_.c_str());
             kind_ = kind;
         }
         switch (kind) {
             case Kind::Cinematic: f.view_id = 0; break;
-            case Kind::Car: f.view_id = 2; break;
-            case Kind::Motorcycle: f.view_id = 3; break;
+            case Kind::Car:
+            case Kind::Motorcycle: f.view_id = 2; break;
+            case Kind::Device: f.view_id = is_a(rdp(device_ + kControlOwner), h("SecurityTurret")) ? kWeaponDrawnView : 1; break;
             default: f.view_id = 1; break;  // on foot, or not identified (yet)
         }
-        // In first person (on foot, or seated in a vehicle) the gyro writes the view's sources; in the vehicles' third
-        // person cameras (not found yet) it is the right stick.
-        const std::string why = fpp_ ? resolve_sources() : std::string("not in first person");
+        // On foot with a weapon in hand: a view of its own, which inherits the on-foot one. A player can then give the
+        // gyro its own activation there (e.g. off on the empty-handed view, held or always on here). Nothing changes
+        // until that view is configured: an inherited view has the on-foot settings.
+        if (kind == Kind::OnFoot && on_foot_weapon_drawn()) f.view_id = kWeaponDrawnView;
+        // In first person (on foot, or seated in a vehicle) and in the vehicles' third-person camera the gyro writes the
+        // view's sources.
+        const std::string why = fpp_ ? resolve_sources() : tpp_ ? resolve_tpp() : device_ ? resolve_device()
+                                                                               : std::string("not in first person");
         sources_ok_ = why.empty();
-        const std::string mode = !sources_ok_ ? why : chair_ ? "chair" : seated_ ? "seated" : "on foot";
+        const std::string mode = !sources_ok_ ? why : tpp_ ? "third person" : device_ ? "device" : other_ ? "other" : chair_ ? "chair" : seated_ ? "seated" : "on foot";
         if (mode != sources_why_) {
-            if (sources_ok_ && chair_)
+            if (sources_ok_ && tpp_)
+                log("red: writing the view: the vehicle's third-person camera at %s", mem::module_offset(tpp_).c_str());
+            else if (sources_ok_ && device_)
+                log("red: writing the view: the controlled device's yaw and pitch at %s", mem::module_offset(feature_).c_str());
+            else if (sources_ok_ && other_)
+                log("red: writing the view: state not known, look yaw and pitch at %s (%.2f) within its limits",
+                    mem::module_offset(look_).c_str(), look_pitch());
+            else if (sources_ok_ && chair_)
                 log("red: writing the view: on a chair, look yaw and pitch at %s (%.2f) within its limits",
                     mem::module_offset(look_).c_str(), look_pitch());
             else if (sources_ok_ && seated_)
@@ -559,6 +656,10 @@ public:
                     mem::module_offset(look_).c_str(), look_pitch());
             else if (fpp_)
                 log("red: can't write the first-person view (%s): gyro off", why.c_str());
+            else if (tpp_)
+                log("red: third-person vehicle camera: gyro off (%s)", why.c_str());
+            else if (device_)
+                log("red: controlled device: gyro off (%s)", why.c_str());
             sources_why_ = mode;
         }
         f.no_camera = !sources_ok_;
@@ -570,16 +671,22 @@ public:
         }
         // Seated in a vehicle (first person): no gyro and no stick fallback while driving; with a weapon drawn (aiming
         // from the seat) the look yaw and pitch are written, never the stick.
-        const bool drawn = fpp_ && seated_ && seated_weapon_drawn();
-        if (fpp_ && seated_ && drawn != logged_drawn_) {
-            log("red: seated, weapon %s: gyro %s", drawn ? "drawn" : "holstered", drawn ? "on" : "off");
+        // The Basilisk aims its own gun with the view: always on there, and its view has no recentring to hold off (the look
+        // yaw goes back to 0 because the hull turns to where the camera points).
+        const bool tank = fpp_ && seated_ && is_tank(rdp(mover_ + kMoverVehicle));
+        const bool drawn = fpp_ && seated_ && !tank && seated_weapon_drawn(fpp_);
+        if (fpp_ && seated_ && (tank != logged_tank_ || drawn != logged_drawn_)) {
+            log("red: seated, %s: gyro %s", tank ? "in the Basilisk" : drawn ? "weapon drawn" : "weapon holstered",
+                tank || drawn ? "on" : "off");
+            logged_tank_ = tank;
             logged_drawn_ = drawn;
             nudge_frames_ = drawn ? kSeatedNudgeFrames : 0;
         }
-        // Seated with a weapon drawn, the game recentres the look yaw past some angle until it sees the right stick,
-        // and again after the vehicle accelerates: show it a few frames of stick (alternating sides so the view doesn't
-        // turn) when the weapon is drawn and whenever the yaw starts going back to the centre on its own.
+        // Seated with a weapon drawn, the game never gets to recentre the look: its idle time is kept at 0. A recentring
+        // that had already started only stops with stick input: show the game a few frames of it (alternating sides so the
+        // view doesn't turn) when the weapon is drawn, and if the yaw still goes back to the centre on its own.
         if (drawn && sources_ok_) {
+            hold_recentre();
             float now = 0;
             if (rd(look_ + kLookYaw, now)) {
                 if (nudge_cooldown_ > 0) --nudge_cooldown_;
@@ -603,17 +710,37 @@ public:
             f.stick_nudge_x = (nudge_frames_ % 2) ? kSeatedNudge : -kSeatedNudge;
             --nudge_frames_;
         }
-        // The vehicles' third-person cameras: no sources found, and no gyro or stick fallback while driving.
-        if (!fpp_ && (kind == Kind::Car || kind == Kind::Motorcycle)) {
+        // The vehicles' third-person camera without a weapon drawn, or a device's, not written now: no gyro nor stick fallback.
+        if ((tpp_ || device_) && !sources_ok_) {
             f.view_id = 0;
             f.no_camera = false;
         }
-        if (fpp_ && seated_ && !(drawn && sources_ok_)) {
+        if (fpp_ && seated_ && !((drawn || tank) && sources_ok_)) {
             f.view_id = 0;
             f.no_camera = false;
         }
+        // The weapon wheel, the radio, the vehicle call and the phone: neither gyro nor stick fallback, which would move
+        // their selection.
+        const char* overlay = open_overlay();
+        if (overlay != overlay_) {
+            if (overlay) log("red: %s open: gyro off", overlay);
+            else log("red: %s closed", overlay_);
+            overlay_ = overlay;
+        }
+        if (overlay) {
+            f.view_id = 0;
+            f.no_camera = false;
+        }
+        // Menus and loading have no camera yet: "camera not found" only when the game's global is missing, or when no camera
+        // has been recognised after a while of play (a game update moved something).
+        const ULONGLONG now_ms = GetTickCount64();
+        if (!active || cursor_ || kind != Kind::Unknown) unknown_since_ = now_ms;
+        f.no_camera_for_now = f.no_camera && !g_engine_missing && now_ms - unknown_since_ < kUnknownCameraMs;
         if (kind != Kind::Cinematic)
             if (auto z = zoom_fov()) f.zoom_fov = *z;
+        // The weapon drawn view stands in for the on-foot (default) one, so the sensitivity profiles and the manual zoom
+        // still apply with a weapon in hand. Set last: the views above that switch the gyro off reset view_id to 0.
+        if (f.view_id == kWeaponDrawnView) f.base_view_id = 1;
         f.target = std::string(kind_name(kind)) + active_desc_;
         if (++frames_ % 600 == 0 && active)
             log("red: active camera fov %.2f, %s", active_.fov, f.target.c_str());
@@ -623,10 +750,29 @@ public:
     // Keeps the pitch within the FPP camera's limits (the look node clamps to its own, the same +-80 in 2.50).
     void limit_turn(double& pitch, double& yaw) override {
         if (!sources_ok_) return;
+        if (tpp_) {  // its pitch grows downwards
+            float now = 0, lo = 0, hi = 0;
+            if (!rd(tpp_ + kTppPitch, now) || !rd(tpp_ + kTppPitchMin, lo) || !rd(tpp_ + kTppPitchMax, hi)) return;
+            if (pitch > 0) pitch = std::fmax(0.0, std::fmin(pitch, double(now) - lo));
+            else pitch = std::fmin(0.0, std::fmax(pitch, double(now) - hi));
+            return;
+        }
+        if (device_) {  // the game limits it too; here so that a turn never goes past the vertical
+            float now = 0, lo = 0, hi = 0;
+            if (!rd(feature_ + kFeaturePitch, now)) return;
+            double least = -kDevicePitchLimit, most = kDevicePitchLimit;
+            if (rd(device_ + kControlPitchMin, lo) && rd(device_ + kControlPitchMax, hi) && half_turn(lo) < half_turn(hi)) {
+                least = std::fmax(least, half_turn(lo));
+                most = std::fmin(most, half_turn(hi));
+            }
+            if (pitch > 0) pitch = std::fmax(0.0, std::fmin(pitch, most - now));
+            else pitch = std::fmin(0.0, std::fmax(pitch, least - now));
+            return;
+        }
         if (chair_ && yaw != 0) {
             float now = 0, left = 0, right = 0;  // the yaw grows to the left: a right turn lowers it, down to `right`
             if (rd(look_ + kLookYaw, now) && rd(fpp_ + kFppYawMaxLeft, left) && rd(fpp_ + kFppYawMaxRight, right) &&
-                left > 0 && left <= 180 && right < 0 && right >= -180) {
+                left > 0 && left <= 180 && right < 0 && right >= -180 && !(left >= kFullCircle && right <= -kFullCircle)) {
                 if (yaw > 0) yaw = std::fmax(0.0, std::fmin(yaw, double(now) - right));
                 else yaw = std::fmin(0.0, std::fmax(yaw, double(now) - left));
             }
@@ -648,12 +794,15 @@ public:
 
     bool apply(double pitch, double yaw) override {
         if (!sources_ok_) return false;
+        if (tpp_) return apply_tpp(pitch, yaw);
+        if (device_) return apply_device(pitch, yaw);
+        if (chair_ && node_frozen_) return true;  // the turn is dropped (note_node)
         bool ok = true;
         if (yaw != 0 && (seated_ || chair_)) {
             float y = 0;
             ok = rd(look_ + kLookYaw, y);
             if (ok) {
-                y = float(y - yaw);
+                y = chair_ ? float(half_turn(y - yaw)) : float(y - yaw);
                 ok = store(look_ + kLookYaw, &y, sizeof y);
                 if (ok) last_yaw_ = y;  // the recentring check compares the next frame against our write
             }
@@ -688,8 +837,12 @@ public:
 
     std::string status_scene() const override {
         if (cursor_) return "view=menu (cursor)";
+        if (overlay_) return std::string("view=") + overlay_ + " (gyro off)";
         return std::string("view=") + kind_name(kind_) + active_desc_ +
-               (!sources_ok_ ? (fpp_ ? " (gyro off: " + sources_why_ + ")" : std::string(" (gyro as right stick)"))
+               (!sources_ok_ ? (fpp_ || tpp_ || device_ ? " (gyro off: " + sources_why_ + ")" : std::string(" (gyro as right stick)"))
+                : tpp_      ? std::string(" (aiming: camera yaw + pitch)")
+                : device_   ? std::string(" (device yaw + pitch)")
+                : other_    ? std::string(" (state not known: look yaw + pitch)")
                 : chair_    ? std::string(" (chair: look yaw + pitch)")
                 : seated_   ? std::string(" (seated: look yaw + pitch)")
                             : std::string(" (body yaw + look pitch)"));
@@ -707,11 +860,207 @@ private:
         return cached_camera_system_;
     }
 
+    // The wheel or pop-up open over the game (kOverlayFlags), null if none or while that can't be read.
+    const char* open_overlay() {
+        bool have = cached_gi_ && cached_gi_ == boards_gi_;
+        for (size_t i = 0; have && i < std::size(kOverlayBoards); ++i) {
+            uint64_t name = 0;
+            have = boards_[i] && rd(boards_[i] + kBoardName, name) && name == kOverlayBoards[i];
+        }
+        if (!have && (cached_gi_ != boards_gi_ || --boards_retry_ <= 0)) {
+            boards_gi_ = cached_gi_;
+            boards_retry_ = kBoardRetryFrames;
+            for (uintptr_t& b : boards_) b = 0;
+            if (const uintptr_t system = game_system(h("gameBlackboardSystem")))
+                each_handle(system + kSystemBlackboards, 1024, [&](uintptr_t board) {
+                    uint64_t name = 0;
+                    if (!rd(board + kBoardName, name)) return;
+                    for (size_t i = 0; i < std::size(kOverlayBoards); ++i)
+                        if (name == kOverlayBoards[i]) boards_[i] = board;
+                });
+        }
+        for (size_t i = 0; i < std::size(kOverlayBoards); ++i) {
+            uint64_t name = 0, fields[kMaxBoardFields];
+            struct { uint64_t type, value[2]; } values[kMaxBoardFields];
+            uint32_t count = 0;
+            if (!boards_[i] || !rd(boards_[i] + kBoardName, name) || name != kOverlayBoards[i] ||
+                !rd(boards_[i] + kBoardFields + 12, count) || !count || count > kMaxBoardFields ||
+                !copy(fields, rdp(boards_[i] + kBoardFields), count * sizeof fields[0]) ||
+                !copy(values, rdp(boards_[i] + kBoardValues), count * sizeof values[0]))
+                continue;
+            for (const OverlayFlag& flag : kOverlayFlags) {
+                if (flag.board != i) continue;
+                for (uint32_t k = 0; k < count; ++k)
+                    if (fields[k] == flag.field && (values[k].type & 1) && uint8_t(values[k].value[0]) == 1) return flag.name;
+            }
+        }
+        return nullptr;
+    }
+
+    // The Basilisk.
+    static bool is_tank(uintptr_t vehicle) { return vehicle && is_a(vehicle, h("vehicleTankBaseObject")); }
+
     // Seated with a weapon out: two FPP camera values (not reflected) that are 10 / 50 while driving and 0 with a
     // weapon drawn in the seat (sound-cued sampling, confirmed in game; MODLOG 2026-11-04).
-    bool seated_weapon_drawn() const {
+    static bool seated_weapon_drawn(uintptr_t fpp) {
         float a = 1, b = 1;
-        return rd(fpp_ + kFppSeatedCombatA, a) && rd(fpp_ + kFppSeatedCombatB, b) && a == 0 && b == 0;
+        return rd(fpp + kFppSeatedCombatA, a) && rd(fpp + kFppSeatedCombatB, b) && a == 0 && b == 0;
+    }
+
+    // The vehicles' third-person camera: "" when it can be written, else why not. Whether a weapon is drawn is read from the
+    // player's own (first-person) camera, which keeps those values up to date meanwhile.
+    std::string resolve_tpp() {
+        const uintptr_t owner = owner_of(tpp_);
+        if (!is_a(owner, h("PlayerPuppet"))) return "not the player's camera";
+        if (owner != tpp_owner_ || class_hash(tpp_player_camera_) != h("gameFPPCameraComponent")) {
+            tpp_player_camera_ = 0;
+            tpp_owner_ = owner;
+            each_handle(owner + kEntityComponents, 2048, [&](uintptr_t c) {
+                if (!tpp_player_camera_ && class_hash(c) == h("gameFPPCameraComponent")) tpp_player_camera_ = c;
+            });
+        }
+        uint32_t seated = 0;
+        if (!tpp_player_camera_ || !rd(tpp_player_camera_ + kFppSeated, seated)) return "the weapon state can't be read";
+        tpp_tank_ = is_tank(rdp(tpp_ + kTppVehicle));
+        if (seated != 1 || !(tpp_tank_ || seated_weapon_drawn(tpp_player_camera_))) return "no weapon drawn";
+        float pitch = 0, yaw = 0, lo = 0, hi = 0, idle = 0, recentred = 0;
+        if (!rd(tpp_ + kTppPitch, pitch) || !rd(tpp_ + kTppYaw, yaw) || !rd(tpp_ + kTppPitchMin, lo) ||
+            !rd(tpp_ + kTppPitchMax, hi) || !rd(tpp_ + kTppIdleTime, idle) || !rd(tpp_ + kTppRecentred, recentred))
+            return "the camera can't be read";
+        if (!(lo >= -90 && lo < hi && hi <= 90 && pitch >= lo - 1 && pitch <= hi + 1 && fabs(yaw) <= 181 && idle >= 0 &&
+              recentred >= 0 && recentred <= 1))
+            return "the camera's angles aren't where expected";
+        // Once per camera, against the orientation the game made of them (a frame older than a stick turn at most).
+        if (tpp_ != trusted_tpp_) {
+            double camera_pitch, camera_yaw;
+            angles(active_.q, camera_pitch, camera_yaw);
+            if (!(fabs(camera_pitch + pitch) < 3)) return "the camera's pitch isn't where expected";
+            trusted_tpp_ = tpp_;
+        }
+        return "";
+    }
+
+    // The gyro's turn, as the game adds the stick's. The game's recentring while driving stays, except while the player aims
+    // with the gyro: with the aim button held, any turn restarts the time to the recentring; without it only a deliberate
+    // one does, not the hands' tremor. The Basilisk always aims. Once the recentring is under way, the tremor isn't written either: it would shift the
+    // view the game is bringing back.
+    bool apply_tpp(double pitch, double yaw) {
+        uint8_t back = 0, ending = 0;
+        float p = 0, y = 0, aiming = 0, idle = 0, delay = 0;
+        if (!rd(tpp_ + kTppLookBack, back) || !rd(tpp_ + kTppLookBackEnding, ending) || !rd(tpp_ + kTppPitch, p) ||
+            !rd(tpp_ + kTppYaw, y) || !rd(tpp_ + kTppAiming, aiming) || !rd(tpp_ + kTppIdleTime, idle))
+            return false;
+        if (back || ending) return true;  // looking back: the turn is dropped
+        // The net turn of the last moments (a tremor cancels itself out).
+        const ULONGLONG now = GetTickCount64();
+        const double fade = exp(-double(now - tpp_turned_at_) / kTppTurnFadeMs);
+        tpp_turned_at_ = now;
+        tpp_turn_[0] = tpp_turn_[0] * fade + pitch;
+        tpp_turn_[1] = tpp_turn_[1] * fade + yaw;
+        if (aiming > 0 || tpp_tank_ || hypot(tpp_turn_[0], tpp_turn_[1]) >= kTppDeliberateTurn) {
+            const float zero = 0;
+            if (!store(tpp_ + kTppIdleTime, &zero, sizeof zero) || !store(tpp_ + kTppRecentred, &zero, sizeof zero)) return false;
+        } else {
+            const uintptr_t vehicle = rdp(tpp_ + kTppVehicle);
+            if (!rd(vehicle + kVehicleRecentreDelay, delay) || !(delay > 0 && delay <= 60)) delay = kTppRecentreDelay;
+            if (idle >= delay) return true;
+        }
+        p = float(p - pitch);
+        y = float(half_turn(y - yaw));
+        const bool ok = (pitch == 0 || store(tpp_ + kTppPitch, &p, sizeof p)) && (yaw == 0 || store(tpp_ + kTppYaw, &y, sizeof y));
+        if (ok) note_own_turn(fabs(yaw) + fabs(pitch));
+        return ok;
+    }
+
+    // The camera control of the device the player controls now (constants above), 0 if none.
+    uintptr_t controlled_device() const {
+        for (const Candidate& c : candidates_) {
+            if (c.cls != h("gameFPPCameraComponent") || !c.owner) continue;
+            const uintptr_t control = rdp(c.owner + kPlayerDeviceControl);
+            if (control && class_hash(control) == h("gameDeviceCameraControlComponent") &&
+                rdp(control + kControlPlayer) == c.owner)
+                return control;
+        }
+        return 0;
+    }
+
+    // The controlled device's yaw and pitch: "" when they can be written, else why not.
+    std::string resolve_device() {
+        feature_ = rdp(device_ + kControlFeature);
+        if (!feature_ || class_hash(feature_) != h("animAnimFeature_DeviceCameraControlled")) return "its angles aren't there";
+        float yaw = 0, pitch = 0;
+        if (!rd(feature_ + kFeatureYaw, yaw) || !rd(feature_ + kFeaturePitch, pitch)) return "its angles can't be read";
+        if (!(fabs(yaw) <= 361 && fabs(pitch) <= 91)) return "its angles aren't where expected";
+        return "";
+    }
+
+    bool apply_device(double pitch, double yaw) {
+        float now[2];  // yaw, pitch
+        if (!rd(feature_ + kFeatureYaw, now)) return false;
+        const float out[2] = {float(half_turn(now[0] - yaw)), float(now[1] + pitch)};
+        if (!store(feature_ + kFeatureYaw, out, sizeof out)) return false;
+        note_own_turn(fabs(yaw) + fabs(pitch));
+        return true;
+    }
+
+    // Keeps the game's timer for recentring the seated look (constants above) from running out. Only while the values look
+    // like that timer.
+    void hold_recentre() {
+        float speed = 0, delay = 0, idle = 0;
+        const bool ok = rd(fpp_ + kFppRecentreSpeed, speed) && rd(fpp_ + kFppRecentreDelay, delay) &&
+                        rd(fpp_ + kFppIdleTime, idle) && speed >= 0 && speed <= 1000 && delay > 0 && delay <= 60 && idle >= 0 &&
+                        idle < 1e6f;
+        const float zero = 0;
+        const bool held = ok && (idle == 0 || store(fpp_ + kFppIdleTime, &zero, sizeof zero));
+        const int state = held ? 1 : 0;
+        if (state == recentre_held_) return;
+        recentre_held_ = state;
+        if (held) log("red: seated aim: the game's recentring held off (speed %.1f after %.1f s without input)", speed, delay);
+        else log("red: seated aim: the game's recentring timer isn't where expected (%.2f %.2f %.2f)", speed, delay, idle);
+    }
+
+    // Finds the player's weapon slot (constants above): the entSlotComponent whose +0x07C and +0x0AC agree, cached per
+    // player entity and re-checked by class every frame. False when it can't be found or read now.
+    bool weapon_slot_state(int& state) {
+        if (!fpp_owner_) {
+            slot_ = slot_owner_ = 0;
+            return false;
+        }
+        if (fpp_owner_ != slot_owner_ || class_hash(slot_) != h("entSlotComponent")) {
+            slot_ = 0;
+            slot_owner_ = fpp_owner_;
+            each_handle(fpp_owner_ + kEntityComponents, 2048, [&](uintptr_t c) {
+                if (slot_ || class_hash(c) != h("entSlotComponent")) return;
+                int a = 0, b = 0;
+                if (rd(c + kWeaponSlotState, a) && rd(c + kWeaponSlotStateMirror, b) && a - b == 1 &&
+                    a >= kWeaponSlotEmpty && a <= kWeaponSlotHighest)
+                    slot_ = c;
+            });
+        }
+        if (!slot_) return false;
+        int a = 0, b = 0;
+        if (!rd(slot_ + kWeaponSlotState, a) || !rd(slot_ + kWeaponSlotStateMirror, b)) return false;
+        if (a - b != 1 || a < kWeaponSlotEmpty || a > kWeaponSlotHighest) return false;
+        state = a;
+        return true;
+    }
+
+    // On foot with a weapon in hand (3 = nothing in hand, 4 = one weapon, 5 = two). Logged when it changes, including
+    // losing the slot; false while it can't be read, so the on-foot view is kept.
+    bool on_foot_weapon_drawn() {
+        int state = 0;
+        const bool readable = weapon_slot_state(state);
+        const bool drawn = readable && state != kWeaponSlotEmpty;
+        if (drawn != weapon_drawn_ || readable != weapon_readable_) {
+            if (readable)
+                log("red: on foot, weapon %s (%d): %s", drawn ? "drawn" : "holstered", state,
+                    drawn ? "weapon drawn view" : "on foot view");
+            else
+                log("red: on foot, the weapon slot can't be read: on foot view");
+            weapon_drawn_ = drawn;
+            weapon_readable_ = readable;
+        }
+        return drawn;
     }
 
     float look_pitch() const {
@@ -740,7 +1089,7 @@ private:
     // Finds and checks the on-foot view's sources (constants above); "" when both can be written, else why not.
     std::string resolve_sources() {
         body_ = look_ = 0;
-        seated_ = chair_ = false;
+        seated_ = chair_ = other_ = false;
         if (!fpp_ || !is_a(fpp_owner_, h("PlayerPuppet"))) return "no player FPP camera";
         // Yaw: the mover's body orientation.
         if (fpp_owner_ != mover_owner_ || class_hash(mover_) != h("moveComponent")) {
@@ -754,30 +1103,43 @@ private:
         uint32_t mode = 0;
         uint8_t mover_on = 0;
         uint32_t follows = 0, seated = 0, look_driven = 0;
-        if (!rd(mover_ + kMoverBodyFollowsInput, follows) || !rd(fpp_ + kFppSeated, seated) || follows > 1 || seated > 1)
-            return "neither on foot nor seated";
-        chair_ = follows == 0 && seated == 0 && rd(fpp_ + kFppLookDriven, look_driven) && look_driven == 1;
-        if (follows == seated && !chair_) return "neither on foot nor seated";
-        seated_ = seated != 0;
+        if (!rd(mover_ + kMoverBodyFollowsInput, follows) || !rd(fpp_ + kFppSeated, seated) ||
+            !rd(fpp_ + kFppLookDriven, look_driven))
+            return "the state can't be read";
         const uintptr_t look = look_node();
+        note_state(follows, seated, look_driven, look);
+        // On foot (1, 0) and in a vehicle seat (0, 1) are known; all else is written like the chair.
+        const bool known = follows <= 1 && seated <= 1 && follows != seated;
+        chair_ = !known;
+        other_ = chair_ && !(follows == 0 && seated == 0 && look_driven == 1);
+        seated_ = known && seated != 0;
         if (!look) return "no animation graph";
         if (chair_) {
-            // Sitting down or getting up: the limits ramp; written only once they have held still a while.
             float limits[4] = {};
-            if (!rd(fpp_ + kFppPitchMin, limits)) return "the chair's view limits can't be read";
+            if (!rd(fpp_ + kFppPitchMin, limits)) return "the view limits can't be read";
+            if (other_ && !(limits[2] > 0 && limits[2] <= 180 && limits[3] < 0 && limits[3] >= -180))
+                return "state not known, and the look yaw is locked";
+            // Sitting down on a chair or getting up: the limits ramp; written only once they have held still a while. In
+            // the chase the limits ramp too (drawing a weapon), but the camera follows the look node meanwhile.
             const ULONGLONG now = GetTickCount64();
             if (memcmp(limits, chair_limits_, sizeof limits) != 0) {
                 memcpy(chair_limits_, limits, sizeof limits);
                 chair_limits_since_ = now;
             }
-            if (now - chair_limits_since_ < kChairSettleMs) return "sitting down or getting up";
-            float yaw_total = 0, pitch_total = 0, yaw_out = 0, pitch_out = 0;
-            if (!rd(look + kLookYawTotal, yaw_total) || !rd(look + kLookPitchTotal, pitch_total) ||
-                !rd(fpp_ + kFppYawOut, yaw_out) || !rd(fpp_ + kFppPitchOut, pitch_out))
+            if (!other_ && now - chair_limits_since_ < kChairSettleMs) return "sitting down or getting up";
+            float yaw = 0, yaw_extra = 0, yaw_total = 0, pitch = 0, pitch_extra = 0, pitch_total = 0, yaw_out = 0, pitch_out = 0;
+            if (!rd(look + kLookYaw, yaw) || !rd(look + kLookYawExtra, yaw_extra) || !rd(look + kLookYawTotal, yaw_total) ||
+                !rd(look + kLookPitch, pitch) || !rd(look + kLookPitchExtra, pitch_extra) ||
+                !rd(look + kLookPitchTotal, pitch_total) || !rd(fpp_ + kFppYawOut, yaw_out) ||
+                !rd(fpp_ + kFppPitchOut, pitch_out))
                 return "the look node can't be read";
-            // The game's own values of the same frame (unaffected by our write): the camera follows the look node.
-            if (!(fabs(yaw_total - yaw_out) < 10 && fabs(pitch_total - pitch_out) < 10))
+            if (!(fabs(yaw) <= 181 && fabs(pitch) <= 90)) return "the look node isn't where expected";
+            // The game's own values (unaffected by our write): the camera follows the look node.
+            if (fabs(half_turn(yaw_total - yaw_out)) < kFollowTolerance && fabs(pitch_total - pitch_out) < kFollowTolerance)
+                followed_at_ = now;
+            else if (!sources_ok_ || now - followed_at_ >= kFollowGraceMs)
                 return "the camera doesn't follow the look node now";
+            note_node(look, yaw, yaw_extra, yaw_total, pitch, pitch_extra, pitch_total);
             look_ = look;
             return "";
         }
@@ -818,6 +1180,60 @@ private:
         body_ = body;
         look_ = look;
         return "";
+    }
+
+    // Whether the look node takes our writes: its totals (yaw + extra) move with them on the game's next frame. When they
+    // stay behind (the game is paused), the writes not taken are undone and the turn dropped until the camera moves again,
+    // or a new try after a while.
+    void note_node(uintptr_t look, float yaw, float yaw_extra, float yaw_total, float pitch, float pitch_extra,
+                   float pitch_total) {
+        const ULONGLONG now = GetTickCount64();
+        const float totals[2] = {yaw_total, pitch_total};
+        const bool moved = look != node_ || memcmp(totals, node_totals_, sizeof totals) != 0;
+        node_ = look;
+        memcpy(node_totals_, totals, sizeof totals);
+        if (node_frozen_) {
+            if (!moved && memcmp(active_.q, frozen_q_, sizeof frozen_q_) == 0 && now - node_since_ < kNodeRetryMs) return;
+            node_frozen_ = false;
+            node_since_ = now;
+            return;
+        }
+        if (moved || (fabs(half_turn(yaw + yaw_extra - yaw_total)) < kNodeLag &&
+                      fabs(pitch + pitch_extra - pitch_total) < kNodeLag)) {
+            node_since_ = now;
+            return;
+        }
+        if (now - node_since_ < kNodeFrozenMs) return;
+        const float y = float(half_turn(yaw_total - yaw_extra)), p = pitch_total - pitch_extra;
+        store(look + kLookYaw, &y, sizeof y);
+        store(look + kLookPitch, &p, sizeof p);
+        node_frozen_ = true;
+        node_since_ = now;
+        memcpy(frozen_q_, active_.q, sizeof frozen_q_);
+        if (frozen_logs_ < 20) {
+            ++frozen_logs_;
+            log("red: the look node doesn't take the turn (game paused?): turn dropped (yaw %.1f of %.1f, pitch %.1f of %.1f)",
+                yaw_total, yaw + yaw_extra, pitch_total, pitch + pitch_extra);
+        }
+    }
+
+    static double half_turn(double degrees) { return std::remainder(degrees, 360.0); }  // -180 to 180
+
+    // Logs the first-person state's flags when they change, so that a user's log tells which state a scene is in.
+    void note_state(uint32_t follows, uint32_t seated, uint32_t look_driven, uintptr_t look) {
+        const uint32_t now[3] = {follows, seated, look_driven};
+        if (memcmp(now, state_, sizeof now) == 0) return;
+        memcpy(state_, now, sizeof now);
+        if (state_logs_ >= 200) return;
+        ++state_logs_;
+        float limits[4] = {}, a = 0, b = 0, fov = 0;
+        rd(fpp_ + kFppPitchMin, limits);
+        rd(fpp_ + kFppSeatedCombatA, a);
+        rd(fpp_ + kFppSeatedCombatB, b);
+        if (look) rd(look + kLookFov, fov);
+        log("red: first-person state: body follows input %u, vehicle seat %u, look driven %u | limits pitch %.1f/%.1f yaw "
+            "%.1f/%.1f | +0x454 %.1f +0x460 %.1f | look node fov %.2f, camera %.2f",
+            follows, seated, look_driven, limits[0], limits[1], limits[2], limits[3], a, b, fov, active_.fov);
     }
 
     // The look node's state in the player's animation graph (path above), 0 if not there.
@@ -907,6 +1323,13 @@ private:
         double lo = 0, hi = 0;
     };
     uintptr_t orientation_offset(const Candidate& c, bool matched_last_frame = false) {
+        // Known for the vehicles' third-person camera. Learning took its local or parent orientation (+0xD0, +0xF0), which
+        // only match while it looks straight ahead: the view read as a cinematic everywhere else.
+        if (c.cls == h("vehicleTPPCameraComponent")) {
+            float q[4];
+            const double least = matched_last_frame ? std::fmin(kContinueDot, dot_within(kContinueDegrees + own_turn())) : kSameDot;
+            return rd(c.component + kTppOrientation, q) && same_orientation(q, active_.q, least) ? kTppOrientation : 0;
+        }
         uintptr_t kept_off = 0;
         if (const auto it = orientation_at_.find(c.cls); it != orientation_at_.end()) {
             float q[4];
@@ -1004,6 +1427,21 @@ private:
             scanned_ = true;
             last_scan_ = frames_;
         }
+        device_ = controlled_device();
+        if (device_) {
+            const uintptr_t camera = rdp(device_ + kControlCamera);
+            float q[4];
+            const double least =
+                camera == matched_ ? std::fmin(kContinueDot, dot_within(kContinueDegrees + own_turn())) : kSameDot;
+            if (camera && is_a(camera, h("entBaseCameraComponent")) && rd(camera + kComponentOrientation, q) &&
+                same_orientation(q, active_.q, least)) {
+                matched_ = camera;
+                fpp_ = fpp_owner_ = tpp_ = 0;
+                active_desc_ = " (" + describe_class(class_hash(rdp(device_ + kControlOwner))) + ")";
+                return Kind::Device;
+            }
+            device_ = 0;
+        }
         const Candidate* hit = nullptr;
         bool vehicle_camera = false;
         for (const Candidate& c : candidates_) {
@@ -1016,6 +1454,7 @@ private:
         const bool fpp = hit && hit->cls == h("gameFPPCameraComponent");
         fpp_ = fpp ? hit->component : 0;
         fpp_owner_ = fpp ? hit->owner : 0;
+        tpp_ = hit && hit->cls == h("vehicleTPPCameraComponent") ? hit->component : 0;
         if (!hit) {
             active_desc_.clear();
             // Until some camera has matched once, an unmatched one is more likely a missing scan than a cinematic.
@@ -1025,7 +1464,7 @@ private:
         const auto vehicle_kind = [&](uintptr_t vehicle) {
             return is_a(vehicle, h("vehicleBikeBaseObject")) ? Kind::Motorcycle : Kind::Car;
         };
-        if (hit->cls == h("vehicleTPPCameraComponent")) return vehicle_kind(hit->owner);
+        if (tpp_) return vehicle_kind(rdp(tpp_ + kTppVehicle));
         if (hit->cls == h("gameFPPCameraComponent")) {
             if (!vehicle_camera) return Kind::OnFoot;
             // First person in a vehicle: the vehicle whose camera is listed.
@@ -1055,15 +1494,38 @@ private:
     // The on-foot sources: the active FPP camera and its owner, the player's mover, the body and the look node state.
     uintptr_t fpp_ = 0, fpp_owner_ = 0, mover_ = 0, mover_owner_ = 0, body_ = 0, look_ = 0;
     uintptr_t trusted_body_ = 0, trusted_look_ = 0, trusted_seated_look_ = 0;
-    bool logged_drawn_ = false;
+    // The vehicles' third-person camera while active, its player and that player's own camera (resolve_tpp).
+    uintptr_t tpp_ = 0, tpp_owner_ = 0, tpp_player_camera_ = 0, trusted_tpp_ = 0;
+    uintptr_t device_ = 0, feature_ = 0;  // the controlled device's camera control while its camera is active, and its angles
+    double tpp_turn_[2] = {};  // apply_tpp: the recent net turn, pitch and yaw
+    ULONGLONG tpp_turned_at_ = 0;
+    uintptr_t slot_ = 0, slot_owner_ = 0;                  // the player's weapon slot (weapon_slot_state)
+    bool weapon_drawn_ = false, weapon_readable_ = false;  // on foot: the weapon state last logged
+    bool logged_drawn_ = false, logged_tank_ = false;
+    bool tpp_tank_ = false;  // resolve_tpp: the vehicle is the Basilisk
     int nudge_frames_ = 0, nudge_cooldown_ = 0, recentre_logs_ = 0;
+    ULONGLONG unknown_since_ = 0;  // read_frame: since when a camera is active that isn't recognised
+    int recentre_held_ = -1;  // hold_recentre: the last result logged
     float last_yaw_ = 0;
     bool have_last_yaw_ = false;
     bool seated_ = false;  // seated in a vehicle in first person: the look node turns the head  // sources whose values matched the camera once
     bool chair_ = false;   // sitting on a chair: the look node turns the head within the FPP camera's limits
+    bool other_ = false;   // with chair_: a state not known, written like the chair
+    ULONGLONG followed_at_ = 0;  // on the chair: when the camera last matched the look node
+    uintptr_t node_ = 0;         // note_node: the look node, its totals and since when they haven't taken our writes
+    float node_totals_[2] = {};
+    ULONGLONG node_since_ = 0;
+    bool node_frozen_ = false;
+    float frozen_q_[4] = {};  // the camera's orientation then
+    int frozen_logs_ = 0;
+    uint32_t state_[3] = {~0u, ~0u, ~0u};  // the state's flags last logged (note_state)
+    int state_logs_ = 0;
     float chair_limits_[4] = {};
     ULONGLONG chair_limits_since_ = 0;
     bool sources_ok_ = false;
+    uintptr_t boards_[std::size(kOverlayBoards)] = {}, boards_gi_ = 0;  // open_overlay: and the game instance they are of
+    int boards_retry_ = 0;
+    const char* overlay_ = nullptr;  // the one open
     std::string sources_why_ = "-";  // why the sources can't be written ("" = they can), logged when it changes
 };
 

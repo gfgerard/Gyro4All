@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // The camera probe (see unity_probe.cpp): finds the float the player's look input turns, tests it live and writes the
 // game's profile. Game thread, except probe_configure. Results in Gyro4All\Gyro4All-probe.log.

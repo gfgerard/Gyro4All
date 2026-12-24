@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Halo: The Master Chief Collection (Xbox app: MCCWinStore-Win64-Shipping.exe; Steam: MCC-Win64-Shipping.exe, in
 // mcc\binaries\win64). The exe is an Unreal Engine 4 shell (menus, rendering, input); each game is a native Blam! engine
 // in its own DLL (halo1\halo1.dll ... halo4\halo4.dll), loaded into the same process when picked from the menu and

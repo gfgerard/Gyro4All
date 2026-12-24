@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Code that uses 32-bit constants (e.g. EntryInputAction hashes from Gyro4All-types.txt) as immediates: every place in the
 # running game's code (read-only) where the little-endian value appears, disassembled around it so only real
 # instructions with that immediate are listed, with the function-ish context before.

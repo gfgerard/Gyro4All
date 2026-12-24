@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # A/B benchmark of Gyro4All with PresentMon (frametimes) + Gyro4All's own perf log lines.
 #   bash tools/bench.sh mode <vanilla|mod|mod-nopanel> <Win64 dir>   switch setup (game closed)
 #   bash tools/bench.sh capture <label> <process.exe>                record; Ctrl+Shift+F9 marks start/stop

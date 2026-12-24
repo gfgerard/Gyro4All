@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // The settings panel for games that don't render with DX12: GyroLib's static ImGui panel, in Gyro4All\gyro4all.dll
 // (src/panel/gyro4all_panel.h), drawn into the game's D3D11/D3D10 swapchain (found by overlay.cpp's DXGI hooks), its

@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Cathode (Creative Assembly): Alien: Isolation, 32-bit, D3D11 (MODLOG 2026-11-26). The exe (AI.exe) sits in the game's
 // root folder next to DATA\, whose ENGINE_SETTINGS.XML ("the hierarchical settings exposed by the engine") and
 // ENV\PRODUCTION\<level>\ (each level's WORLD\COMMANDS.PAK, the Cathode scripts) detect the game; the exe's own build

@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // Stick camera (StickCamera=1): Gyro4All turns the camera with the right stick itself, for games whose own stick turn
 // is capped (too slow even at full deflection). No mouse is emulated, so the game keeps its controller prompts: the game

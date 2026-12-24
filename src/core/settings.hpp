@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // Gyro4All\Gyro4All.ini (settings for every game in the folder) and the game's profile (Gyro4All\profiles\<exe stem>.ini),
 // whose [Gyro4All] section overrides Gyro4All.ini. Engine modules read their own profile sections through here too.

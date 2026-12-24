@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // PlatinumGames' engine, 32-bit: Vanquish (2017 PC port, Vanquish.exe, D3D9, data in data\*.cpk; MODLOG 2026-11-28,
 // found with camtrace in the build whose PE timestamp is 0x591EF281). The exe has a fixed image base and plain code.
 // The addresses below are that build's; none is used as is: each is read from the game's code by signature at start
@@ -8,8 +12,9 @@
 // and eases the eye and look-at toward them. The angles (float radians; x pitch, growing looking up; y yaw, growing
 // turning left; z 0) live at +0x2bd0: the source, a write there is kept and the view follows. +0x2be0 eases toward them
 // within a few frames; the gyro turns both, so its turn isn't delayed by that easing. Zoom compensation reads the
-// camera's vertical FOV (+0x2af4, float radians, 45 degrees unzoomed; the render camera's +0x114 copies it) against 45
-// degrees or ZoomReferenceFOV=.
+// render camera's vertical FOV (+0x114, float radians, 45 degrees unzoomed) against 45 degrees or ZoomReferenceFOV=. It
+// follows the camera's own FOV (+0x2af4) except in the sniper rifle's second zoom step: that one stays at 10 degrees
+// while the render camera goes on to 2 (MODLOG 2026-12-13).
 //
 // The camera's mode (+0x2c20, int; the camera's update copies it to +0x2c24): 0 = the orbit camera above (also when
 // aiming), 2 = a camera that follows a node of the scene (the mounted machine gun turret: the character turns the
@@ -33,6 +38,12 @@
 // position [[this+0x40]+0x50]), right before the method runs, once each turn. In cover (L2 and R2) a second method does
 // the same (exe+0x13ddc0, same signature, points and branches; its [this+0x15b0] branch runs on a timer, 1 to 3 s): it
 // gets the same hook.
+//
+// Scripted cameras with a free look (the first-person shooting of the last scene; MODLOG 2026-12-13): the mode stays 0, but
+// a camera method (exe+0x1b8400, thiscall, no arguments) sets the view from the scene's own eye and look-at every frame, and
+// the angles follow it, so a turn written there is lost. While +0x2968 is set, it adds the right stick to a look offset
+// (+0x2940 pitch, +0x2944 yaw, float radians, growing looking down and turning right) and clamps it to the scene's limits
+// (+0x2950/+0x2954). The method is hooked: the gyro's pending turn goes into that offset right before it runs.
 #include "platinum.hpp"
 
 #include "engine.hpp"
@@ -60,9 +71,10 @@ namespace {
 bool exists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
 constexpr double kPi = 3.14159265358979323846;
-// In the camera object, from its angles (found by signature): their eased copy (+0x2be0), the FOV (+0x2af4) and the
-// camera's mode (+0x2c20), as offsets from the angles (+0x2bd0).
-constexpr intptr_t kEasedFromAngles = 0x10, kFovFromAngles = -0xDC, kModeFromAngles = 0x50;
+// In the camera object, from its angles (found by signature): their eased copy (+0x2be0), the render camera's FOV
+// (+0x114), the camera's own FOV (+0x2af4) and the camera's mode (+0x2c20), as offsets from the angles (+0x2bd0).
+constexpr intptr_t kEasedFromAngles = 0x10, kRenderFovFromAngles = -0x2ABC, kFovFromAngles = -0xDC,
+                   kModeFromAngles = 0x50;
 // The gyro keeps the pitch within this (radians, 74 degrees); the game's own limit is not known yet.
 constexpr float kMaxPitch = 1.3f;
 constexpr double kDefaultFov = 45;  // vertical degrees, the unzoomed reference without ZoomReferenceFOV=
@@ -97,6 +109,14 @@ constexpr char kTurretPitchCode[] = "F3 0F 10 0D ?? ?? ?? ?? 56 8B F1 F3 0F 10 8
 constexpr size_t kTurretPitchField = 54;
 constexpr char kTurretYawCode[] = "51 F3 0F 10 15 ?? ?? ?? ?? 56 8B F1 F3 0F 10 86 ?? ?? 00 00 F3 0F 10 8E ?? ?? 00 00";
 constexpr size_t kTurretYawField = 16;
+// The scripted camera's method, and in it: the free look's flag (cmp [esi+flag],0; je; movq xmm0,[pad]) and the stick added
+// to the look's pitch and yaw (movss xmm1,[esi+field]; cvtss2sd; cvtps2pd; je).
+constexpr char kLookMethod[] = "55 8B EC 83 E4 F0 81 EC ?? ?? 00 00 A1 ?? ?? ?? ?? 33 C4 89 84 24 ?? ?? 00 00 53 56 8B F1 "
+                               "83 BE ?? ?? 00 00 00 57 0F 84 ?? ?? ?? ?? F3 0F 10 86 ?? ?? 00 00 F3 0F 10 8E";
+constexpr char kLookFlag[] = "83 BE ?? ?? 00 00 00 0F 84 ?? ?? ?? ?? F3 0F 7E 05";
+constexpr char kLookPitch[] = "F3 0F 10 8E ?? ?? 00 00 F3 0F 5A DB 0F 5A C9 74";
+constexpr char kLookYaw[] = "F3 0F 10 8E ?? ?? 00 00 F3 0F 5A C0 0F 5A C9 74";
+constexpr size_t kLookSpan = 0x940;
 // A field offset read from code is believed only below this (the turret's are about 0x6d80, the aim points 0x15b0).
 constexpr uint32_t kMaxField = 0x10000;
 
@@ -124,7 +144,7 @@ template <typename T> T rd_or(uintptr_t at, T fallback = {}) {
 uintptr_t call_target(uintptr_t call) { return call + 5 + rd_or<int32_t>(call + 1); }
 
 // What resolve() read from the game's code; set before any hook is installed, read-only afterwards.
-uintptr_t g_angles = 0, g_eased = 0, g_fov = 0, g_mode = 0;
+uintptr_t g_angles = 0, g_eased = 0, g_render_fov = 0, g_fov = 0, g_mode = 0;
 uintptr_t g_turret_pitch_ret = 0, g_turret_yaw_ret = 0, g_turret_pitch_field = 0, g_turret_yaw_field = 0;
 struct AimMethod {
     uintptr_t at = 0, point_a = 0, point_b = 0, player = 0, pos = 0;  // object offsets read from its code
@@ -174,6 +194,36 @@ void __fastcall hk_turret_pitch(void* self, void* edx, float delta) {
 void __fastcall hk_turret_yaw(void* self, void* edx, float delta) {
     turret_add(self, g_turret_yaw_field, reinterpret_cast<uintptr_t>(_ReturnAddress()), g_turret_yaw_ret, g_turret_yaw);
     g_turret_yaw_fn(self, edx, delta);
+}
+
+// The gyro's turn not yet given to a scripted camera's free look (radians, the look offset's senses), and when the game
+// last ran one.
+float g_look_pitch = 0, g_look_yaw = 0;
+std::atomic<ULONGLONG> g_look_tick{0};
+uintptr_t g_look_flag_field = 0, g_look_pitch_field = 0, g_look_yaw_field = 0;
+using LookCamera_t = void(__fastcall*)(void* self, void* edx);
+LookCamera_t g_look_fn = nullptr;
+
+// The game clamps the offset to the scene's limits itself, after adding the stick.
+void __fastcall hk_look(void* self, void* edx) {
+    const uintptr_t me = reinterpret_cast<uintptr_t>(self);
+    if (rd_or<int32_t>(me + g_look_flag_field) != 0) {
+        g_look_tick = GetTickCount64();
+        float dpitch = 0, dyaw = 0;
+        {
+            std::lock_guard<std::mutex> l(g_lock);
+            dpitch = g_look_pitch, dyaw = g_look_yaw;
+            g_look_pitch = g_look_yaw = 0;
+        }
+        float pitch = 0, yaw = 0;
+        if ((dpitch != 0 || dyaw != 0) && mem::rd(me + g_look_pitch_field, pitch) && mem::rd(me + g_look_yaw_field, yaw) &&
+            std::isfinite(pitch) && std::isfinite(yaw)) {
+            pitch += dpitch, yaw += dyaw;
+            mem::guarded_store(me + g_look_pitch_field, &pitch, sizeof pitch);
+            mem::guarded_store(me + g_look_yaw_field, &yaw, sizeof yaw);
+        }
+    }
+    g_look_fn(self, edx);
 }
 
 using AimState_t = void(__fastcall*)(void* self, void* edx, uint32_t a, uint32_t b, uint32_t c, uint32_t d);
@@ -274,7 +324,8 @@ bool resolve_angles(const std::vector<uintptr_t>& stores) {
     }
     if (!pitch) return false;
     g_angles = pitch;
-    g_eased = pitch + kEasedFromAngles, g_fov = pitch + kFovFromAngles, g_mode = pitch + kModeFromAngles;
+    g_eased = pitch + kEasedFromAngles, g_mode = pitch + kModeFromAngles;
+    g_render_fov = pitch + kRenderFovFromAngles, g_fov = pitch + kFovFromAngles;
     return true;
 }
 
@@ -351,6 +402,29 @@ bool install_turret_hooks() {
                         reinterpret_cast<void**>(&g_turret_yaw_fn));
 }
 
+// The scripted cameras' free look: the method and its fields, read from its code.
+bool install_look_hook() {
+    const auto at = find_code(kLookMethod);
+    if (at.size() != 1) {
+        log("platinum: the scripted cameras' method found %zu times (1 expected): no gyro in their free look", at.size());
+        return false;
+    }
+    const auto field = [&](const char* pattern, size_t offset) -> uintptr_t {
+        const auto hits = find_in(at[0], kLookSpan, pattern);
+        const uint32_t v = hits.size() == 1 ? rd_or<uint32_t>(hits[0] + offset) : 0;
+        return v < kMaxField ? v : 0;
+    };
+    g_look_flag_field = field(kLookFlag, 2), g_look_pitch_field = field(kLookPitch, 4), g_look_yaw_field = field(kLookYaw, 4);
+    if (!g_look_flag_field || !g_look_pitch_field || !g_look_yaw_field) {
+        log("platinum: the scripted cameras' free look not found in the code at %s: no gyro there",
+            mem::module_offset(at[0]).c_str());
+        return false;
+    }
+    const std::string what = std::format("scripted camera method (free look +0x{:x}/+0x{:x}, flag +0x{:x})",
+                                         g_look_pitch_field, g_look_yaw_field, g_look_flag_field);
+    return install_hook(what.c_str(), at[0], reinterpret_cast<void*>(&hk_look), reinterpret_cast<void**>(&g_look_fn));
+}
+
 class VanquishEngine final : public Engine {
 public:
     const char* name() const override { return "Platinum"; }
@@ -370,6 +444,7 @@ public:
                 mem::module_offset(g_angles).c_str(), stores.size());
             install_aim_hooks(stores);
             turret_hooked_ = install_turret_hooks();
+            look_hooked_ = install_look_hook();
         }
         else log("platinum: Vanquish (exe timestamp 0x%08lX): the camera angles' code not found (%zu stores): gyro as "
                  "right stick", exe_timestamp(), stores.size());
@@ -430,6 +505,21 @@ public:
             return true;
         }
         if (mode_ != 0) return false;
+        const bool look = look_hooked_ && GetTickCount64() - g_look_tick.load() <= kOverrideMs;
+        if (look != look_) {
+            look_ = look;
+            if (look_logs_ < 50) {
+                ++look_logs_;
+                log("platinum: scripted camera's free look %s", look ? "on: the gyro turns it" : "over");
+            }
+            std::lock_guard<std::mutex> l(g_lock);  // a turn not given to one free look doesn't wait for the next
+            g_look_pitch = g_look_yaw = 0;
+        }
+        if (look) {  // given to it by its hook, on the game's update thread
+            std::lock_guard<std::mutex> l(g_lock);
+            g_look_pitch -= dpitch, g_look_yaw -= dyaw;
+            return true;
+        }
         if (GetTickCount64() - g_override_tick.load() <= kOverrideMs) {  // the aim transition sets the angles
             std::lock_guard<std::mutex> l(g_lock);
             g_offset_pitch += dpitch, g_offset_yaw += dyaw;
@@ -481,10 +571,9 @@ private:
 
     // The current and unzoomed FOV, both vertical degrees, for GyroLib's zoom compensation. Changes are logged (a few).
     std::optional<ZoomFov> zoom_fov() {
-        float radians = 0;
-        if (!mem::rd(g_fov, radians)) return std::nullopt;
         ZoomFov z;
-        z.current_vertical = radians * 180 / kPi;
+        z.current_vertical = rd_or<float>(g_render_fov) * 180 / kPi;
+        if (!fov::is_valid(z.current_vertical)) z.current_vertical = rd_or<float>(g_fov) * 180 / kPi;
         z.reference_vertical = zoom_reference_fov_ > 0
                                    ? fov::vertical_from_horizontal(zoom_reference_fov_, fov::game_window_aspect())
                                    : kDefaultFov;
@@ -499,6 +588,8 @@ private:
 
     bool known_ = false;
     bool turret_hooked_ = false;
+    bool look_hooked_ = false, look_ = false;  // a scripted camera's free look ran lately
+    int look_logs_ = 0;
     int32_t mode_ = -1;  // the camera's mode last frame (g_mode)
     int mode_logs_ = 0;
     uint32_t logged_overrides_ = 0;

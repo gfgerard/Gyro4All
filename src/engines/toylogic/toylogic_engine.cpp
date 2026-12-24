@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Toylogic's engine (namespaces tp::, snow::): NieR Replicant ver.1.22474487139 (MODLOG 2026-11-19, found in the Steam
 // exe with camtrace). Native x64, D3D11, data in data\*.arc. Not PlatinumGames' engine (NieR:Automata). No PlayStation
 // support: the game reads controllers through DirectInput and makes an XInput one only of those Microsoft's WMI

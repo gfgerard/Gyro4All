@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # phases.py: runs synthetic-input phases on a Genome test build (test-switches.patch applied, never shipped): for each
 # phase it writes the test switches into Gyro4All.ini (the DLL reads them on save), waits, and at the end prints the DLL's
 # per-phase stats from Gyro4All.log (heading turn per frame, elevation, what was sent). The player only stands still in

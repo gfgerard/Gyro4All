@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // On-screen notices: a small text box at the top of the game window, drawn by Windows (GDI), not by the
 // game's renderer, so it works the same with DX11 and DX12 and hooks nothing. It never takes focus or

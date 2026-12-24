@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 #include <windows.h>
 
@@ -42,6 +46,8 @@ public:
     void* object_class(void* object) const;
 
     void* find_objects_of_type(void* klass);
+    // False for a component the other listings give that isn't in the scene: a prefab's, or an inactive object's.
+    bool in_scene(void* component);
     size_t array_length(void* array);
     void* array_element(void* array, size_t index, size_t element_size = sizeof(void*));
     // An array class's element class, and what an element of a class takes in an array (it takes the element's class, not
@@ -86,6 +92,7 @@ private:
     bool attached_ = false;
     bool reflection_ = false;
     bool threw_ = false;
+    bool listing_works_ = false;  // FindObjectsOfType has listed something
     void* domain_ = nullptr;
     bool cached_ptr_looked_up_ = false;
     uint32_t cached_ptr_offset_ = 0;

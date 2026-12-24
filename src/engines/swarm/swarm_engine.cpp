@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Swarm Engine (Saber Interactive): Warhammer 40,000: Space Marine 2 (MODLOG 2026-10-26/27). The client exe sits in
 // client_pc\root\bin\pc, next to "<game> - Retail.dll" (the in-process server of solo and hosted games, the same code
 // built as a DLL); the game is detected by its zip archives two folders up (paks\client\default\default_ssl.pak, the

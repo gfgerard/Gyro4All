@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 // Games that make XInput devices only of the DirectInput controllers WMI calls XInput (Microsoft's IsXInputDevice
 // sample: Battlefield 4, 007 First Light, MODLOG 2026-10-29) never poll a controller Gyro4All shows as XInput. The
 // sample reads the DeviceID of every Win32_PNPEntity, takes those with "IG_" and compares their VID/PID with the
@@ -211,6 +215,8 @@ HRESULT WINAPI hk_co_create(REFCLSID clsid, LPUNKNOWN outer, DWORD context, REFI
 }
 
 }  // namespace
+
+bool hid_pad_present() { return !list_pads().empty(); }
 
 void install_wmi(bool sony_too) {
     g_sony_too = sony_too;

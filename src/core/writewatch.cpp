@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #include "writewatch.hpp"
 
 #include "dinputpad.hpp"
@@ -61,6 +65,7 @@ std::atomic<bool> g_exec{false};      // execute mode
 std::mutex g_request_mutex;
 std::string g_request, g_request_why;
 int g_request_seconds = 0;
+bool g_serve = false;  // start(module): requests are served without WriteWatch=on
 
 // The registers that differ between the x64 and x86 builds: names for the log and where CONTEXT keeps them.
 #if defined(_M_X64)
@@ -482,7 +487,7 @@ DWORD WINAPI watcher(void*) {
                 summary("disarmed (WriteWatch changed)");
             }
             if (!ini.empty() && ini != "on") wanted = ini;
-        } else if (ini == "on") {
+        } else if (ini == "on" || g_serve) {
             std::lock_guard lock(g_request_mutex);
             if (!g_request.empty() && !g_target.load()) {
                 wanted = g_request;
@@ -604,8 +609,9 @@ void request(const char* setting, int seconds, const char* why) {
     g_request_why = why;
 }
 
-void start() {
-    const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+void start(uintptr_t module) {
+    g_serve = module != 0;
+    const auto base = module ? module : reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
     const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
     g_image_begin = base;

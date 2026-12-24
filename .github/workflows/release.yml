@@ -51,4 +51,4 @@ jobs:
             echo "::error::a release v$VERSION (maybe a draft) already exists"; exit 1
           fi
           gh release create "v$VERSION" --draft --generate-notes --target "$GITHUB_SHA" \
-            --title "Gyro4All v$VERSION" "dist/Gyro4All-v$VERSION.zip" "dist/Gyro4All-v$VERSION-x86.zip"             dist/SHA256SUMS.txt
+            --title "Gyro4All v$VERSION" "dist/Gyro4All-v$VERSION.zip" "dist/Gyro4All-v$VERSION-x86.zip" "dist/Gyro4All-v$VERSION-manager.zip"             dist/SHA256SUMS.txt

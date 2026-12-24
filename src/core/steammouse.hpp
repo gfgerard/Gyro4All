@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #pragma once
 // Steam Input's mouse (gyro to mouse, touchpad or stick as mouse) blocked or converted, per GyroLib's own option
 // (input.steam_mouse), in every game: GyroLib's mouse bridge comes only with the DX12 panel, and even attached it

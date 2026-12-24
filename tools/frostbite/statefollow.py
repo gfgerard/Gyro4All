@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 gfgerard and the Gyro4All contributors
+# Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 # Samples an object's floats (e.g. Dead Space's character input state) at ~30 Hz through a stick protocol and lists
 # the floats that follow the right stick: ~0 at rest, one sign while it is right and the other while left (yaw), or
 # nonzero while it is up (pitch). Read-only.

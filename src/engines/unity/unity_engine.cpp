@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 gfgerard and the Gyro4All contributors
+// Additional permissions under GNU GPL version 3 section 7: see COPYING.md
+
 #include "unity.hpp"
 
 #include "fov.hpp"
@@ -245,7 +249,7 @@ bool exists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) 
 
 // --- The profile's view ---
 
-ManagedPath g_pair_path, g_pitch_path, g_yaw_path, g_camera_path, g_pitch_object_path, g_yaw_object_path, g_zoom_path;
+ManagedPath g_pair_path, g_pitch_path, g_yaw_path, g_camera_path, g_zoom_camera_path, g_pitch_object_path, g_yaw_object_path, g_zoom_path;
 std::vector<ManagedPath> g_look_paths, g_object_paths;
 
 void once(std::string& told, const std::string& text);
@@ -320,7 +324,9 @@ struct ProfileObject {
         for (size_t i = 0; i < count; ++i) {
             void** element = static_cast<void**>(g_runtime.array_element(array, i));
             void* object = element ? *element : nullptr;
-            if (!object || !g_runtime.alive(object) || !named(object) || !valid(object)) continue;
+            if (!object || !g_runtime.alive(object) || !g_runtime.in_scene(object) || !named(object) ||
+                !valid(object))
+                continue;
             g_runtime.free_handle(handle);
             handle = g_runtime.new_handle(object, true);
             pointer = handle ? nullptr : object;
@@ -703,11 +709,25 @@ public:
         // ZoomReferenceFOV= (horizontal).
         const bool own_reference = profile && (g_profile.zoom_reference_value > 0 || !g_zoom_path.empty());
         float current = 0;
-        if (camera_ && (own_reference || zoom_reference_ > 0) && number(g_api.get_fov, camera_, current)) {
+        void* zoom_camera = camera_;
+        if (profile && !g_zoom_camera_path.empty()) {
+            zoom_camera = root_ ? g_zoom_camera_path.read_object(g_runtime, root_) : nullptr;
+            if (!g_runtime.alive(zoom_camera)) zoom_camera = nullptr;
+        }
+        if (zoom_camera && (own_reference || zoom_reference_ > 0) && number(g_api.get_fov, zoom_camera, current)) {
             double reference = 0;
             if (!own_reference) reference = fov::vertical_from_horizontal(zoom_reference_, fov::game_window_aspect());
             else reference = own_zoom_reference(current);
-            if (fov::is_valid(current) && fov::is_valid(reference)) f.zoom_fov = ZoomFov{current, reference};
+            if (fov::is_valid(current) && fov::is_valid(reference)) {
+                f.zoom_fov = ZoomFov{current, reference};
+                static double told_current = 0, told_reference = 0;
+                static int told = 0;
+                if (told < 30 && (std::abs(current - told_current) > 0.5 || std::abs(reference - told_reference) > 0.5)) {
+                    ++told;
+                    told_current = current, told_reference = reference;
+                    log("unity: zoom: the camera's FOV is %.1f against the unzoomed %.1f (vertical)", current, reference);
+                }
+            }
         }
         return f;
     }
@@ -847,6 +867,7 @@ private:
         g_pitch_path = ManagedPath(g_profile.pitch_path);
         g_yaw_path = ManagedPath(g_profile.yaw_path);
         g_camera_path = ManagedPath(split(g_profile.camera_field, '.'));
+        g_zoom_camera_path = ManagedPath(split(g_profile.zoom_camera_field, '.'));
         g_pitch_object_path = ManagedPath(g_profile.pitch_object);
         g_yaw_object_path = ManagedPath(g_profile.yaw_object);
         g_zoom_path = ManagedPath(g_profile.zoom_reference);
