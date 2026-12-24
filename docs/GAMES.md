@@ -84,8 +84,8 @@
 | Indiana Jones and the Great Circle | ✅ Works (tested on the Game Pass / Microsoft Store version) | Motor (id Tech 7 based) | x64 | Install next to `TheGreatCircle.exe` |
 | Kena: Bridge of Spirits | ✅ Works | Unreal Engine 4 | x64 | DX12 tested |
 | Kingdom Come: Deliverance | ✅ Works (tested on the Epic version, 1.9.7) | CryEngine (Warhorse's) | x64 | Install in `bin\Win64MasterMasterEpicPGO`, next to `KingdomCome.exe`, **as `version.dll`** (rename `winmm.dll`). Gyro4All shows your controller to the game as an Xbox one. `F10` panel works (DX11). |
-| The Last of Us Part I | ✅ Works (tested on the Steam version) | Naughty Dog | x64 | Install next to `tlou-i.exe` in the game's main folder. Turn the game's own gyro option off, or aiming turns twice. Gyro off in vehicles. |
-| The Last of Us Part II Remastered | ✅ Works (tested on the Steam version) | Naughty Dog | x64 | Install next to `tlou-ii.exe` in the game's main folder. Turn the game's own gyro option off, or aiming turns twice. Gyro off in vehicles. |
+| The Last of Us Part I | ✅ Works (tested on the Steam version) | Naughty Dog | x64 | Install next to `tlou-i.exe` in the game's main folder. Turn the game's own gyro option off, or aiming turns twice.|
+| The Last of Us Part II Remastered | ✅ Works (tested on the Steam version) | Naughty Dog | x64 | Install next to `tlou-ii.exe` in the game's main folder. Turn the game's own gyro option off, or aiming turns twice.|
 | Life is Strange Remastered | ✅ Works | Unreal Engine 4.23.1 | x64 | DX11: the `F10` panel isn't verified in this game yet; you can always change settings in `gyrolib.ini` (see [Using it](../README.md#using-it)). |
 | Luto | ✅ Works | Unreal Engine 5.5.4 | x64 | |
 | Mafia: Definitive Edition | ✅ Works (tested on the GOG version) | Fusion | x64 | Install next to `mafiadefinitiveedition.exe` in the game's main folder. Gyro on foot; off while driving. |
@@ -98,7 +98,7 @@
 | Mass Effect 3 (Legendary Edition) | ✅ Works (tested on the Steam version) | Unreal Engine 3 | x64 | Install in `Game\ME3\Binaries\Win64`. |
 | Mass Effect: Andromeda | ✅ Works | Frostbite 3 | x64 | |
 | Max Payne 3 | ✅ Works | RAGE | x86 | 32-bit: use the **x86** release (`Gyro4All-v<version>-x86.zip`). Install next to `MaxPayne3.exe` in the game's main folder. Story and Arcade only: never play multiplayer with it. The game's aim assist is turned off. Keep zoom compensation on: without it, the gyro doesn't slow down in scopes. |
-| Metal Eden | ✅ Works | Unreal Engine 5 | x64 | Install next to the game's `*-Win64-Shipping.exe`, in its `Binaries\Win64` folder. Native DualSense support: Gyro4All leaves the controller to the game. |
+| Metal Eden | ✅ Works | Unreal Engine 5 | x64 | Install next to the game's `*-Win64-Shipping.exe`, in its `Binaries\Win64` folder. |
 | Metal Gear Solid 4: Guns of the Patriots (Master Collection) | ✅ Works | Own engine (Konami) | x64 | In the `MGS4` folder, next to `mgs4.exe`. MGSPatriotFix's ASI loader holds `winmm.dll` there, and a `version.dll` beside the exe never loads: rename Gyro4All's `winmm.dll` to `gyro4all.asi` (needs MGSPatriotFix or another [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader)). The gyro turns the free camera, the over-the-shoulder aim (L2) and first person (L2 + Triangle); it waits in the pause menu and in cutscenes. |
 | Metal: Hellsinger | ✅ Works | Unity | x64 | Install next to `Metal.exe` in the game's main folder. |
 | Metro 2033 Redux | ✅ Works (tested on the Steam version) | 4A Engine | x64 | Install next to `metro.exe` in the game's main folder. |
