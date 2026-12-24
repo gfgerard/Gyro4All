@@ -171,7 +171,9 @@ Key rules:
   tools go in `tools/<engine>/` (same names as `src/engines/`), each with a `README.md` of step-by-step instructions:
   `tools/reEngine/` (`tdbdump.py`, `camera_finder.lua`), `tools/unrealEngine/` and `tools/unity/` (the built-in camera probes),
   `tools/unrealEngine3/` (`ue3tool.py`: UE3 reflection, scene, snapshot diff and camera write test on a running game),
-  `tools/unrealEngine2/` (`ue2tool.py`: the same for 32-bit UE2 / UE2.5 games).
+  `tools/unrealEngine2/` (`ue2tool.py`: the same for 32-bit UE2 / UE2.5 games),
+  `tools/naughtyDog/` (`ndscan.py`: a Naughty Dog exe's camera vtables, Prepare slot, CameraManager handle and camera list,
+  from its RTTI and function-name strings, game closed).
   `tools/genome/` (`shapes.py`: the Genome module's code shapes checked against a game build; `pe.py`: exports, named
   disassembly, references, a dump of a running game; `heapstates.py`: cued state search in the camera admin and the
   player's property sets; `phases.py` with `test-switches.patch`: synthetic-input tests).

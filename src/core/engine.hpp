@@ -145,6 +145,9 @@ public:
     // pumps messages and starts the game later): Gyro4All stays a plain system-DLL proxy there and leaves the session to
     // the game it starts.
     virtual bool is_launcher(const std::wstring& /*exe_path*/) const { return false; }
+    // Game thread: this exe, which the game is starting from its own folder, is another game of a collection (UNCHARTED 4
+    // starts The Lost Legacy from its menu, then closes): it gets the session even after a camera turned here.
+    virtual bool starts_other_game(const std::wstring& /*exe_path*/) const { return false; }
 
     // DllMain: at start the game may open every file of its folder and keep it open without write sharing (GTA V
     // Enhanced), so Gyro4All's settings couldn't be saved: until the first gyro frame, the core holds its INI files open

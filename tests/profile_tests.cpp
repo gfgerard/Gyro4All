@@ -362,43 +362,70 @@ void test_naughty_dog() {
         CHECK(!projection_fov(0, -1.303225, 2.316845));
         CHECK(!projection_fov(75, -1.303225, std::numeric_limits<double>::quiet_NaN()));
 
+        // What a view gives once it has been held for a time.
+        uint64_t clock = 1000;
+        const auto held = [&clock](ZoomReference& r, uint64_t ms, const Camera& c, const ProjectionFov& p, double nominal,
+                                   double scale, double configured) {
+            r.observe(c, p, nominal, scale, configured, clock);
+            return r.observe(c, p, nominal, scale, configured, clock += ms);
+        };
+        // UNCHARTED: the displayed FOV alone, with the window's aspect.
+        const auto window_free = window_fov(73.74, 16.0 / 9), window_aim = window_fov(55.5, 16.0 / 9);
+        CHECK(window_free && std::abs(window_free->vertical - 45.75) < 0.02);
+        CHECK(!window_fov(0, 16.0 / 9) && !window_fov(73.74, 0));
+        if (window_free && window_aim) {
+            ZoomReference window_reference;
+            CHECK(held(window_reference, 6000, {0x50000, 13, Mode::free, 0x20000, 1}, *window_free, 73.73, 1, 0) == 73.73);
+            CHECK(held(window_reference, 6000, {0x60000, 14, Mode::aim, 0x20000, 1}, *window_aim, 0, 1, 0) == 73.73);
+        }
+
         ZoomReference reference;
         const Camera free_view{0x50000, 13, Mode::free, 0x20000, 1};
         const Camera aim_view{0x60000, 14, Mode::aim, 0x20000, 1};
-        CHECK(reference.observe(aim_view, *aim_projection, 75, 1, 0) == 0);
-        CHECK(reference.observe(free_view, *aim_projection, 75, 1, 0) == 0); // transition not settled
-        CHECK(reference.observe(free_view, *free_projection, 75, 1, 0) == 75);
-        CHECK(reference.observe(aim_view, *aim_projection, 60, 1, 0) == 75);
-        CHECK(reference.observe(free_view, *aim_projection, 75, 1, 0) == 75);
-        CHECK(reference.observe(aim_view, *aim_projection, 60, 1, 90) == 90);
-        CHECK(reference.observe(aim_view, *aim_projection, 60, 1, 0) == 75);
+        CHECK(held(reference, 6000, aim_view, *aim_projection, 75, 1, 0) == 0);
+        CHECK(held(reference, 6000, free_view, *aim_projection, 75, 1, 0) == 0); // transition not settled
+        CHECK(held(reference, 6000, free_view, *free_projection, 75, 1, 0) == 75);
+        CHECK(held(reference, 6000, aim_view, *aim_projection, 60, 1, 0) == 75);
+        CHECK(held(reference, 6000, free_view, *aim_projection, 75, 1, 0) == 75);
+        CHECK(held(reference, 6000, aim_view, *aim_projection, 60, 1, 90) == 90);
+        CHECK(held(reference, 6000, aim_view, *aim_projection, 60, 1, 0) == 75);
         // A strafe camera zoomed in by itself keeps the reference; a slightly narrower or a wider one becomes it.
         const auto strafe = [](double fov) {
             const double x = 1 / std::tan(fov * kRad / 2);
             return *projection_fov(fov, x, x * 16 / 9);
         };
         ZoomReference strafes;
-        CHECK(strafes.observe(free_view, strafe(53), 53, 1, 0) == 53);  // started zoomed in: until a wider one shows
-        CHECK(strafes.observe(free_view, strafe(75), 75, 1, 0) == 75);
-        CHECK(strafes.observe(free_view, strafe(53), 53, 1, 0) == 75);
-        CHECK(strafes.observe(free_view, strafe(72), 72, 1, 0) == 72);
-        CHECK(strafes.observe(free_view, strafe(88), 88, 1, 0) == 88);
-        CHECK(strafes.observe(free_view, strafe(74.5), 74.5, 1, 0) == 74.5);  // back from the widest one
+        CHECK(held(strafes, 6000, free_view, strafe(53), 53, 1, 0) == 53);  // started zoomed in: until a wider one shows
+        CHECK(held(strafes, 6000, free_view, strafe(75), 75, 1, 0) == 75);
+        CHECK(held(strafes, 6000, free_view, strafe(53), 53, 1, 0) == 75);
+        CHECK(held(strafes, 6000, free_view, strafe(72), 72, 1, 0) == 72);
+        CHECK(held(strafes, 6000, free_view, strafe(88), 88, 1, 0) == 88);
+        CHECK(held(strafes, 6000, free_view, strafe(74.5), 74.5, 1, 0) == 74.5);  // back from the widest one
+        // A scene ends on a wide strafe camera for a tenth of a second: not the usual FOV, which is learned next.
+        ZoomReference after_scene;
+        CHECK(held(after_scene, 100, free_view, strafe(95.06), 95.06, 1, 0) == 0);
+        CHECK(held(after_scene, 600, free_view, strafe(73.73), 73.73, 1, 0) == 73.73);
+        CHECK(held(after_scene, 4000, free_view, strafe(65), 65, 1, 0) == 73.73);    // zoomed in for a moment
+        CHECK(held(after_scene, 4000, free_view, strafe(82), 82, 1, 0) == 73.73);    // a rope swing
+        CHECK(held(after_scene, 6000, free_view, strafe(95.06), 95.06, 1, 0) == 95.06);
+        CHECK(held(after_scene, 6000, free_view, strafe(73.73), 73.73, 1, 0) == 95.06);
+        CHECK(held(after_scene, 21000, free_view, strafe(73.73), 73.73, 1, 0) == 73.73);  // never stuck on the wide one
+        CHECK(held(after_scene, 6000, aim_view, strafe(65), 65, 1, 0) == 73.73);
         auto new_manager = aim_view;
         ++new_manager.manager_generation;
-        CHECK(reference.observe(new_manager, *aim_projection, 60, 1, 0) == 0);
+        CHECK(held(reference, 6000, new_manager, *aim_projection, 60, 1, 0) == 0);
         new_manager.mode = Mode::free;
-        CHECK(reference.observe(new_manager, *aim_projection, 60, 1, 0) == 60);
+        CHECK(held(reference, 6000, new_manager, *aim_projection, 60, 1, 0) == 60);
         // The game can multiply the configured 75 degrees by its global FOV scale (1.05 in a live save).
         const auto scaled_free = projection_fov(78.75, -1.2185036, 2.1662285);
         CHECK(scaled_free);
         if (scaled_free) {
             ZoomReference scaled_reference;
-            CHECK(std::abs(scaled_reference.observe(free_view, *scaled_free, 75, 1.05, 0) - 78.75) < 1e-8);
-            CHECK(std::abs(scaled_reference.observe(aim_view, *aim_projection, 60, 1.05, 0) - 78.75) < 1e-8);
-            CHECK(scaled_reference.observe(aim_view, *aim_projection, 60, 1, 0) == 75);
-            CHECK(scaled_reference.observe(aim_view, *aim_projection, 60, 1.05, 90) == 90);
-            CHECK(scaled_reference.observe(aim_view, *aim_projection, 60, 0, 0) == 0);
+            CHECK(std::abs(held(scaled_reference, 6000, free_view, *scaled_free, 75, 1.05, 0) - 78.75) < 1e-8);
+            CHECK(std::abs(held(scaled_reference, 6000, aim_view, *aim_projection, 60, 1.05, 0) - 78.75) < 1e-8);
+            CHECK(held(scaled_reference, 6000, aim_view, *aim_projection, 60, 1, 0) == 75);
+            CHECK(held(scaled_reference, 6000, aim_view, *aim_projection, 60, 1.05, 90) == 90);
+            CHECK(held(scaled_reference, 6000, aim_view, *aim_projection, 60, 0, 0) == 0);
         }
     }
 
@@ -458,7 +485,7 @@ void test_naughty_dog() {
     {
         const Camera hint{cam2, 14, Mode::aim, manager, 1};
         CHECK(!game_holds_view(hint, L, read));  // unreadable
-        memory[cam2 + L.zoom_kind] = kHintKind;
+        memory[cam2 + L.zoom_kind] = L.hint_kind;
         memory[cam2 + L.stick_ignored] = 1;
         CHECK(game_holds_view(hint, L, read));
         memory[cam2 + L.stick_ignored] = 0;  // control given back, the camera still there
@@ -466,7 +493,7 @@ void test_naughty_dog() {
         memory[cam2 + L.stick_ignored] = 1;
         memory[cam2 + L.zoom_kind] = 0;  // a normal aim
         CHECK(!game_holds_view(hint, L, read));
-        memory[cam2 + L.zoom_kind] = kHintKind;
+        memory[cam2 + L.zoom_kind] = L.hint_kind;
         CHECK(!game_holds_view({cam2, 14, Mode::free, manager, 1}, L, read));
     }
     memory[cam2] = image + L.animated_vtable;
@@ -551,10 +578,114 @@ void test_naughty_dog() {
         list[manager] = image + P.manager_vtable;
         CHECK(!active_camera(image, kPart1, read2).object);
         const Camera hint{cam1, 13, Mode::aim, manager, 1};
-        list[cam1 + P.zoom_kind] = kHintKind;
+        list[cam1 + P.zoom_kind] = P.hint_kind;
         list[cam1 + P.stick_ignored] = 1;
         CHECK(game_holds_view(hint, P, read2));
         CHECK(!game_holds_view(hint, kPart1, read2));
+
+        // UNCHARTED 4: the same list with its head at +0x100, generation +0xBC and state +0x1B0; a hint told by its kind alone.
+        const Layout& U = kUncharted4;
+        std::unordered_map<uintptr_t, uint64_t> u4{
+            {image + U.manager_slot, holder}, {image + U.manager_slot + 8, 1},
+            {holder + 8, manager}, {manager + 0xBC, 1}, {manager, image + U.manager_vtable},
+            {manager + 0x100, head}, {head + 8, node1}, {node1 + 8, node2}, {node2 + 8, head},
+            {node1 + 0x10, handle1}, {node1 + 0x18, 13}, {node2 + 0x10, handle2}, {node2 + 0x18, 14},
+            {handle1 + 8, cam1}, {handle2 + 8, cam2}, {cam1 + 0xBC, 13}, {cam2 + 0xBC, 14},
+            {cam1, image + U.zoom_vtable}, {cam2, image + U.strafe_vtable}, {cam1 + 0x1B0, 1}, {cam2 + 0x1B0, 2},
+        };
+        const auto read3 = [&u4](uintptr_t address, auto& out) {
+            const auto it = u4.find(address);
+            if (it == u4.end()) return false;
+            std::memcpy(&out, &it->second, sizeof out);
+            return true;
+        };
+        CHECK(active_camera(image, U, read3) == (Camera{cam2, 14, Mode::free, manager, 1}));
+        u4[cam1 + 0x1B0] = 2;
+        CHECK(active_camera(image, U, read3) == (Camera{cam1, 13, Mode::aim, manager, 1}));
+        const Camera u4_zoom{cam1, 13, Mode::aim, manager, 1};
+        CHECK(!game_holds_view(u4_zoom, U, read3));  // unreadable
+        u4[cam1 + U.zoom_kind] = 4;                  // aiming a weapon
+        CHECK(!game_holds_view(u4_zoom, U, read3));
+        u4[cam1 + U.zoom_kind] = 0x1C;
+        CHECK(game_holds_view(u4_zoom, U, read3));
+        CHECK(!game_holds_view(Camera{cam1, 13, Mode::free, manager, 1}, U, read3));
+        CHECK(!active_camera(image, kPart2, read3).object);
+        CHECK(camera_mode(image, U, image) == Mode::none);  // no auto camera in its layout
+        CHECK(U.uncharted() && !kPart1.uncharted() && !kPart2.uncharted());
+        // The Lost Legacy: the same cameras, told apart by their own vtables.
+        const Layout& T = kLostLegacy;
+        CHECK(T.uncharted() && T.list_head == U.list_head && T.timer_ticks == U.timer_ticks && T.hint_kind == U.hint_kind);
+        const std::array<std::pair<uintptr_t, Mode>, 10> tll{{{T.strafe_vtable, Mode::free}, {T.zoom_vtable, Mode::aim},
+            {T.animated_vtable, Mode::animated}, {T.spline_vtable, Mode::spline}, {T.edge_vtable, Mode::free},
+            {T.photo_vtable, Mode::photo}, {T.cover_vtable, Mode::cover}, {T.swim_vtables[0], Mode::free},
+            {T.strafe_like_vtables[2], Mode::free}, {T.strafe_like_vtables[4], Mode::free}}};
+        for (const auto& [vtable, mode] : tll) {
+            CHECK(camera_mode(image, T, image + vtable) == mode);
+            CHECK(camera_mode(image, U, image + vtable) == Mode::none);
+        }
+    }
+
+    // UNCHARTED's strafe pitch: the accumulator whose pitch, by the game's falling curve, is the current one plus the turn.
+    {
+        const auto curve = [](float t) { return 47.4 - 100.0 * t; };  // 47.4 up at 0, 52.6 down at 1
+        const auto u4_up = invert_pitch(curve, 0.5f, 10.0);
+        CHECK(u4_up && std::abs(curve(*u4_up) - 7.4) < 0.01);
+        const auto u4_down = invert_pitch(curve, 0.5f, -20.0);
+        CHECK(u4_down && std::abs(curve(*u4_down) + 22.6) < 0.01);
+        const auto top = invert_pitch(curve, 0.1f, 90.0);  // stops at the curve's top
+        CHECK(top && *top < 1e-6f);
+        CHECK(invert_pitch(curve, 0.3f, 0.0) == 0.3f);
+        CHECK(!invert_pitch(curve, 1.5f, 1.0));
+        CHECK(!invert_pitch([](float t) { return 10.0 * t; }, 0.5f, 1.0));  // a rising curve isn't the strafe camera's
+    }
+
+    // UNCHARTED's strafe yaw: a horizontal direction, turned as the zoom camera's directions are (right = positive yaw).
+    {
+        const Direction ahead{0, 0, 1, 0};
+        const auto right = turn_heading(ahead, 90);
+        const auto aimed = turn_aim({ahead, ahead}, 0, 0, 90, {-85, 85});
+        CHECK(right && aimed && std::abs(right->x - aimed->first.x) < 1e-6f && std::abs(right->z - aimed->first.z) < 1e-6f);
+        CHECK(right && std::abs(std::hypot(right->x, right->z) - 1) < 1e-6f && right->y == 0);
+        CHECK(!turn_heading(Direction{0, 0.5f, 0.866f, 0}, 1));  // not horizontal
+        const auto pitched = turn_direction(ahead, 10, 0, {-85, 85});
+        CHECK(pitched && std::abs(std::asin(pitched->y) / kRad - 10) < 1e-4);
+    }
+
+    // UNCHARTED's rope camera: right lowers the yaw offset, up lowers the pitch offset, which stops at the limit.
+    {
+        const auto rope_turn = turn_spline({15, 5}, 10, 20);
+        CHECK(rope_turn && (*rope_turn)[0] == -5 && (*rope_turn)[1] == -5);
+        const auto stopped = turn_spline({0, -65}, 10, 0);
+        CHECK(stopped && (*stopped)[1] == -kSplinePitchLimit);
+        CHECK(!turn_spline({0, std::nanf("")}, 0, 0));
+        CHECK(camera_mode(0x140000000, kUncharted4, 0x140000000 + kUncharted4.spline_vtable) == Mode::spline);
+        CHECK(camera_mode(0x140000000, kUncharted4, 0x140000000 + kUncharted4.strafe_like_vtables[0]) == Mode::free);
+        CHECK(camera_mode(0x140000000, kUncharted4, 0x140000000 + kUncharted4.strafe_like_vtables[4]) == Mode::free);
+        CHECK(camera_mode(0x140000000, kUncharted4, 0x140000000 + kUncharted4.edge_vtable) == Mode::free);
+        // Its animated-stick camera in play: upright in its frame, right lowers the yaw and up raises the pitch.
+        const AnimatedTurn held{4, -8, 20, -20, 20, -20};
+        const auto axes = animated_axes({0.017f, 0.947f, 0.016f, -0.319f}, {0.007f, 0.976f, -0.039f, -0.214f});
+        CHECK(axes && axes->yaw_right < -0.99 && axes->pitch_up > 0.97);
+        const auto flipped = turn_animated(held, 5, 10, {-1, 0, 0, 1});
+        CHECK(flipped && (*flipped)[0] == -6 && (*flipped)[1] == -3);
+        // Orbiting in the view's own frame (lying on the ground): up lowers the pitch.
+        const auto orbit = turn_animated(held, 5, 10, {-1, 0, 0, -1});
+        CHECK(orbit && (*orbit)[0] == -6 && (*orbit)[1] == -13);
+        CHECK(camera_mode(0x140000000, kUncharted4, 0x140000000 + kUncharted4.animated_vtable) == Mode::animated);
+        // The phone camera's target: right raises the yaw, up lowers the pitch, both stop at the controller's limits.
+        PhotoTurn phone{-45, 45, -35, 35, {}, {}, 2, -5};
+        const auto aimed = turn_photo(phone, 5, 10);
+        CHECK(aimed && (*aimed)[0] == 12 && (*aimed)[1] == -10);
+        const auto edge = turn_photo(phone, 100, 100);
+        CHECK(edge && (*edge)[0] == 45 && (*edge)[1] == -35);
+        phone.pitch_min = 40;  // limits the wrong way round: not this layout
+        CHECK(!turn_photo(phone, 1, 1));
+        CHECK(camera_mode(0x140000000, kUncharted4, 0x140000000 + kUncharted4.photo_vtable) == Mode::photo);
+        // The cover camera's target pitch: up raises it, within kCoverPitchLimit (the game clamps it further).
+        CHECK(turn_cover_pitch(-6.5f, 10) == 3.5f);
+        CHECK(turn_cover_pitch(80, 20) == static_cast<float>(kCoverPitchLimit));
+        CHECK(!turn_cover_pitch(std::nanf(""), 0));
+        CHECK(camera_mode(0x140000000, kUncharted4, 0x140000000 + kUncharted4.cover_vtable) == Mode::cover);
     }
 }
 

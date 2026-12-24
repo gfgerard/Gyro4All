@@ -192,7 +192,8 @@ std::wstring lower(std::wstring s) {
 // Launchers: an exe that starts another exe of this folder (DOOM 2016's DOOMx64.exe relaunches DOOMx64vk.exe for
 // Vulkan, RDR2's PlayRDR2.exe starts RDR2.exe) hands the session to it: the mutex is released before the child starts, so
 // the child runs Gyro4All, and this process runs no more gyro frames (GyroLib stays loaded but is no longer polled). Only
-// while this process has never turned a camera: a game that already runs Gyro4All keeps it when it starts a helper exe.
+// while this process has never turned a camera: a game that already runs Gyro4All keeps it when it starts a helper exe,
+// but not when it starts another game of the collection (Engine::starts_other_game).
 // Gyro frames alone don't count: engines with their own frame thread (RAGE) run them from the start, in the launcher too.
 HANDLE g_session = nullptr, g_legacy_session = nullptr;
 std::wstring g_install_dir;  // lower case
@@ -311,7 +312,7 @@ bool session_taken_over() {
 
 // The child's exe: the application name, else the command line's first (possibly quoted) token, as a full path.
 void hand_session_to(std::wstring app, const std::wstring& cmd) {
-    if (!g_session || g_turned) return;
+    if (!g_session) return;
     if (app.empty()) {
         if (!cmd.empty() && cmd[0] == L'"') app = cmd.substr(1, cmd.find(L'"', 1) - 1);
         else app = cmd.substr(0, cmd.find(L' '));
@@ -337,6 +338,7 @@ void hand_session_to(std::wstring app, const std::wstring& cmd) {
         gyro4all::log("session: kept (%s, started by this process, is a helper)", gyro4all::narrow(full).c_str());
         return;
     }
+    if (g_turned && !(g_session_engine && g_session_engine->starts_other_game(exe_path))) return;
     g_handed_over = true;
     gyro4all::log("session: handed to %s (started by this process%s)", gyro4all::narrow(full).c_str(),
                   g_frames_started ? "; the gyro stops here" : "");

@@ -231,8 +231,239 @@ or gyro to stick.
 - Builds x64 and x86, unit tests pass. In game: only MOLDRISE's HID route before the 40 ms window and Steam Input fix;
   the XInputGetStateEx, DirectInput, Steam Input action and WGI paths are untested.
 
+## 2026-12-21: UNCHARTED: Legacy of Thieves Collection (Naughty Dog engine): both games work
+
+- **Status (2026-12-24, 1.18.0): UNCHARTED 4 and The Lost Legacy work in game**, zoom compensation included. No gyro by design:
+  driving, the fixed camera after a climb, hints. The entries below are in the order of the work; "no layout yet" and
+  "stick fallback" in the first ones are superseded.
+- Steam app 1659420, build 11603225. Two exes, one per game: `u4.exe` (Uncharted 4, PE timestamp `0x649F605C`, image size
+  `0x6E4D000`) and `tll.exe` (The Lost Legacy, `0x649F75A0`, `0x7047000`), both built Jun 30 2023, plus `u4-l.exe` and
+  `tll-l.exe`. SteamStub `.bind` section, but `.text` is not encrypted on disk (entropy 6.6): read statically. No anti-cheat.
+- Unlike Part II, both keep RTTI and the engine's function-name strings (profiler scopes and asserts:
+  `CameraControlStrafe::Prepare`, `CameraControlZoom::Prepare`, `CameraManager::Get`,
+  `CameraManager::GetCurrentCameraIncludingOverride(void) const`), so the code is found by name. New tool
+  `tools/naughtyDog/ndscan.py` does it from the exe (README there). On Part II it finds the zoom Prepare `exe+0x83FAE0`
+  (the known one) and nothing else.
+- Same camera classes as The Last of Us (46 `CameraControl*` / `CameraManager*` RTTI names, including
+  `CameraControlStrafeSwimBase`, `...SurfaceSwim`, `...SwimUnderwater`, `CameraControlAnimatedStick`).
+- Prepare is vtable slot `+0x1F0` (Part I `+0x260`, Part II `+0x220`). The swimming cameras share the strafe camera's Prepare, as
+  in Part I; so do balance, off balance and knocked down (and free rope in `u4.exe`; `tll.exe`'s has its own, `exe+0x739540`).
+  `CameraControlAnimatedStick` doesn't override Prepare (`u4.exe` slot `+0x1F0` = the base class's `exe+0x283530`): its stick
+  turn is elsewhere, not found yet.
+
+  | | `u4.exe` | `tll.exe` |
+  |---|---|---|
+  | `CameraControlStrafe` vtable, Prepare | `0x2846C60`, `0x72C420` | `0x298E820`, `0x7783B0` |
+  | swim: surface, underwater, base | `0x2847E68`, `0x28481B8`, `0x2848508` | `0x298F0E0`, `0x298F440`, `0x298ED80` |
+  | `CameraControlZoom` vtable, Prepare | `0x284ACB0`, `0x74A5D0` | `0x2992170`, `0x797C40` |
+  | `CameraControlAnimatedStick` vtable | `0x283BB80` | `0x29826E0` |
+  | `CameraControlVehicle` vtable | `0x2848F28` | `0x298FE88` |
+  | `CameraManager` vtable | `0x2A060C0` | `0x2B5C228` |
+  | manager handle (`CameraManager::Get`) | `0x68AF530` (`0x1AF6F50`) | `0x697AD50` (`0x1C06420`) |
+  | `GetCurrentCameraIncludingOverride` | `0x1AFDC00` | `0x1C0D610` |
+
+- CameraManager: Part II's circular list, at another offset: head node `[manager+0x100]` (Part II `+0x108`), next `+0x8`,
+  the camera's handle `+0x10` and generation `+0x18`, the object `[handle+0x8]`. Object generation `+0xBC` (Part II `+0x94`),
+  state `+0x1B0` (Part II `+0x2E8`); the current camera is the first whose state is neither 1 nor 4, as in Part II. The walk
+  also skips a handle whose byte `+0x24` is set (not in Gyro4All's walk). `CameraManager::Get(screen)` checks the index
+  below 2 (`kNumScreens`), then reads the 16-byte handle at `table + screen*16` and the object's generation at `+0xBC`.
+  `GetCurrentCamera(bool)` (`u4.exe` `0x1AFDAA0`) skips states 1, 3 and 4 unless its argument is set.
+- Strafe Prepare is not Part II's shape: one 0x216F-byte function with most of the update inlined (Part II's delegates to
+  smaller ones). Fields it touches near the start: `+0x1C10` (a scaled float), `+0x1CF1`, `+0x1D20`, `+0x1D30`, `+0x1DC0`,
+  `+0x1DD0`, `+0x1EE1`. The yaw lanes, pitch curves, accumulator, the zoom camera's directions and limits, the timer and
+  the FOV fields are not identified yet: next, a read-only memory recording in play (as for Part II), then a write test.
+- Support so far: the NaughtyDog module detects the four exes; with no layout for them it logs "unknown camera layout" and
+  asks for the stick fallback, as for `tlou-ii-l.exe`. The game window's class (the pump fallback, `T1X` in Part I) is not
+  known.
+- Read-only recording in play (`u4.exe`, `tools/naughtyDog/ndlive.py`, ~60 Hz, 160 s, phases marked with F8, no Gyro4All):
+  the live manager and list walk match the static layout (current camera `CameraControlZoom` while aiming, a
+  `CameraControlStrafe` on foot). In the strafe camera: view direction (unit vector) `+0x1BA0`, copy `+0x1C40`; the yaw is
+  not stored in degrees or radians anywhere in the first 0x4000 bytes: a horizontal unit vector at `+0x2F0` (x) / `+0x2F8` (z)
+  follows the heading exactly (sin and cos, correlation > 0.999), with a copy at `+0x300`. Pitch: a 0..1 accumulator `+0x854`
+  (equal copies `+0x4C0`, `+0x4CC`) maps monotonically to the displayed pitch, 0 = 47.4 up, 0.35 = 8.5 up, 0.58 = 21.7 down, 0.85 = 52.7 down
+  (as Part I's `+0xB78` through its curves); the curves themselves are not identified yet. The stick moved the view only
+  in short bursts in this take (much of it a still camera), so the zoom camera's fields still need a take of their own.
+  Write test (`ndlive.py write-test`, from outside the process, 1 degree per write at ~120 writes/s for 1.5 s): turning the
+  `+0x2F0`/`+0x2F8` vector (and `+0x300`) turned the view, +138 degrees of heading then -140 back (the game keeps the
+  written yaw: the yaw vector is the state). The pitch accumulator `+0x854` (+-0.004 per write) left the view's pitch
+  unchanged (-5.3 both ways): it is a value the update derives, not the state; the pitch source is still to find
+  (`+0x4C0` / `+0x4CC` next).
+  Second write test, same method: `+0x4C0` alone left the view; `+0x4CC` alone turned it, -5.3 to -52.8 (value up = view
+  down, the test stops at 0.85) and back up to 29.5 (at 0); all three together the same. So `+0x4CC` is the pitch
+  accumulator the game keeps (0..1 through the strafe curves; the top was 29.5 up here against 47.4 in the recording:
+  the curves depend on the camera settings in use). Both axes of the U4 strafe camera now turn from memory; the next
+  steps are the curves (to turn pitch in degrees), the zoom camera, the timer and the FOV.
+- Zoom recording (read-only, aiming with the stick in four directions): the aiming `CameraControlZoom` object is new for
+  each aim. Candidates for its view: two equal unit vectors after a position, `+0x3E0` (position `+0x3D0`) and `+0x440`
+  (position `+0x430`), within 0.06 degrees of each other, and a third at `+0x750`, 0.06 degrees from them (weapon sway?);
+  their heading and pitch follow the stick (pitch seen -85..85).
+  Write test while aiming (`ndlive.py zoom-test`, 1 degree of heading per write, ~120/s, 1.5 s each way): `+0x3E0` or
+  `+0x440`, alone or together, didn't move (the game rewrites them); `+0x750` turned the aim, 170.3 to -36.7 (+153) and
+  back to 168.5, and the other two followed it. So `+0x750` is the zoom camera's kept direction and `+0x3E0`/`+0x440` are
+  derived from it.
+  Pitch write test through `+0x750` (heading kept, 1 degree per write, the test stops at 80.2 degrees): up went from -0.7 to
+  80.2 and the game kept it, so it doesn't bring a written pitch back to its stick limit (Part I's 65 up): Gyro4All must
+  stop at the limits itself, as in Part I. The way down ended at heading 0.0 / pitch -11.0, not a turn of the same vector
+  (the aim may have ended, or the game replaced the direction).
+  Repeated within +-40 degrees, same camera throughout: -12.5 to 40.1 up, then -40.1, 40.1, -40.1, heading unchanged (178.8)
+  in all four. Pitch through `+0x750` works both ways. The zoom camera's pitch limits are not found yet.
+- FOV (`u4.exe`, from the recordings and a live read): the manager's `+0x1E0` (copy `+0x230`) is the only degrees value in
+  its first 0x4000 bytes: 73.733 on foot, 54.00 aiming, the same offset as Part I's displayed horizontal FOV. Unlike
+  Part I, no projection scales anywhere in those bytes (none proportional to 1/tan(FOV/2), horizontal or vertical), so
+  whether it is horizontal is not proven (73.74 = 2*atan(0.75)).
+- Strafe pitch curves (`u4.exe`): not two 7-point 2D arrays inside the camera as in Part I and II (no offset reproduces the
+  recorded pitch). Strafe Prepare (`exe+0x72D8BC`..`+0x72D911`) does: delta = `exe+0x723560`(this+`0x3A0`, t = `+0x4C0`,
+  stick degrees), t = `+0x4CC` + delta, then, unless byte `+0x1EE1` is set, `exe+0x723600`(this+`0x3A0`, t); stores t in
+  `+0x4C0` and `+0x4CC`. `exe+0x723560` returns degrees / `exe+0x7233B0`(curves, t) (0 when that is 0): the derivative of
+  `exe+0x723310`(curves, t), which evaluates two splines at t (`exe+0x1EE0260` and `exe+0x1EDFEC0`, 3D points), and
+  returns atan2 of their difference's height over its horizontal length: the pitch, in radians (it tail-calls atan2f). `exe+0x7235C0` solves t for a pitch
+  (20 steps of `exe+0x722D60`). So the curves are an object at strafe `+0x3A0`, and the game's own stick path turns
+  degrees into t: Gyro4All can call `exe+0x723560` from inside the strafe Prepare hook (game thread) instead of
+  evaluating the curves itself. Sign and clamp (what `exe+0x723600` does) not checked.
+- Timer (static): strafe and zoom Prepare both read `[exe+0x3644748]`, the strafe camera at `+0x290` (or `+0x1B0` with byte
+  `+0x1EE1` set) then `+0x28`, the zoom camera directly at `+0x2B8`: an int64 tick delta times a float scale, as Part I's
+  `+0x2E0`. Zero in pause not checked (the game was closed).
+- Layout `kUncharted4` (`u4.exe` only) in `naughty_dog_camera.hpp`: the list head (`list_head` +0x100) and timer ticks
+  (`timer_ticks` +0x2B8) are Layout fields now; `pitch_at` (`exe+0x723310`, its first 24 bytes checked with the Prepare
+  functions') marks UNCHARTED's way: the strafe yaw turns the heading at `+0x2F0` (and its copy `+0x300`), the strafe pitch
+  is the accumulator t (`+0x4CC`, copy `+0x4C0`) found by bisection on the game's own `pitch_at(this+0x3A0, t)` over 0..1
+  (`invert_pitch`), the zoom camera turns its one direction `+0x750` (limits: the 85 degrees default). The scene's pitch
+  limits are pitch_at(1) and pitch_at(0). No zoom compensation (no projection found), no hint gate, no animated or auto
+  camera. Unit tests: the list at +0x100, `invert_pitch`, `turn_heading`, `turn_direction` (2206 checks pass). Not run
+  in game yet: the heading's turn direction (assumed the zoom camera's, as in Part I), calling `pitch_at` from the hook,
+  the pause gate. `tll.exe` keeps the stick fallback.
+- Install note: the game folder may already have another mod's `winmm.dll` (an ASI loader, for `.asi` mods): Gyro4All then
+  goes in as `version.dll` (`PROXY=version.dll`); `u4.exe` imports both.
+- First run in game (`u4.exe`): layout verified, both hooks installed, calling `pitch_at` from the strafe Prepare hook ran
+  without a crash, the zoom camera's turn of `+0x750` worked, and the pause gate held (gate=paused). The strafe camera
+  turned its pitch far too fast and its yaw barely: `pitch_at` returns radians, read as degrees, so each gyro degree moved
+  the accumulator by about 57 degrees of pitch. Fixed: `pitch_at` divides by `kRad`. Free yaw to be checked again after it.
+- With the gyro on, the right stick turned the strafe camera at a steady ~35 degrees/s against up to ~300 without it.
+  Recording (stick right, gyro off then on): `+0x300` is not a copy of the heading `+0x2F0` but the heading the stick
+  aims at, which `+0x2F0` follows (up to 43 degrees ahead while the stick is held); `exe+0x735830` turns `+0x2F0`, `+0x300`
+  and `+0x310` by one quaternion. Gyro4All copied the heading over `+0x300` each frame, which dropped the lead. Fixed:
+  `+0x300` is turned by the gyro's yaw on its own. The accumulator's `+0x4C0` / `+0x4CC` (and `+0x854`) stay copies while
+  the stick pitches.
+- Rope (hanging and swinging): the current camera is `CameraControlSpline` (vtable `exe+0x2A62370`), with no gyro
+  (gate "no fresh native camera"). Recording and write tests: `+0x378` is the stick's yaw offset in degrees (stick right
+  makes it negative; raising it turns the view left), `+0x37C` its pitch offset in degrees (raising it looks down); both
+  keep what is written. `+0x368` / `+0x36C` move with the stick but fall back to 0 (velocities?). No limits next to them.
+  Its Prepare slot (`+0x1F0`) is a `ret 0` stub; its functions near its strings (`GetDesiredValues` `exe+0x1E75180`,
+  slot `+0x200` `exe+0x1E760A0`, `CameraStart` `exe+0x1E73DD1`) don't address `+0x378` directly. Slot `+0x200`
+  (`exe+0x1E760A0`, three arguments: rcx, rdx, r8; r9's home holds rbx) passes `this+0x360` to `exe+0x1E38B50`, so the
+  offsets are that helper's `+0x18` / `+0x1C`. Implemented: `Mode::spline`, that function hooked (first 24 bytes and the
+  vtable slot checked), the gyro's turn added to both offsets before it runs (yaw right lowers `+0x378`, up lowers
+  `+0x37C`, the pitch offset stopped at 70 degrees by Gyro4All). Turns in play.
+- Plank (walking in balance): the current camera is `CameraControlBalance` (vtable `exe+0x283BE90`), whose Prepare slot
+  is the strafe camera's (`exe+0x72C420`): a strafe subclass, same fields (live: horizontal heading `+0x2F0`, t 0.564 at
+  `+0x4CC`). Implemented as `Mode::free`. Turns in play.
+- All `CameraControl*` classes in `u4.exe` (RTTI) by their Prepare slot (`+0x1F0`): the strafe camera's (`exe+0x72C420`)
+  in Strafe, the three swim classes, Balance, OffBalance, FreeRope, KnockedDown and Stick (a base class); the zoom
+  camera's (`exe+0x74A5D0`) only in Zoom. Balance, OffBalance, FreeRope and KnockedDown go in `strafe_like_vtables`
+  (`Mode::free`); only Balance was seen in play. Own Prepare functions (each needs its own fields): AnimatedAdjusted
+  `exe+0x6C1AC0`, Cover `0x6D4890`, Edge `0x6DADA0`, Evade `0x6DEDB0`, FixedLookAround `0x6E2710`, Follow `0x6F17C0`,
+  Melee/MeleeOverride `0x6FD550`, Snorricam `0x708BD0`, StrafeMelee `0x715F30`, Vehicle `0x73EB40`. The empty stub
+  (`exe+0x283530`) in the rest, Spline included (its update is slot `+0x200`).
+- Ledge (hanging): `CameraControlEdge` (vtable `exe+0x283E828`, Prepare `exe+0x6DADA0`). Recording: the strafe camera's
+  horizontal heading at `+0x2F0` (and `+0x300`) turns with the stick right/left, the accumulator `+0x4C0` / `+0x4CC` /
+  `+0x854` (0..1) with up/down. Its Prepare doesn't call the strafe one directly (first call `exe+0x726EC0`).
+  Implemented: that Prepare hooked as `Mode::free` (code and vtable slot checked), the strafe camera's writes (curves at
+  `+0x3A0` assumed). Turns in play.
+- Climbing from a ledge to a plank: `ndlive.py watch` (the camera list on each change) shows Edge, Strafe, then
+  `CameraControlFixed` current until a stick moves, then Balance. The fixed camera has no angles to turn: no gyro there,
+  by design (the stick ends it). Left as is.
+- `CameraControlAnimatedStick` (vtable `exe+0x283BB80`; an animation whose view the stick turns a little): recording,
+  the same block as Part II's at `+0xA08`: yaw, pitch in degrees, then yaw max/min and pitch max/min (20, -20, 20, -20);
+  the stick right lowers the yaw, up raises the pitch (both the other way from Part II's, whose camera was upside down).
+  Its Prepare slot is the empty stub. Slot `+0x1C8` (`exe+0x6C5F90`) clamps `+0xA08` to its limits but runs once, as the
+  camera starts (hooked there, a counter of the other cameras' updates stayed at 1). The per-frame update is slot `+0x200`
+  (`exe+0x1B05290`, shared by the animated classes, as the rope camera's slot `+0x200` is its own), which calls the stick's
+  turn through slot `+0x2A8` (`exe+0x6C61B0` in AnimatedStick). Implemented: `Mode::animated` with `animated_slot` 0x200
+  and `animated_sign` -1 (since replaced, below; the hook passes three arguments on, Part II's two-argument Prepare included; the other animated
+  classes that share the function are not turned: their class gives no mode). The status line counts those updates
+  (`other=`).
+- That fixed sign turned the pitch the wrong way in another scene (the character lying on the ground). The angles are
+  applied by `exe+0x6C43C0` on the block at camera `+0x9A0`; its byte `+0x1F8` (camera `+0xB98`) picks how. 1 (the recording
+  above): about the axes of the frame at `+0xAA0` (its position at `+0xA90`), positive yaw left, positive pitch up. 0 (the
+  character lying down): the camera orbits its pivot in its own frame, positive yaw left, positive pitch down. Checked
+  against the shown view `+0x1E0` relative to that frame: byte 0, angles -12.57 / 6.46 gave 12.6 right and 6.3 down; byte 1,
+  the shown pitch rose with the angle. Part II's same two ways are its byte `+0xDC1`; there a stick pointer must be set too, here
+  the code tests the byte alone. `animated_sign` replaced by Part II's `AnimatedAxes` (`animated_frame` 0xAA0,
+  `animated_view` 0x1E0, `animated_around` 0xB98). In game (lying on the ground) the view follows the pad.
+- Hints in `u4.exe` (the game turns the camera to a place): a `CameraControlZoom` whose kind, `+0x6F8`, is 0x1C (Part II's
+  kind is `+0x9A0`, hint 12). Recorded for two hints, constant for the camera's whole life; aiming a weapon from cover was
+  kind 4. Its Prepare takes a target position for that kind (`exe+0x74B563`), and slot code at `exe+0x747190` returns whether
+  the kind is 0x1C. The gyro turned this camera away from the place. No equivalent of Part II's stick-ignored byte (`+0xB52`)
+  found: the 0/1 bytes that change in both hints (`+0x490`, `+0x4D8`, `+0x5A24`, `+0x5A50`) don't follow the hint. The kind
+  alone sets the gate "the game shows a hint" (`zoom_kind` 0x6F8, `hint_kind` 0x1C, `stick_ignored` 0); the gyro is back as
+  soon as the next camera is the current one. In game the view stays on the place.
+- **The Lost Legacy (`tll.exe`): layout `kLostLegacy`** (2026-12-24). Same classes and code as `u4.exe`; the offsets come from
+  aligning the instructions of the same functions in both exes and reading each displacement's counterpart. The cameras'
+  common part is 0x40 larger: heading `+0x330` (copy `+0x340`), curves `+0x3E0`, accumulator `+0x50C` (copy `+0x500`), view
+  direction `+0x1C00` (copy `+0x1CA0`; found in the running strafe camera, 0.35 degrees from the view. The code alignment gave
+  `+0x1E00`, another object's field: every strafe snapshot was rejected, "camera direction unreadable"); zoom direction `+0x7F0`, kind `+0x798` (0x1C = hint, getter `exe+0x794680`); animated turn `+0xA48`,
+  frame `+0xAE0`, byte `+0xBD8`; cover pitch `+0x4C0`, heading `+0x4D0`; phone: player `+0x2008`, handle table
+  `exe+0x3EEBE80`, the controller's limits still `+0x1F0`. Unchanged: generation, state, list head, view `+0x1E0`, camera
+  `+0x128`, ticks `+0x2B8` (timer `exe+0x37E0250`). `pitch_at` `exe+0x76E7D0`. Rope turn `+0x3B8` is inferred: no direct
+  reference to it found in either exe, its neighbours all move by 0x40. Free rope has its own Prepare here
+  (`exe+0x739540`), which calls the strafe camera's. The camera list walk was read in the running game.
+- Starting The Lost Legacy from UNCHARTED 4's menu left it without gyro: `u4.exe` seems to start `tll.exe` itself (it closed as
+  `tll.exe` started, whose parent process was gone), and the
+  session stayed with `u4.exe` because it had already turned a camera, so the proxy in `tll.exe` stayed a plain one (no log of
+  its own). `Engine::starts_other_game`: a game of the collection that this one starts gets the session at any time. 2258
+  checks pass. In game the hand-over works both ways. With the corrected
+  direction the cameras turn in game (69720 turns, none dropped or partial; free, cover and aim; the hint gate came on).
+- Zoom compensation for both games: the manager's displayed FOV `+0x1E0` (copy `+0x230`) is at the same offset in `tll.exe`
+  (73.73 on foot), and each camera keeps its own FOV at `+0x210` in both exes: strafe and edge 73.7, free rope 82, rope and
+  cover 75, zoom 65 from cover and 55.5 for a hint. Taken as horizontal (73.74 = 2*atan(0.75)); no projection scales to prove
+  it or to give the aspect, so the vertical FOV uses the game window's (`window_fov`). Reference: the free camera's own FOV
+  (`free_nominal_fov` 0x210, no global scale) while the displayed one agrees with it, kept across aims (`ZoomReference`).
+  In game (`tll.exe`): 65.0 aimed against 73.73 free, gyro x0.849; back to x1.000 on foot; aspect 1.7778.
+- The reference stuck on a wrong FOV (`tll.exe`): the first strafe camera after a scene had 95.06 for a tenth of a second; it
+  was learned, and then the usual 73.73, under 80% of it, was refused as a zoom for 84 s, the gyro too slow meanwhile, aiming
+  or not. A strafe at 65 beside a cover aim and the free rope's 82 also became the reference for 0.5 to 6 s.
+  `ZoomReference` (shared with The Last of Us) now learns a FOV only once it has stayed the same: 0.5 s for the first, 5 s
+  to replace it, 20 s when under 80% of it. Replaces "a strafe FOV under 80% never replaces it" (below). 2270 checks pass.
+  In game (`tll.exe`): 73.73 learned at once and kept through every aim (54.35). A camera at 82 held 50 s became the
+  reference after 5 s, and on foot again the gyro stayed at x0.841 for 6 s until 73.73 replaced it.
+  Merged with main (1.18.0), `tll.exe`: the same, 73.73 kept through three aims (54.1), 4900 turns, none dropped.
+  `tlou-ii.exe`, same build: 77.43 kept through three aims (50.1 to 50.4), 2473 turns, none dropped.
+- The in-game phone camera (the character takes photos): `CameraControlAnimatedPhotographMode` (vtable `exe+0x283B488`; per-
+  frame update the shared `exe+0x1B05290`, its stick slot `+0x2A8` `exe+0x6C2360`). A recording of the camera object's first
+  0x4000 bytes with the stick right/left/up/down found no stick-driven angle: a running timer at `+0x964` (degrees that
+  wrap), values written once as the camera starts, and the object replaced twice during the recording. The stick's state
+  is likely elsewhere (the phone or the player): read `exe+0x6C2360` next. No gyro there yet.
+- The phone camera's angles: `exe+0x6C2360` is not the stick (it turns the given quaternion by a fixed angle, after a
+  call through the player's `+0x1DA8`). Its vtable differs from its base (`exe+0x283B7E0`) only in slots `+0x1C8`, `+0x228`
+  and `+0x2A8`: no stick logic of its own. The player comes from the camera's int `+0x128`, an index into the handle table
+  `exe+0x3D4C4E0` (16 bytes each: handle, generation; object at `[handle+8]`, generation at `+0xBC`). A recording of the
+  `Player` and of `[Player+0x1DA8]`, a `PlayerPhotographController` (vtable `exe+0x28E5E18`), found the angles in that
+  controller, in degrees: limits at `+0x1F0` (yaw -45, 45, pitch -35, 35), shown yaw/pitch at `+0x208/+0x20C`, target yaw/pitch
+  at `+0x210/+0x214` (stick right raises the yaw, stick up lowers the pitch), their speeds at `+0x218/+0x21C`. Write test:
+  a write to the target turns the view and holds, the shown angles following it within half a second; a write to the
+  shown yaw alone is pulled back to the target. Implemented: `Mode::photo`, through the animated update's hook (the mode
+  from the camera's vtable), the gyro added to the target within the limits (`turn_photo`); the hooks log line says
+  `phone=`. Turns in play (yaw and pitch).
+- In cover: `CameraControlCover` (vtable `exe+0x283DA28`), a class of its own (not the strafe camera's base), its own
+  Prepare `exe+0x6D4890` (reads and writes `+0x490` and `+0x4A0`, reads `+0x480`; first bytes `4C 8B DC 55 53 57 41 57`).
+  Aiming with L2 leaves cover (strafe and zoom cameras); blind fire with R2 stays in it. The camera object moves to a new
+  address every few frames in play (two dozen while the stick turned it), its fields kept: a write from outside the
+  game's update can land on the old address. Recording: the heading as a horizontal direction at `+0x490` (x, y, z, w)
+  follows the heading the stick aims at `+0x4A0` (as the strafe camera's `+0x2F0`/`+0x300`), their turn speed at
+  `+0x4B0`; the stick's yaw stops after an arc of about 218 degrees (limits not found in the object). Pitch in degrees:
+  shown `+0x480`, target `+0x484` (stick up raises it; stopped at 35 up and -72 down; 35 also at `+0x34C`), its speed
+  at `+0x4C0`. Write test: turning both headings turns the view and holds; the target pitch turns it and holds; a target
+  of 80 is clamped to 35 by the game. Implemented: `Mode::cover`, its Prepare hooked, both headings turned by the gyro's
+  yaw (`turn_heading`) and the gyro's pitch added to the target (`turn_cover_pitch`, within ±89: the game clamps it);
+  the hooks log line says `cover=`. Turns in play.
+- Melee fights: `CameraControlStrafeMelee` (vtable `exe+0x28468F0`). Its own Prepare (`exe+0x715F30`) ends by calling the
+  strafe camera's Prepare (`exe+0x72C420`) on itself, so the strafe hook already runs for it; in play its object has a
+  valid heading at `+0x2F0`, target heading at `+0x300` and pitch accumulator at `+0x4CC` (copied to `+0x4C0`; `+0x854`
+  stays 0). Added to `strafe_like_vtables`. Not run in game yet.
+
 ## 2026-12-20: The Last of Us Part II (Naughty Dog engine): the cameras
 
+- **Status (2026-12-24, 1.18.0): works in game**, zoom compensation included. The cameras not met in play yet are listed below.
 - `tlou-ii.exe`, Steam build 19297819 (PE timestamp `0x687DF976`, image size `0x9A68000`), not encrypted. Found by comparing
   its code with Part I's (same class names, same function shapes), with the game closed, then checked in a 90 s read-only
   memory recording in play (no Gyro4All writes).
@@ -316,6 +547,8 @@ or gyro to stick.
 
 ## 2026-12-19: The Last of Us Part I (Naughty Dog engine, Steam build 18995818)
 
+- **Status (2026-12-24): works in game**, zoom compensation included. Last run with 1.17.0 (2026-12-20): the later change to the
+  shared `ZoomReference` (a FOV must be held to be learned) has only run in the other three Naughty Dog games.
 - Tested the x64 `tlou-i.exe` version 1.1.4.0 with `version.dll` beside the executable (PE timestamp
   `0x685BEBE1`, image size `0x8451000`). Its T1X message pump is too infrequent for reliable
   GyroLib updates; a single owner worker wakes on Present or a 16 ms timeout. Camera writes run
