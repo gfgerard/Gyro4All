@@ -278,14 +278,14 @@
     "ru": "Если установлен RED4ext (он использует {0}), установите Gyro4All как {1} (переименуйте {2}).",
     "zh-CN": "如果装有 RED4ext（它使用 {0}），请将 Gyro4All 安装为 {1}（重命名 {2}）。"
   },
-  "Gyro on foot and when aiming from a car seat with a weapon drawn; off while driving.": {
-    "fr": "Gyro à pied et en visant depuis le siège d'une voiture, arme en main ; désactivé en conduisant.",
-    "de": "Gyro zu Fuß und beim Zielen vom Autositz mit gezogener Waffe; beim Fahren aus.",
-    "es": "Giroscopio a pie y al apuntar desde el asiento de un coche con un arma en la mano; desactivado al conducir.",
-    "it": "Giroscopio a piedi e quando miri dal sedile di un'auto con un'arma in mano; disattivato alla guida.",
-    "pt": "Giroscópio a pé e ao mirar do banco de um carro com uma arma na mão; desligado ao dirigir.",
-    "ru": "Гироскоп работает пешком и при прицеливании с сиденья машины с оружием в руках; за рулём отключён.",
-    "zh-CN": "步行时以及在车内座位上持武器瞄准时可用陀螺仪；驾驶时关闭。"
+  "Gyro on foot, in vehicles with a weapon drawn (first and third person), in the Basilisk and on vehicle-mounted turrets; off while driving without a weapon.": {
+    "fr": "Gyro à pied, dans les véhicules arme en main (première et troisième personne), dans le Basilisk et sur les tourelles montées sur véhicule ; désactivé en conduisant sans arme.",
+    "de": "Gyro zu Fuß, in Fahrzeugen mit gezogener Waffe (Ego- und Third-Person-Ansicht), im Basilisk und an auf Fahrzeugen montierten Geschütztürmen; beim Fahren ohne Waffe aus.",
+    "es": "Giroscopio a pie, en vehículos con un arma en la mano (primera y tercera persona), en el Basilisk y en torretas montadas en vehículos; desactivado al conducir sin arma.",
+    "it": "Giroscopio a piedi, nei veicoli con un'arma in mano (prima e terza persona), nel Basilisk e sulle torrette montate sui veicoli; disattivato alla guida senza arma.",
+    "pt": "Giroscópio a pé, em veículos com uma arma na mão (primeira e terceira pessoa), no Basilisk e em torretas montadas em veículos; desligado ao dirigir sem arma.",
+    "ru": "Гироскоп работает пешком, в транспорте с оружием в руках (от первого и третьего лица), в «Василиске» и на турелях, установленных на транспорте; за рулём без оружия отключён.",
+    "zh-CN": "步行时、在载具中持武器时（第一和第三人称）、在 Basilisk 中以及使用载具上的炮塔时可用陀螺仪；未持武器驾驶时关闭。"
   },
   "On foot with a weapon in hand it switches to the On foot (weapon drawn) view, which inherits the on-foot one: set the gyro's activation there to gate it on the weapon (off for the empty-handed view).": {
     "fr": "À pied, arme en main, il passe à la vue \"On foot (weapon drawn)\", qui hérite de celle à pied : réglez-y l'activation du gyro pour la lier à l'arme (désactivé dans la vue mains vides).",
