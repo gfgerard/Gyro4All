@@ -969,8 +969,11 @@ constexpr ULONGLONG kGraceMs = 2000;
 constexpr ULONGLONG kHidImportWaitMs = 30000;
 bool g_hid_import_expired = false;
 
-// The SDL gamepad of GyroLib's selected controller (GyroLib opened it; SDL_GetGamepadFromID adds no reference).
+// The SDL gamepad of GyroLib's selected controller (GyroLib opened it; SDL_GetGamepadFromID adds no reference). On Windows
+// a Steam Controller can be two, the real one and Steam's virtual pad (host.cpp, join_with_virtual_pad): the virtual one,
+// which is what the game reads (long-press blocking and the flick stick's right stick act on it).
 SDL_Gamepad* find_pad(gl_context* ctx, gl_sdl* reader, const gl_output& out) {
+    static const bool wine = host::under_wine();
     const uint64_t physical = out.physical_id ? out.physical_id : gl_get_selected_device(ctx);
     const ULONGLONG now = GetTickCount64();
     if (g_pad.id && g_pad.physical == physical && now < g_pad.next_lookup)
@@ -981,7 +984,8 @@ SDL_Gamepad* find_pad(gl_context* ctx, gl_sdl* reader, const gl_output& out) {
     int count = 0;
     SDL_JoystickID* ids = SDL_GetGamepads(&count);
     if (!ids) return nullptr;
-    for (int i = 0; i < count && !g_pad.id; ++i) {
+    for (int i = 0; i < count; ++i) {
+        if (g_pad.id && (wine || !SDL_GetGamepadSteamHandle(SDL_GetGamepadFromID(ids[i])))) continue;
         const uint64_t endpoint = gl_sdl_endpoint_for_instance(reader, ids[i]);
         if (!endpoint) continue;
         for (uint32_t e = 0, n = gl_endpoint_count(ctx); e < n; ++e) {
@@ -1346,7 +1350,7 @@ bool sony_sign_holds(ULONGLONG now) {
     return false;
 }
 
-bool frame(gl_context* ctx, gl_sdl* reader, const gl_output& out, bool suppress_right) {
+bool frame(gl_context* ctx, gl_sdl* reader, const gl_output& out, bool suppress_right, bool steam_input) {
     if (g_settings.mode == Off) return false;
     if (!g_watch_started) {
         g_watch_started = true;
@@ -1357,6 +1361,9 @@ bool frame(gl_context* ctx, gl_sdl* reader, const gl_output& out, bool suppress_
     SDL_Gamepad* pad = find_pad(ctx, reader, out);
     if (!pad) g_seen_since = 0;
     else if (!g_seen_since) g_seen_since = now;
+    static uint64_t steam_physical = 0;  // the controller Steam Input had this session
+    if (steam_input && g_pad.physical) steam_physical = g_pad.physical;
+    steam_input = steam_input || (steam_physical && g_pad.physical == steam_physical);
 
     // Why the pad is not shown to the game ("" = it is).
     std::string reason;
@@ -1377,7 +1384,7 @@ bool frame(gl_context* ctx, gl_sdl* reader, const gl_output& out, bool suppress_
     } else if (const SDL_GamepadType type = SDL_GetGamepadType(pad);
                type == SDL_GAMEPAD_TYPE_XBOX360 || type == SDL_GAMEPAD_TYPE_XBOXONE) {
         reason = kAlreadyXbox;
-    } else if (SDL_GetGamepadSteamHandle(pad)) {
+    } else if (steam_input || SDL_GetGamepadSteamHandle(pad)) {
         reason = kSteamInput;
     } else if (!g_watch_ready) {
         reason = "waiting for the first XInput check";

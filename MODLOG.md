@@ -3,6 +3,84 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-24: The controller also reached the game under the panel (official Steam Input layout)
+
+- The Last of Us Part II, official layout: the panel is navigated with the real controller through SDL, and the game still
+  got its buttons and sticks. It reads them as Steam Input actions (`SteamAPI_SteamInput_v006`), and on the accessor route
+  those reads were only hooked for engines with `steam_menu_actions` (No Man's Sky). The XInput and PlayStation pad holds
+  don't apply: there is no such pad there.
+- Hooking `ISteamInput` alone (`hook_game_reads`, digital slot 17, analog slot 21 in this game's `steam_api64.dll`) held
+  nothing back: 0 reads came through it with the panel open. The game gets both `SteamInput006` and `SteamController008`,
+  and the pointer it reads its controllers through (`exe+0x9162E60`; reads at `exe+0x198881E` and `exe+0x1988845`) is
+  the `ISteamController` one: digital slot 12, analog slot 15, same structs.
+- Fix (`host.cpp`, `hook_accessor_reads`): the first time a panel takes the controller while Steam Input has one connected,
+  both interfaces get a private vtable with those reads held. The `ISteamInput` half is the part of the reverted Horizon
+  Forbidden West work that held the reads there. Any game on this route gets it, from its first panel opening on.
+- The hold now also follows `panel_has_pad`, so the press that closes the panel is kept until its buttons are released.
+- New log line as the hold ends: `panel: while it had the controller, the game's Steam Input action reads held back: ...`.
+  0 reads there would mean the game takes its actions another way (action event callbacks, for one).
+- Not covered: Start + Back opening the panel still reaches the game, since its action names aren't known.
+- Builds x64 and x86, unit tests pass. In game (The Last of Us Part II, `28DE:1303` emulated controller, official layout):
+  both interfaces hooked, 10,000 to 25,000 reads held back per panel opening, 121 to 338 of them with input, and none
+  reach the game; the controller works again once the panel closes.
+- Same build in Outer Wilds (Steam's virtual pad, XInput): one controller, pair joined, 95% of camera updates turned, the panel
+  keeps the controller from the game through the XInput hold. The action hooks stay out there: Steam Input's API reports no
+  controller to that game.
+
+## 2026-12-24: Steam Controller on Windows: two controllers in the panel and no Steam Input mouse row
+
+- `unhide_steam_controller` (`host.cpp`) shows the real controller to GyroLib, for its touch sensors. GyroLib's SDL then has
+  two: the real one (gyro, no Steam handle, so no Steam Input mouse row, and `steammouse.cpp` passes Steam's mouse through)
+  and Steam's virtual pad (the row, no gyro). GyroLib's own pairing with its sensor reader gives up too: `automatic_sensor`
+  (`core.cpp`) wants no other controller of the same vendor. Long-press blocking also went: the selected pad was the real
+  one, not the XInput one the game reads.
+- It depended on two accidents. Only `1302` and `1304` were shown, not `1303` (Bluetooth) or `1305`. And the function gave up
+  without a log line on a `SDL_GAMECONTROLLER_IGNORE_DEVICES` longer than 4096 characters: Steam's list has about 12,100 with
+  Steam Input on for every kind of controller, about 900 with it off. With the long list the real one stayed hidden and
+  everything worked, through GyroLib's sensor reader (touch sensors included).
+- Reproduced in Outer Wilds (Steam Controller 2026 emulated by a Steam Deck over Bluetooth, `28DE:1303`) by showing `1303` and
+  reading the whole list: two "Steam Controller" entries, no row, with Steam Input at its default and on.
+- Fix: the four IDs are treated alike, the list is read whatever its length, and `join_with_virtual_pad` runs on Windows too
+  (it was for Wine only). `find_pad` (`xinput.cpp`) takes Steam's virtual pad of a joined pair on Windows; under Wine it
+  still takes the first one, as tested on the Deck.
+- New log line: `gyro: Steam's launch environment: ...`.
+- Under a game's official layout (The Last of Us Part II, the same emulated controller) Steam makes no virtual pad, and its
+  list has 985 characters, so the real one was shown there before this change too with `1302` / `1304`. The panel then had
+  "Steam Controller" (SDL, `motion source 1`, selected, no row, Steam's mouse passing through) and "Steam Input controller"
+  (the game's API, `motion source 2`), and Gyro4All showed the real one to the game as an Xbox controller besides Steam
+  Input's. Fix: with no virtual pad, `join_with_virtual_pad` joins the real controller with the only `GL_SOURCE_STEAM`
+  endpoint, under Wine too; `xinput::frame` never shows a controller Steam Input has or had in the session.
+- Known: Steam's endpoint appears only once the game has focus (about 7 s after its window there), so until then the real
+  controller can still be shown as an Xbox one, and is withdrawn after.
+- Builds x64 and x86, unit tests pass. In game (Outer Wilds, the same emulated `28DE:1303`): one controller with the row, the
+  pair joined, `steam mouse: blocked (Block)`, long-press blocking available, motion data and touch sensors read, and the
+  gyro turns the camera in play. Steam sent no mouse motion in that session, so Block and Convert were set but had nothing
+  to act on. In game (The Last of Us Part II, official layout, the same controller): the game's Steam Input endpoint joined
+  0.4 s after it appeared, one controller, `steam mouse: blocked (Block)`, the Xbox controller withdrawn (it had been shown
+  for 8 s at start), 97-99% of camera updates turned, zoom compensation working. With the game in the background Steam makes its
+  virtual pad again and it is joined too. Not tested yet: any `1302` / `1304` hardware, and the API join under Wine.
+
+## 2026-12-24: Steam Input mouse row shown but not applied under a game's official Steam Input layout
+
+- The Last of Us Part II (`tlou-ii.exe`, DualSense under Steam Input): the game reads the controller through
+  `SteamAPI_SteamInput_v006`, SDL sees no pad (`xinput: not shown: no controller`) and the motion comes from GyroLib's Steam
+  reader (`motion source 2`). GyroLib shows its Steam Input mouse row for such an endpoint (`steam_input_available`:
+  `GL_SOURCE_STEAM`), but `steammouse.cpp` only looked for a Steam handle on an SDL pad, so Block and Convert did nothing:
+  `steam mouse: passes through (the controller isn't under Steam Input)` for the whole session.
+- Fix: `selected_group_under_steam_input` (`host.cpp`) also counts a connected `GL_SOURCE_STEAM` endpoint of the selected
+  controller, the same rule as the row's. It also marks the session as Steam Input's for the DualSense learning
+  (`nativepad::steam_input_seen`), as for the other routes.
+- Under Wine/Proton, Block (the default) now also drops a physical mouse's motion in these games, as in the others under
+  Steam Input.
+- Builds x64 and x86, unit tests pass. In game (The Last of Us Part II, Steam Controller as in the entry above, a layout that
+  sends mouse motion): Pass through, Block and Convert movement work; 468 to 723 injected motions blocked every 10 s, their
+  Raw Input packets emptied.
+- Same game and layout with a DualSense and a Pro Controller (`057E:2009`) under Steam Input: only "Steam Input controller"
+  in the panel, as expected (both are in Steam's ignore list, Gyro4All shows only Valve's own, and there is no virtual pad).
+  The row's mode is applied (`converted`), the game's action reads are held back under the panel, and the panel has no
+  controller navigation. Motion from Steam: 53 to 81 samples/s (DualSense), 32 to 36 (Pro Controller), where the gyro turned
+  the camera in 42% of 76 updates/s, none of them without a new sample.
+
 ## 2026-12-23: RDR cover camera: hooked like the others
 
 - **The game's cameras are scripted** (CMX, `game\camera.rpf`). One object each in the static arena, `{vtable, name}`, all
