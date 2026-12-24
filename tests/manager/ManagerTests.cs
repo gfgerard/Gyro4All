@@ -583,13 +583,13 @@ public sealed class ManagerTests : IDisposable
             """;
         Assert.Equal([("half", false), ("http", false), ("ok", true)], Online.ParseNotices(bad, new(1, 16, 0), default).Select(n => (n.Id, n.Link is not null)));
         // The published file itself must always parse, with no id used twice: a seen id hides the second.
-        var published = Online.ParseNotices(File.ReadAllText(Here("online-notices.json")), new(1, 16, 0), default);
+        var published = Online.ParseNotices(File.ReadAllText(Here("online-notices.json")), new(999, 0, 0), default);
         Assert.Equal(published.Count, published.Select(n => n.Id).Distinct().Count());
         Assert.All(published.SelectMany(n => n.Translations?.Keys.ToArray() ?? []), code => Assert.Contains(code, Texts.Languages.Select(l => l.Code)));
-        // The buttons a translation names in bold are called so in the window.
+        // A button named in bold is called in each translation as in the window (other bold text is free).
         foreach (var notice in published)
             foreach (var code in notice.Translations?.Keys.ToArray() ?? [])
-                Assert.All(Bold(notice.In(code).Text), name => Assert.Contains(name, Bold(notice.Text).Select(n => Texts.Table.TryGetValue(n, out var row) ? row[code] : n)));
+                Assert.All(Bold(notice.Text).Where(Texts.Table.ContainsKey), name => Assert.Contains(Texts.Table[name][code], Bold(notice.In(code).Text)));
         static IEnumerable<string> Bold(string text) => Markdown.Parse(text).SelectMany(l => l.Spans).Where(s => s.Bold).Select(s => s.Text);
         var translated = Online.ParseNotices("""[ { "id": "a", "title": "A", "text": "x", "translations": { "ru": { "title": "Б" }, "de": null } } ]""", new(1, 16, 0), default)[0];
         Assert.Equal(("Б", "x", "A", "A"), (translated.In("ru").Title, translated.In("ru").Text, translated.In("de").Title, translated.In("fr").Title));

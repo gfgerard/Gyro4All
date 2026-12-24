@@ -99,13 +99,13 @@
     "zh-CN": "检查新版本"
   },
   "Open the manager's data folder": {
-    "fr": "Ouvrir le dossier de données du gestionnaire",
+    "fr": "Ouvrir le dossier de données du Manager",
     "de": "Datenordner des Managers öffnen",
-    "es": "Abrir la carpeta de datos del gestor",
-    "it": "Apri la cartella dei dati del gestore",
-    "pt": "Abrir a pasta de dados do gerenciador",
-    "ru": "Открыть папку данных менеджера",
-    "zh-CN": "打开管理器的数据文件夹"
+    "es": "Abrir la carpeta de datos del Manager",
+    "it": "Apri la cartella dei dati del Manager",
+    "pt": "Abrir a pasta de dados do Manager",
+    "ru": "Открыть папку данных Manager",
+    "zh-CN": "打开 Manager 的数据文件夹"
   },
   "Update and restart": {
     "fr": "Mettre à jour et redémarrer",
@@ -882,22 +882,22 @@
     "zh-CN": "下载的更新已损坏（校验和不匹配）。请稍后重试。"
   },
   "The downloaded update is incomplete. Download the manager by hand from the releases page.": {
-    "fr": "La mise à jour téléchargée est incomplète. Téléchargez le gestionnaire à la main depuis la page des versions.",
+    "fr": "La mise à jour téléchargée est incomplète. Téléchargez le Manager à la main depuis la page des versions.",
     "de": "Das heruntergeladene Update ist unvollständig. Lade den Manager von Hand von der Release-Seite herunter.",
-    "es": "La actualización descargada está incompleta. Descarga el gestor a mano desde la página de versiones.",
-    "it": "L'aggiornamento scaricato è incompleto. Scarica il gestore a mano dalla pagina delle versioni.",
-    "pt": "A atualização baixada está incompleta. Baixe o gerenciador manualmente na página de versões.",
-    "ru": "Загруженное обновление неполное. Скачайте менеджер вручную со страницы релизов.",
-    "zh-CN": "下载的更新不完整。请从发布页面手动下载管理器。"
+    "es": "La actualización descargada está incompleta. Descarga el Manager a mano desde la página de versiones.",
+    "it": "L'aggiornamento scaricato è incompleto. Scarica il Manager a mano dalla pagina delle versioni.",
+    "pt": "A atualização baixada está incompleta. Baixe o Manager manualmente na página de versões.",
+    "ru": "Загруженное обновление неполное. Скачайте Manager вручную со страницы релизов.",
+    "zh-CN": "下载的更新不完整。请从发布页面手动下载 Manager。"
   },
   "The manager could not replace its own files in {0}: {1}": {
-    "fr": "Le gestionnaire n'a pas pu remplacer ses propres fichiers dans {0} : {1}",
+    "fr": "Le Manager n'a pas pu remplacer ses propres fichiers dans {0} : {1}",
     "de": "Der Manager konnte seine eigenen Dateien in {0} nicht ersetzen: {1}",
-    "es": "El gestor no ha podido reemplazar sus propios archivos en {0}: {1}",
-    "it": "Il gestore non ha potuto sostituire i propri file in {0}: {1}",
-    "pt": "O gerenciador não conseguiu substituir os próprios arquivos em {0}: {1}",
-    "ru": "Менеджер не смог заменить свои файлы в {0}: {1}",
-    "zh-CN": "管理器无法替换 {0} 中自身的文件：{1}"
+    "es": "El Manager no ha podido reemplazar sus propios archivos en {0}: {1}",
+    "it": "Il Manager non ha potuto sostituire i propri file in {0}: {1}",
+    "pt": "O Manager não conseguiu substituir os próprios arquivos em {0}: {1}",
+    "ru": "Manager не смог заменить свои файлы в {0}: {1}",
+    "zh-CN": "Manager 无法替换 {0} 中自身的文件：{1}"
   },
   "There is no Gyro4All.log for this game yet. Install Gyro4All, play for a minute (turn the camera with the stick and with the gyro), quit, then report.": {
     "fr": "Il n'y a pas encore de Gyro4All.log pour ce jeu. Installez Gyro4All, jouez une minute (tournez la caméra avec le stick et avec le gyro), quittez, puis faites le rapport.",
@@ -918,13 +918,13 @@
     "zh-CN": "与 {0} 同一文件夹"
   },
   "Manager {0}": {
-    "fr": "Gestionnaire {0}",
+    "fr": "Manager {0}",
     "de": "Manager {0}",
-    "es": "Gestor {0}",
-    "it": "Gestore {0}",
-    "pt": "Gerenciador {0}",
-    "ru": "Менеджер {0}",
-    "zh-CN": "管理器 {0}"
+    "es": "Manager {0}",
+    "it": "Manager {0}",
+    "pt": "Manager {0}",
+    "ru": "Manager {0}",
+    "zh-CN": "Manager {0}"
   },
   "installs Gyro4All {0}": {
     "fr": "installe Gyro4All {0}",
@@ -1008,13 +1008,13 @@
     "zh-CN": "没有游戏的 Gyro4All 版本低于 {0}。"
   },
   "Gyro4All {0} is out: update the manager first to install that one.": {
-    "fr": "Gyro4All {0} est sorti : mettez d'abord à jour le gestionnaire pour installer cette version.",
+    "fr": "Gyro4All {0} est sorti : mettez d'abord à jour le Manager pour installer cette version.",
     "de": "Gyro4All {0} ist erschienen: Aktualisiere zuerst den Manager, um diese Version zu installieren.",
-    "es": "Ya ha salido Gyro4All {0}: actualiza antes el gestor para instalar esa versión.",
-    "it": "È uscito Gyro4All {0}: per installarlo aggiorna prima il gestore.",
-    "pt": "O Gyro4All {0} já saiu: atualize primeiro o gerenciador para instalar essa versão.",
-    "ru": "Вышел Gyro4All {0}: чтобы установить его, сначала обновите менеджер.",
-    "zh-CN": "Gyro4All {0} 已发布：要安装该版本，请先更新管理器。"
+    "es": "Ya ha salido Gyro4All {0}: actualiza antes el Manager para instalar esa versión.",
+    "it": "È uscito Gyro4All {0}: per installarlo aggiorna prima il Manager.",
+    "pt": "O Gyro4All {0} já saiu: atualize primeiro o Manager para instalar essa versão.",
+    "ru": "Вышел Gyro4All {0}: чтобы установить его, сначала обновите Manager.",
+    "zh-CN": "Gyro4All {0} 已发布：要安装该版本，请先更新 Manager。"
   },
   "Update {0} of your games to Gyro4All {1}?": {
     "fr": "Mettre à jour {0} de vos jeux vers Gyro4All {1} ?",
@@ -1179,13 +1179,13 @@
     "zh-CN": "{0} 可用"
   },
   "newer than this manager's {0}": {
-    "fr": "plus récent que la {0} de ce gestionnaire",
+    "fr": "plus récent que la {0} de ce Manager",
     "de": "neuer als die {0} dieses Managers",
-    "es": "más reciente que la {0} de este gestor",
-    "it": "più recente della {0} di questo gestore",
-    "pt": "mais recente que a {0} deste gerenciador",
-    "ru": "новее, чем {0} в этом менеджере",
-    "zh-CN": "比此管理器的 {0} 更新"
+    "es": "más reciente que la {0} de este Manager",
+    "it": "più recente della {0} di questo Manager",
+    "pt": "mais recente que a {0} deste Manager",
+    "ru": "новее, чем {0} в этом Manager",
+    "zh-CN": "比此 Manager 的 {0} 更新"
   },
   "Not for this game": {
     "fr": "Pas pour ce jeu",
@@ -1233,13 +1233,13 @@
     "zh-CN": "此版本的游戏从这里加载，而不是 {0} 所在的文件夹"
   },
   "(the manager's best guess: change it if the game runs another exe)": {
-    "fr": "(la meilleure supposition du gestionnaire : changez-le si le jeu lance un autre exe)",
+    "fr": "(la meilleure supposition du Manager : changez-le si le jeu lance un autre exe)",
     "de": "(die beste Vermutung des Managers: ändere ihn, wenn das Spiel eine andere Exe startet)",
-    "es": "(lo más probable según el gestor: cámbiala si el juego usa otro exe)",
-    "it": "(l'ipotesi migliore del gestore: cambiala se il gioco avvia un altro exe)",
-    "pt": "(o melhor palpite do gerenciador: altere se o jogo executa outro exe)",
-    "ru": "(лучшая догадка менеджера: измените, если игра запускает другой exe)",
-    "zh-CN": "（管理器的最佳猜测：如果游戏运行的是其他 exe，请更改）"
+    "es": "(lo más probable según el Manager: cámbiala si el juego usa otro exe)",
+    "it": "(l'ipotesi migliore del Manager: cambiala se il gioco avvia un altro exe)",
+    "pt": "(o melhor palpite do Manager: altere se o jogo executa outro exe)",
+    "ru": "(лучшая догадка Manager: измените, если игра запускает другой exe)",
+    "zh-CN": "（Manager 的最佳猜测：如果游戏运行的是其他 exe，请更改）"
   },
   "(used by another mod)": {
     "fr": "(utilisé par un autre mod)",
@@ -1692,13 +1692,13 @@
     "zh-CN": "已复制。请粘贴到 Steam 中该游戏的启动选项。"
   },
   "Start this game from its own launcher: from here it would run in the manager's Wine prefix, not in its own.": {
-    "fr": "Lancez ce jeu depuis son propre lanceur : d'ici, il tournerait dans le préfixe Wine du gestionnaire, pas dans le sien.",
+    "fr": "Lancez ce jeu depuis son propre lanceur : d'ici, il tournerait dans le préfixe Wine du Manager, pas dans le sien.",
     "de": "Starte dieses Spiel über seinen eigenen Launcher: Von hier liefe es im Wine-Präfix des Managers, nicht in seinem eigenen.",
-    "es": "Inicia este juego desde su propio lanzador: desde aquí se ejecutaría en el prefijo de Wine del gestor, no en el suyo.",
-    "it": "Avvia questo gioco dal suo launcher: da qui girerebbe nel prefisso Wine del gestore, non nel suo.",
-    "pt": "Inicie este jogo pelo próprio launcher: daqui ele seria executado no prefixo Wine do gerenciador, não no dele.",
-    "ru": "Запустите эту игру из её собственного лаунчера: отсюда она работала бы в префиксе Wine менеджера, а не в своём.",
-    "zh-CN": "请从游戏自己的启动器启动：从这里启动会在管理器的 Wine 前缀中运行，而不是游戏自己的前缀。"
+    "es": "Inicia este juego desde su propio lanzador: desde aquí se ejecutaría en el prefijo de Wine del Manager, no en el suyo.",
+    "it": "Avvia questo gioco dal suo launcher: da qui girerebbe nel prefisso Wine del Manager, non nel suo.",
+    "pt": "Inicie este jogo pelo próprio launcher: daqui ele seria executado no prefixo Wine do Manager, não no dele.",
+    "ru": "Запустите эту игру из её собственного лаунчера: отсюда она работала бы в префиксе Wine программы Manager, а не в своём.",
+    "zh-CN": "请从游戏自己的启动器启动：从这里启动会在 Manager 的 Wine 前缀中运行，而不是游戏自己的前缀。"
   },
   "Starting {0} with Gyro4All.": {
     "fr": "Lancement de {0} avec Gyro4All.",
@@ -1899,13 +1899,13 @@
     "zh-CN": "Gyro4All {0} 已可用"
   },
   "The manager downloads it ({0} MB), replaces itself and starts again. Your games change only when you press Update on their page.": {
-    "fr": "Le gestionnaire la télécharge ({0} Mo), se remplace lui-même et redémarre. Vos jeux ne changent que lorsque vous appuyez sur Mettre à jour sur leur page.",
+    "fr": "Le Manager la télécharge ({0} Mo), se remplace lui-même et redémarre. Vos jeux ne changent que lorsque vous appuyez sur Mettre à jour sur leur page.",
     "de": "Der Manager lädt es herunter ({0} MB), ersetzt sich selbst und startet neu. Deine Spiele ändern sich erst, wenn du auf ihrer Seite auf Aktualisieren drückst.",
-    "es": "El gestor la descarga ({0} MB), se reemplaza a sí mismo y se reinicia. Tus juegos solo cambian cuando pulsas Actualizar en su página.",
-    "it": "Il gestore lo scarica ({0} MB), sostituisce se stesso e si riavvia. I tuoi giochi cambiano solo quando premi Aggiorna nella loro pagina.",
-    "pt": "O gerenciador o baixa ({0} MB), substitui a si mesmo e reinicia. Seus jogos só mudam quando você pressiona Atualizar na página deles.",
-    "ru": "Менеджер загрузит его ({0} МБ), заменит себя и запустится снова. Ваши игры изменятся, только когда вы нажмёте «Обновить» на их странице.",
-    "zh-CN": "管理器会下载它（{0} MB），替换自身并重新启动。只有在游戏页面上点击“更新”时，游戏才会改变。"
+    "es": "El Manager la descarga ({0} MB), se reemplaza a sí mismo y se reinicia. Tus juegos solo cambian cuando pulsas Actualizar en su página.",
+    "it": "Il Manager lo scarica ({0} MB), sostituisce se stesso e si riavvia. I tuoi giochi cambiano solo quando premi Aggiorna nella loro pagina.",
+    "pt": "O Manager o baixa ({0} MB), substitui a si mesmo e reinicia. Seus jogos só mudam quando você pressiona Atualizar na página deles.",
+    "ru": "Manager загрузит его ({0} МБ), заменит себя и запустится снова. Ваши игры изменятся, только когда вы нажмёте «Обновить» на их странице.",
+    "zh-CN": "Manager 会下载它（{0} MB），替换自身并重新启动。只有在游戏页面上点击“更新”时，游戏才会改变。"
   },
   "Update canceled: nothing was changed.": {
     "fr": "Mise à jour annulée : rien n'a été modifié.",
@@ -1935,22 +1935,22 @@
     "zh-CN": "Windows 拒绝了更改"
   },
   "Restart the manager as administrator": {
-    "fr": "Redémarrer le gestionnaire en tant qu'administrateur",
+    "fr": "Redémarrer le Manager en tant qu'administrateur",
     "de": "Manager als Administrator neu starten",
-    "es": "Reiniciar el gestor como administrador",
-    "it": "Riavvia il gestore come amministratore",
-    "pt": "Reiniciar o gerenciador como administrador",
-    "ru": "Перезапустить менеджер от имени администратора",
-    "zh-CN": "以管理员身份重启管理器"
+    "es": "Reiniciar el Manager como administrador",
+    "it": "Riavvia il Manager come amministratore",
+    "pt": "Reiniciar o Manager como administrador",
+    "ru": "Перезапустить Manager от имени администратора",
+    "zh-CN": "以管理员身份重启 Manager"
   },
   "The manager's settings could not be saved: {0}": {
-    "fr": "Les réglages du gestionnaire n'ont pas pu être enregistrés : {0}",
+    "fr": "Les réglages du Manager n'ont pas pu être enregistrés : {0}",
     "de": "Die Einstellungen des Managers konnten nicht gespeichert werden: {0}",
-    "es": "No se han podido guardar los ajustes del gestor: {0}",
-    "it": "Impossibile salvare le impostazioni del gestore: {0}",
-    "pt": "Não foi possível salvar as configurações do gerenciador: {0}",
-    "ru": "Не удалось сохранить настройки менеджера: {0}",
-    "zh-CN": "无法保存管理器的设置：{0}"
+    "es": "No se han podido guardar los ajustes del Manager: {0}",
+    "it": "Impossibile salvare le impostazioni del Manager: {0}",
+    "pt": "Não foi possível salvar as configurações do Manager: {0}",
+    "ru": "Не удалось сохранить настройки Manager: {0}",
+    "zh-CN": "无法保存 Manager 的设置：{0}"
   },
   "Choose the game's exe": {
     "fr": "Choisissez l'exe du jeu",
@@ -2763,22 +2763,22 @@
     "zh-CN": "已添加"
   },
   "The manager's payload folder is missing or incomplete. Extract the whole manager zip again and start the manager from there. If files go missing again, check that your antivirus didn't remove them.": {
-    "fr": "Le dossier payload du gestionnaire est absent ou incomplet. Extrayez à nouveau tout le zip du gestionnaire et lancez-le depuis là. Si des fichiers disparaissent encore, vérifiez que votre antivirus ne les a pas supprimés.",
+    "fr": "Le dossier payload du Manager est absent ou incomplet. Extrayez à nouveau tout le zip du Manager et lancez-le depuis là. Si des fichiers disparaissent encore, vérifiez que votre antivirus ne les a pas supprimés.",
     "de": "Der Ordner payload des Managers fehlt oder ist unvollständig. Entpacke die ganze Zip-Datei des Managers erneut und starte ihn von dort. Wenn wieder Dateien fehlen, prüfe, ob dein Antivirenprogramm sie entfernt hat.",
-    "es": "Falta la carpeta payload del gestor o está incompleta. Extrae de nuevo el zip completo del gestor y ábrelo desde ahí. Si vuelven a faltar archivos, comprueba que tu antivirus no los haya eliminado.",
-    "it": "La cartella payload del gestore manca o è incompleta. Estrai di nuovo tutto lo zip del gestore e avvialo da lì. Se mancano ancora dei file, controlla che l'antivirus non li abbia rimossi.",
-    "pt": "A pasta payload do gerenciador não existe ou está incompleta. Extraia de novo todo o zip do gerenciador e abra-o a partir dali. Se faltarem arquivos outra vez, verifique se o antivírus não os removeu.",
-    "ru": "Папка payload менеджера отсутствует или неполная. Снова распакуйте весь zip менеджера и запустите его оттуда. Если файлы опять пропадут, проверьте, не удалил ли их антивирус.",
-    "zh-CN": "管理器的 payload 文件夹缺失或不完整。请重新解压管理器的整个 zip，并从那里启动。如果文件再次丢失，请检查是否被杀毒软件删除。"
+    "es": "Falta la carpeta payload del Manager o está incompleta. Extrae de nuevo el zip completo del Manager y ábrelo desde ahí. Si vuelven a faltar archivos, comprueba que tu antivirus no los haya eliminado.",
+    "it": "La cartella payload del Manager manca o è incompleta. Estrai di nuovo tutto lo zip del Manager e avvialo da lì. Se mancano ancora dei file, controlla che l'antivirus non li abbia rimossi.",
+    "pt": "A pasta payload do Manager não existe ou está incompleta. Extraia de novo todo o zip do Manager e abra-o a partir dali. Se faltarem arquivos outra vez, verifique se o antivírus não os removeu.",
+    "ru": "Папка payload Manager отсутствует или неполная. Снова распакуйте весь zip Manager и запустите его оттуда. Если файлы опять пропадут, проверьте, не удалил ли их антивирус.",
+    "zh-CN": "Manager 的 payload 文件夹缺失或不完整。请重新解压 Manager 的整个 zip，并从那里启动。如果文件再次丢失，请检查是否被杀毒软件删除。"
   },
   "The manager's files are incomplete": {
-    "fr": "Des fichiers du gestionnaire manquent",
+    "fr": "Des fichiers du Manager manquent",
     "de": "Dateien des Managers fehlen",
-    "es": "Faltan archivos del gestor",
-    "it": "Mancano dei file del gestore",
-    "pt": "Faltam arquivos do gerenciador",
-    "ru": "Не хватает файлов менеджера",
-    "zh-CN": "管理器的文件不完整"
+    "es": "Faltan archivos del Manager",
+    "it": "Mancano dei file del Manager",
+    "pt": "Faltam arquivos do Manager",
+    "ru": "Не хватает файлов Manager",
+    "zh-CN": "Manager 的文件不完整"
   },
   "Missing:": {
     "fr": "Manquants :",
@@ -2844,13 +2844,13 @@
     "zh-CN": "此游戏自带旧版 Visual C++ 运行库（{0}）。使用它时，Gyro4All 会关闭陀螺仪。"
   },
   "The manager can rename these files (adding {0}), so the game uses Windows' newer ones. Removing Gyro4All gives them back. Close the game first if it is running.": {
-    "fr": "Le gestionnaire peut renommer ces fichiers (en ajoutant {0}) pour que le jeu utilise ceux de Windows, plus récents. Ils sont rétablis quand vous retirez Gyro4All. Fermez d'abord le jeu s'il est lancé.",
+    "fr": "Le Manager peut renommer ces fichiers (en ajoutant {0}) pour que le jeu utilise ceux de Windows, plus récents. Ils sont rétablis quand vous retirez Gyro4All. Fermez d'abord le jeu s'il est lancé.",
     "de": "Der Manager kann diese Dateien umbenennen (mit dem Zusatz {0}), damit das Spiel die neueren von Windows verwendet. Beim Entfernen von Gyro4All werden sie wiederhergestellt. Schließe das Spiel zuerst, falls es läuft.",
-    "es": "El gestor puede renombrar estos archivos (añadiendo {0}) para que el juego use los de Windows, más nuevos. Al quitar Gyro4All se restauran. Cierra antes el juego si está abierto.",
-    "it": "Il gestore può rinominare questi file (aggiungendo {0}), così il gioco usa quelli più recenti di Windows. Rimuovendo Gyro4All vengono ripristinati. Chiudi prima il gioco se è aperto.",
-    "pt": "O gerenciador pode renomear esses arquivos (acrescentando {0}) para que o jogo use os do Windows, mais novos. Ao remover o Gyro4All, eles são restaurados. Feche o jogo antes, se estiver aberto.",
-    "ru": "Менеджер может переименовать эти файлы (добавив {0}), чтобы игра использовала более новые из Windows. При удалении Gyro4All они возвращаются. Если игра запущена, сначала закройте её.",
-    "zh-CN": "管理器可以重命名这些文件（添加 {0}），让游戏使用 Windows 中较新的版本。移除 Gyro4All 时会恢复它们。如果游戏正在运行，请先关闭。"
+    "es": "El Manager puede renombrar estos archivos (añadiendo {0}) para que el juego use los de Windows, más nuevos. Al quitar Gyro4All se restauran. Cierra antes el juego si está abierto.",
+    "it": "Il Manager può rinominare questi file (aggiungendo {0}), così il gioco usa quelli più recenti di Windows. Rimuovendo Gyro4All vengono ripristinati. Chiudi prima il gioco se è aperto.",
+    "pt": "O Manager pode renomear esses arquivos (acrescentando {0}) para que o jogo use os do Windows, mais novos. Ao remover o Gyro4All, eles são restaurados. Feche o jogo antes, se estiver aberto.",
+    "ru": "Manager может переименовать эти файлы (добавив {0}), чтобы игра использовала более новые из Windows. При удалении Gyro4All они возвращаются. Если игра запущена, сначала закройте её.",
+    "zh-CN": "Manager 可以重命名这些文件（添加 {0}），让游戏使用 Windows 中较新的版本。移除 Gyro4All 时会恢复它们。如果游戏正在运行，请先关闭。"
   },
   "Windows' Visual C++ runtime is missing or too old, and Gyro4All needs it. Install Microsoft's latest Visual C++ Redistributable ({0}), then come back.": {
     "fr": "Le runtime Visual C++ de Windows est absent ou trop ancien, et Gyro4All en a besoin. Installez le dernier Visual C++ Redistributable de Microsoft ({0}), puis revenez.",
