@@ -3,6 +3,22 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-24: Gyro4All Manager: faster start and scan, Linux paths
+
+- `DirectoryInfo.LinkTarget` opens every folder: half of a warm scan (152 ms for 6106 folders, 0.3 ms for `Attributes`).
+  `ExeFinder.Walk` now asks it only for folders marked as reparse points; under Wine it enters none of those (a prefix's
+  `dosdevices/z:` leads to `/`).
+- `Scanner.Scan` reads four games at a time, and delivers them in the same order (21 games, warm: 335 ms before
+  both changes, 140 after). A game that may be another record of one before it
+  (`SameGame`: same folder, one inside the other, or the same Steam app id) still waits for its turn. The app id is for Linux,
+  where Steam's folder has two paths (`~/.steam/steam`, `~/.local/share/Steam`).
+- Epic's `.item` of Unreal Engine and its plugins (`UE_*`, categories `engines` and `plugins`) are left out.
+- `PublishReadyToRun`: window in about 515 ms instead of 815 (exe 63 MB instead of 50). Without the single-file compression it would
+  be 365 ms and 139 MB: not done. The payload's version is read off the window's thread.
+- An unreadable folder in Steam's picture cache closed the manager; now that game goes without pictures.
+- `Report.Scrub` also replaces the user's name in `/var/home/<name>` (Fedora Atomic, Bazzite) and `/media/<name>`.
+- Not checked: Wine/Proton, a library with Unreal Engine, a scan with a cold disk after the change.
+
 ## 2026-12-24: The controller also reached the game under the panel (official Steam Input layout)
 
 - The Last of Us Part II, official layout: the panel is navigated with the real controller through SDL, and the game still

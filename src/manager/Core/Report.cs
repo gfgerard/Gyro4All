@@ -53,8 +53,8 @@ public static partial class Report
         : text.Replace(userProfile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase)
               .Replace(userProfile.Replace('\\', '/'), "%USERPROFILE%", StringComparison.OrdinalIgnoreCase), "$1%USER%");
 
-    // Z:\home\someone, /home/someone and a card's /run/media/someone.
-    [GeneratedRegex(@"((?:\bZ:[\\/]+|(?<![\w.:\\/])/)(?:home|run[\\/]+media)[\\/]+)[^\\/\s""]+", RegexOptions.IgnoreCase)] private static partial Regex LinuxHome();
+    // Z:\home\someone, /home/someone (/var/home in Fedora Atomic and Bazzite) and a disk's /run/media/someone or /media/someone.
+    [GeneratedRegex(@"((?:\bZ:[\\/]+|(?<![\w.:\\/])/)(?:(?:var[\\/]+)?home|(?:run[\\/]+)?media)[\\/]+)[^\\/\s""]+", RegexOptions.IgnoreCase)] private static partial Regex LinuxHome();
 
     /// <summary>The last `what` of the game's log to the end of its line ("engine: ", "camera: ").</summary>
     public static string LastLogLine(Game game, string what)

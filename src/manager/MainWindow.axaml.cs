@@ -34,7 +34,10 @@ public sealed partial class MainWindow : Window
     readonly ManagerSettings _settings = ManagerSettings.Load(DataDir.Root);
     readonly Catalog _catalog;
     readonly Online _online;
-    readonly string _payloadVersion = Installer.VersionOf(Path.Combine(Payload, "x64", "winmm.dll"));
+    // Read beside the window's start: the first time, an antivirus can hold the DLL for a second.
+    readonly Task<string> _readingVersion = Task.Run(() => Installer.VersionOf(Path.Combine(Payload, "x64", "winmm.dll")));
+    string _payloadVersion = "";
+    bool _versionRead;
     List<GameTile> _tiles = [];                     // by name
     ObservableCollection<GameTile> _shown = [];     // those the filter and the tab let through
     GameTile? _selected;
@@ -91,7 +94,8 @@ public sealed partial class MainWindow : Window
         // Named for Chinese: the font Windows would pick by itself may be a Japanese one.
         if (Texts.Language == "zh-CN") FontFamily = new("fonts:Inter#Inter, Microsoft YaHei UI");
         else ClearValue(FontFamilyProperty);
-        VersionLine.Text = TrF($"Manager {ThisVersion}") + "  ·  " + (_payloadVersion.Length > 0 ? TrF($"installs Gyro4All {_payloadVersion}") : Tr("no Gyro4All in its payload folder"));
+        VersionLine.Text = TrF($"Manager {ThisVersion}");
+        if (_versionRead) VersionLine.Text += "  ·  " + (_payloadVersion.Length > 0 ? TrF($"installs Gyro4All {_payloadVersion}") : Tr("no Gyro4All in its payload folder"));
         _filling = true;
         MenuKey.ItemsSource = (string[])[Tr("None"), .. Enumerable.Range(1, 24).Select(n => $"F{n}")];
         _filling = false;
@@ -117,6 +121,8 @@ public sealed partial class MainWindow : Window
     {
         Opened -= OnOpened;
         _ = SelfUpdate.CleanUpAsync(Root, DataDir.Root);
+        (_payloadVersion, _versionRead) = (await _readingVersion, true);
+        ShowFixedTexts();
         await CheckPayloadAsync();
         await ScanAsync();
         await CheckUpdateAsync(asked: false);
