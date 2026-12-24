@@ -26,6 +26,7 @@
 // - on foot: gameFPPCameraComponent on the PlayerPuppet;
 // - car / motorcycle in third person: vehicleTPPCameraComponent, owned by the PlayerPuppet, with a handle to its vehicle
 //   (vehicleCarBaseObject or another vehicleBaseObject, or vehicleBikeBaseObject); in first person: the player's FPP camera while a vehicle camera exists;
+// - turret (also a hacked surveillance camera): the gameCameraComponent of the device the player controls;
 // - cinematics: any other active camera (scene cameras, vehicleCinematicCameraComponent, gameWorldSpaceBlendCamera
 //   blends, photo mode's free camera): no gyro.
 // Which component is active is found by matching: the active camera data's orientation against the world orientation
@@ -34,7 +35,7 @@
 //
 // In first person the gyro writes the view's own sources (constants below): on foot the body's yaw and the look node's
 // pitch; seated in a vehicle, only with a weapon drawn, the look node's yaw and pitch (off while driving). In the vehicles'
-// third-person camera, also only with a weapon drawn, it writes that camera's own yaw and pitch. Nothing turns in cinematics. The look node is written from the game thread while the animation graph runs on worker
+// third-person camera, also only with a weapon drawn, it writes that camera's own yaw and pitch; at a turret, the device's. Nothing turns in cinematics. The look node is written from the game thread while the animation graph runs on worker
 // threads, so a frame's turn can rarely be lost to the game's own update of it.
 #include "red.hpp"
 
@@ -98,6 +99,8 @@ constexpr Known kClasses[] = {
     RED_CLASS("entAnimatedComponent"),
     RED_CLASS("moveComponent"),
     RED_CLASS("entSlotComponent"),
+    RED_CLASS("SecurityTurret"),
+    RED_CLASS("SurveillanceCamera"),
 };
 #undef RED_CLASS
 constexpr uint64_t h(std::string_view s) { return fnv1a64(s); }
@@ -137,6 +140,7 @@ constexpr uintptr_t kLookFov = 0x1A8, kLookPitch = 0x1B0, kLookPitchExtra = 0x1B
 // stays within +-177.5, and the game brings it back to 0 within about 2 s when the stick is let go. Seated: moveComponent
 // +0x158 is 0 (1 on foot) and FPP +0x400 is 1 (0 on foot).
 constexpr uintptr_t kLookYaw = 0x1AC, kLookYawExtra = 0x1B4, kLookYawTotal = 0x1BC, kFppYawOut = 0x42C;
+constexpr uintptr_t kMoverVehicle = 0x270;  // the vehicle the player is in (read in the Basilisk, 2.51)
 constexpr uintptr_t kMoverBodyFollowsInput = 0x158, kFppSeated = 0x400;
 // Sitting on a chair (a workspot; sampled in game, MODLOG 2026-11-10): moveComponent +0x158 0 and FPP +0x400 0 (neither
 // on foot nor seated in a vehicle), FPP +0x418 1 (also 1 in a vehicle seat, 0 on foot). The look node turns the head
@@ -202,6 +206,16 @@ constexpr uintptr_t kVehicleRecentreDelay = 0x5BC;  // vehicleBaseObject
 constexpr float kTppRecentreDelay = 2.9f;           // when it can't be read
 // apply_tpp: a turn is deliberate from this many degrees, net, over about the fade time (some 5 degrees a second).
 constexpr double kTppDeliberateTurn = 1.5, kTppTurnFadeMs = 300;
+// A device whose camera the player controls (a mounted turret; 2.51, found in game and confirmed with write tests, MODLOG
+// 2026-12-24): the PlayerPuppet points to its gameDeviceCameraControlComponent, which has the player, the device's camera
+// and its animation feature. The game reads the feature's yaw (grows to the left) and pitch (up), in degrees relative to
+// the device's base, adds the stick, limits them and stores them back every frame. Limits in 0 to 360, both 0 for none.
+constexpr uintptr_t kPlayerDeviceControl = 0x4F8;
+constexpr uintptr_t kControlOwner = 0x50, kControlPlayer = 0xA8, kControlFeature = 0xC0, kControlCamera = 0xE0;
+constexpr uintptr_t kControlPitchMin = 0x118, kControlPitchMax = 0x11C;
+constexpr uintptr_t kFeatureYaw = 0x40, kFeaturePitch = 0x44;
+constexpr uintptr_t kComponentOrientation = 0xF0;  // entIPlacedComponent: the world orientation
+constexpr double kDevicePitchLimit = 85;           // without limits of its own
 constexpr int kSeatedNudgeFrames = 6;   // stick frames shown when a weapon is drawn in the seat
 constexpr float kSeatedNudge = 0.2f;    // their deflection, alternating sides
 constexpr float kRecentreMinYaw = 3, kRecentreStep = 0.15f;  // the look yaw going back to 0 on its own (degrees/frame)
@@ -505,13 +519,14 @@ bool same_orientation(const float (&a)[4], const float (&b)[4], double min_dot =
     return fabs(dot) > min_dot;
 }
 
-enum class Kind { Unknown, OnFoot, Car, Motorcycle, Cinematic };
+enum class Kind { Unknown, OnFoot, Car, Motorcycle, Device, Cinematic };
 
 const char* kind_name(Kind k) {
     switch (k) {
         case Kind::OnFoot: return "on foot";
         case Kind::Car: return "car";
         case Kind::Motorcycle: return "motorcycle";
+        case Kind::Device: return "controlled device";
         case Kind::Cinematic: return "cinematic";
         default: return "unknown";
     }
@@ -597,7 +612,10 @@ public:
         }
         Kind kind = Kind::Unknown;
         if (active) kind = classify();
-        else candidates_.clear();
+        else {
+            candidates_.clear();
+            device_ = 0;
+        }
         if (kind != kind_) {
             log("red: camera %s -> %s%s", kind_name(kind_), kind_name(kind), active_desc_.c_str());
             kind_ = kind;
@@ -606,6 +624,7 @@ public:
             case Kind::Cinematic: f.view_id = 0; break;
             case Kind::Car:
             case Kind::Motorcycle: f.view_id = 2; break;
+            case Kind::Device: f.view_id = is_a(rdp(device_ + kControlOwner), h("SecurityTurret")) ? kWeaponDrawnView : 1; break;
             default: f.view_id = 1; break;  // on foot, or not identified (yet)
         }
         // On foot with a weapon in hand: a view of its own, which inherits the on-foot one. A player can then give the
@@ -614,12 +633,15 @@ public:
         if (kind == Kind::OnFoot && on_foot_weapon_drawn()) f.view_id = kWeaponDrawnView;
         // In first person (on foot, or seated in a vehicle) and in the vehicles' third-person camera the gyro writes the
         // view's sources.
-        const std::string why = fpp_ ? resolve_sources() : tpp_ ? resolve_tpp() : std::string("not in first person");
+        const std::string why = fpp_ ? resolve_sources() : tpp_ ? resolve_tpp() : device_ ? resolve_device()
+                                                                               : std::string("not in first person");
         sources_ok_ = why.empty();
-        const std::string mode = !sources_ok_ ? why : tpp_ ? "third person" : other_ ? "other" : chair_ ? "chair" : seated_ ? "seated" : "on foot";
+        const std::string mode = !sources_ok_ ? why : tpp_ ? "third person" : device_ ? "device" : other_ ? "other" : chair_ ? "chair" : seated_ ? "seated" : "on foot";
         if (mode != sources_why_) {
             if (sources_ok_ && tpp_)
                 log("red: writing the view: the vehicle's third-person camera at %s", mem::module_offset(tpp_).c_str());
+            else if (sources_ok_ && device_)
+                log("red: writing the view: the controlled device's yaw and pitch at %s", mem::module_offset(feature_).c_str());
             else if (sources_ok_ && other_)
                 log("red: writing the view: state not known, look yaw and pitch at %s (%.2f) within its limits",
                     mem::module_offset(look_).c_str(), look_pitch());
@@ -636,6 +658,8 @@ public:
                 log("red: can't write the first-person view (%s): gyro off", why.c_str());
             else if (tpp_)
                 log("red: third-person vehicle camera: gyro off (%s)", why.c_str());
+            else if (device_)
+                log("red: controlled device: gyro off (%s)", why.c_str());
             sources_why_ = mode;
         }
         f.no_camera = !sources_ok_;
@@ -647,9 +671,14 @@ public:
         }
         // Seated in a vehicle (first person): no gyro and no stick fallback while driving; with a weapon drawn (aiming
         // from the seat) the look yaw and pitch are written, never the stick.
-        const bool drawn = fpp_ && seated_ && seated_weapon_drawn(fpp_);
-        if (fpp_ && seated_ && drawn != logged_drawn_) {
-            log("red: seated, weapon %s: gyro %s", drawn ? "drawn" : "holstered", drawn ? "on" : "off");
+        // The Basilisk aims its own gun with the view: always on there, and its view has no recentring to hold off (the look
+        // yaw goes back to 0 because the hull turns to where the camera points).
+        const bool tank = fpp_ && seated_ && is_tank(rdp(mover_ + kMoverVehicle));
+        const bool drawn = fpp_ && seated_ && !tank && seated_weapon_drawn(fpp_);
+        if (fpp_ && seated_ && (tank != logged_tank_ || drawn != logged_drawn_)) {
+            log("red: seated, %s: gyro %s", tank ? "in the Basilisk" : drawn ? "weapon drawn" : "weapon holstered",
+                tank || drawn ? "on" : "off");
+            logged_tank_ = tank;
             logged_drawn_ = drawn;
             nudge_frames_ = drawn ? kSeatedNudgeFrames : 0;
         }
@@ -681,12 +710,12 @@ public:
             f.stick_nudge_x = (nudge_frames_ % 2) ? kSeatedNudge : -kSeatedNudge;
             --nudge_frames_;
         }
-        // The vehicles' third-person camera without a weapon drawn (or not written now): no gyro nor stick fallback.
-        if (tpp_ && !sources_ok_) {
+        // The vehicles' third-person camera without a weapon drawn, or a device's, not written now: no gyro nor stick fallback.
+        if ((tpp_ || device_) && !sources_ok_) {
             f.view_id = 0;
             f.no_camera = false;
         }
-        if (fpp_ && seated_ && !(drawn && sources_ok_)) {
+        if (fpp_ && seated_ && !((drawn || tank) && sources_ok_)) {
             f.view_id = 0;
             f.no_camera = false;
         }
@@ -728,6 +757,18 @@ public:
             else pitch = std::fmin(0.0, std::fmax(pitch, double(now) - hi));
             return;
         }
+        if (device_) {  // the game limits it too; here so that a turn never goes past the vertical
+            float now = 0, lo = 0, hi = 0;
+            if (!rd(feature_ + kFeaturePitch, now)) return;
+            double least = -kDevicePitchLimit, most = kDevicePitchLimit;
+            if (rd(device_ + kControlPitchMin, lo) && rd(device_ + kControlPitchMax, hi) && half_turn(lo) < half_turn(hi)) {
+                least = std::fmax(least, half_turn(lo));
+                most = std::fmin(most, half_turn(hi));
+            }
+            if (pitch > 0) pitch = std::fmax(0.0, std::fmin(pitch, most - now));
+            else pitch = std::fmin(0.0, std::fmax(pitch, least - now));
+            return;
+        }
         if (chair_ && yaw != 0) {
             float now = 0, left = 0, right = 0;  // the yaw grows to the left: a right turn lowers it, down to `right`
             if (rd(look_ + kLookYaw, now) && rd(fpp_ + kFppYawMaxLeft, left) && rd(fpp_ + kFppYawMaxRight, right) &&
@@ -754,6 +795,7 @@ public:
     bool apply(double pitch, double yaw) override {
         if (!sources_ok_) return false;
         if (tpp_) return apply_tpp(pitch, yaw);
+        if (device_) return apply_device(pitch, yaw);
         if (chair_ && node_frozen_) return true;  // the turn is dropped (note_node)
         bool ok = true;
         if (yaw != 0 && (seated_ || chair_)) {
@@ -797,8 +839,9 @@ public:
         if (cursor_) return "view=menu (cursor)";
         if (overlay_) return std::string("view=") + overlay_ + " (gyro off)";
         return std::string("view=") + kind_name(kind_) + active_desc_ +
-               (!sources_ok_ ? (fpp_ || tpp_ ? " (gyro off: " + sources_why_ + ")" : std::string(" (gyro as right stick)"))
-                : tpp_      ? std::string(" (weapon drawn: camera yaw + pitch)")
+               (!sources_ok_ ? (fpp_ || tpp_ || device_ ? " (gyro off: " + sources_why_ + ")" : std::string(" (gyro as right stick)"))
+                : tpp_      ? std::string(" (aiming: camera yaw + pitch)")
+                : device_   ? std::string(" (device yaw + pitch)")
                 : other_    ? std::string(" (state not known: look yaw + pitch)")
                 : chair_    ? std::string(" (chair: look yaw + pitch)")
                 : seated_   ? std::string(" (seated: look yaw + pitch)")
@@ -854,6 +897,9 @@ private:
         return nullptr;
     }
 
+    // The Basilisk.
+    static bool is_tank(uintptr_t vehicle) { return vehicle && is_a(vehicle, h("vehicleTankBaseObject")); }
+
     // Seated with a weapon out: two FPP camera values (not reflected) that are 10 / 50 while driving and 0 with a
     // weapon drawn in the seat (sound-cued sampling, confirmed in game; MODLOG 2026-11-04).
     static bool seated_weapon_drawn(uintptr_t fpp) {
@@ -875,7 +921,8 @@ private:
         }
         uint32_t seated = 0;
         if (!tpp_player_camera_ || !rd(tpp_player_camera_ + kFppSeated, seated)) return "the weapon state can't be read";
-        if (seated != 1 || !seated_weapon_drawn(tpp_player_camera_)) return "no weapon drawn";
+        tpp_tank_ = is_tank(rdp(tpp_ + kTppVehicle));
+        if (seated != 1 || !(tpp_tank_ || seated_weapon_drawn(tpp_player_camera_))) return "no weapon drawn";
         float pitch = 0, yaw = 0, lo = 0, hi = 0, idle = 0, recentred = 0;
         if (!rd(tpp_ + kTppPitch, pitch) || !rd(tpp_ + kTppYaw, yaw) || !rd(tpp_ + kTppPitchMin, lo) ||
             !rd(tpp_ + kTppPitchMax, hi) || !rd(tpp_ + kTppIdleTime, idle) || !rd(tpp_ + kTppRecentred, recentred))
@@ -895,7 +942,7 @@ private:
 
     // The gyro's turn, as the game adds the stick's. The game's recentring while driving stays, except while the player aims
     // with the gyro: with the aim button held, any turn restarts the time to the recentring; without it only a deliberate
-    // one does, not the hands' tremor. Once the recentring is under way, the tremor isn't written either: it would shift the
+    // one does, not the hands' tremor. The Basilisk always aims. Once the recentring is under way, the tremor isn't written either: it would shift the
     // view the game is bringing back.
     bool apply_tpp(double pitch, double yaw) {
         uint8_t back = 0, ending = 0;
@@ -910,7 +957,7 @@ private:
         tpp_turned_at_ = now;
         tpp_turn_[0] = tpp_turn_[0] * fade + pitch;
         tpp_turn_[1] = tpp_turn_[1] * fade + yaw;
-        if (aiming > 0 || hypot(tpp_turn_[0], tpp_turn_[1]) >= kTppDeliberateTurn) {
+        if (aiming > 0 || tpp_tank_ || hypot(tpp_turn_[0], tpp_turn_[1]) >= kTppDeliberateTurn) {
             const float zero = 0;
             if (!store(tpp_ + kTppIdleTime, &zero, sizeof zero) || !store(tpp_ + kTppRecentred, &zero, sizeof zero)) return false;
         } else {
@@ -923,6 +970,37 @@ private:
         const bool ok = (pitch == 0 || store(tpp_ + kTppPitch, &p, sizeof p)) && (yaw == 0 || store(tpp_ + kTppYaw, &y, sizeof y));
         if (ok) note_own_turn(fabs(yaw) + fabs(pitch));
         return ok;
+    }
+
+    // The camera control of the device the player controls now (constants above), 0 if none.
+    uintptr_t controlled_device() const {
+        for (const Candidate& c : candidates_) {
+            if (c.cls != h("gameFPPCameraComponent") || !c.owner) continue;
+            const uintptr_t control = rdp(c.owner + kPlayerDeviceControl);
+            if (control && class_hash(control) == h("gameDeviceCameraControlComponent") &&
+                rdp(control + kControlPlayer) == c.owner)
+                return control;
+        }
+        return 0;
+    }
+
+    // The controlled device's yaw and pitch: "" when they can be written, else why not.
+    std::string resolve_device() {
+        feature_ = rdp(device_ + kControlFeature);
+        if (!feature_ || class_hash(feature_) != h("animAnimFeature_DeviceCameraControlled")) return "its angles aren't there";
+        float yaw = 0, pitch = 0;
+        if (!rd(feature_ + kFeatureYaw, yaw) || !rd(feature_ + kFeaturePitch, pitch)) return "its angles can't be read";
+        if (!(fabs(yaw) <= 361 && fabs(pitch) <= 91)) return "its angles aren't where expected";
+        return "";
+    }
+
+    bool apply_device(double pitch, double yaw) {
+        float now[2];  // yaw, pitch
+        if (!rd(feature_ + kFeatureYaw, now)) return false;
+        const float out[2] = {float(half_turn(now[0] - yaw)), float(now[1] + pitch)};
+        if (!store(feature_ + kFeatureYaw, out, sizeof out)) return false;
+        note_own_turn(fabs(yaw) + fabs(pitch));
+        return true;
     }
 
     // Keeps the game's timer for recentring the seated look (constants above) from running out. Only while the values look
@@ -1349,6 +1427,21 @@ private:
             scanned_ = true;
             last_scan_ = frames_;
         }
+        device_ = controlled_device();
+        if (device_) {
+            const uintptr_t camera = rdp(device_ + kControlCamera);
+            float q[4];
+            const double least =
+                camera == matched_ ? std::fmin(kContinueDot, dot_within(kContinueDegrees + own_turn())) : kSameDot;
+            if (camera && is_a(camera, h("entBaseCameraComponent")) && rd(camera + kComponentOrientation, q) &&
+                same_orientation(q, active_.q, least)) {
+                matched_ = camera;
+                fpp_ = fpp_owner_ = tpp_ = 0;
+                active_desc_ = " (" + describe_class(class_hash(rdp(device_ + kControlOwner))) + ")";
+                return Kind::Device;
+            }
+            device_ = 0;
+        }
         const Candidate* hit = nullptr;
         bool vehicle_camera = false;
         for (const Candidate& c : candidates_) {
@@ -1403,11 +1496,13 @@ private:
     uintptr_t trusted_body_ = 0, trusted_look_ = 0, trusted_seated_look_ = 0;
     // The vehicles' third-person camera while active, its player and that player's own camera (resolve_tpp).
     uintptr_t tpp_ = 0, tpp_owner_ = 0, tpp_player_camera_ = 0, trusted_tpp_ = 0;
+    uintptr_t device_ = 0, feature_ = 0;  // the controlled device's camera control while its camera is active, and its angles
     double tpp_turn_[2] = {};  // apply_tpp: the recent net turn, pitch and yaw
     ULONGLONG tpp_turned_at_ = 0;
     uintptr_t slot_ = 0, slot_owner_ = 0;                  // the player's weapon slot (weapon_slot_state)
     bool weapon_drawn_ = false, weapon_readable_ = false;  // on foot: the weapon state last logged
-    bool logged_drawn_ = false;
+    bool logged_drawn_ = false, logged_tank_ = false;
+    bool tpp_tank_ = false;  // resolve_tpp: the vehicle is the Basilisk
     int nudge_frames_ = 0, nudge_cooldown_ = 0, recentre_logs_ = 0;
     ULONGLONG unknown_since_ = 0;  // read_frame: since when a camera is active that isn't recognised
     int recentre_held_ = -1;  // hold_recentre: the last result logged

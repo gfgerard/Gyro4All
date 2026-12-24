@@ -62,6 +62,42 @@ or gyro to stick.
 - Verified in Mafia II (Steam, ReShade, Steam Controller 28DE:1302 through Steam Input): the user sees the panel again and the
   gyro works; the log says `is D3D11`, `D3D11 renderer ready ... (feature level B000)`. Call of Juarez (DX10) not run again.
 
+## 2026-12-24: Cyberpunk 2077: turret mounted on a vehicle: gyro on
+
+- The gyro was off there: the active camera (FOV 60) read as a cinematic. It is the `gameCameraComponent` of the turret, a
+  `SecurityTurret` (script class, a `SensorDevice`), which the scan of the camera system and the player doesn't list.
+- Path (2.51, read in the running game): `PlayerPuppet` `+0x4F8` -> the device's `gameDeviceCameraControlComponent`: `+0x50` the
+  device, `+0xA8` the player, `+0xC0` its `animAnimFeature_DeviceCameraControlled`, `+0xE0` the camera (world orientation `+0xF0`),
+  `+0x110`/`+0x114` yaw limits (0/0, none), `+0x118`/`+0x11C` pitch limits (335/70: -25 to 70), `+0x120` the base's last orientation.
+- The view's source: the feature's `+0x40` yaw (grows to the left), `+0x44` pitch (up) and `+0x48` roll, in degrees relative to the
+  device's base. The control's update (`exe+0x2391800`) reads them, adds the stick, limits them and stores them back.
+  Write test: 5 degrees on each turned the camera by as much and stayed.
+- `red_engine.cpp`: camera kind "controlled device"; the gyro is added to those two angles, the pitch kept within the limits. A turret uses
+  the weapon drawn view; another device's camera (surveillance cameras, the same component) the on-foot one.
+- In game (GOG, DualSense), the turret on a car: recognised, turns applied on both axes, back to the on-foot view on leaving it.
+- The helicopter's turret in Johnny's memory (Love Like Fire), from the game's files only: the quest phase that runs it
+  (`basegame_4_gamedata.archive`, path hash `a7ee0a1ce5de2968`; scene `q101_06c_memories_p2`) sends `QuestForceTakeControlOverCamera`
+  to a `SecurityTurretControllerPS` in the slot `turret`. The Panam mission's scenes (q104) with a car turret send the same action
+  to the same class. In game (GOG, DualSense) it is the same path: recognised as `controlled device (SecurityTurret)` with the player
+  still a `PlayerPuppet`, gyro on for the whole turret part.
+- **Not tested in game**: surveillance cameras.
+
+## 2026-12-24: Cyberpunk 2077: the Basilisk: its hull follows the camera; gyro on
+
+- Recorded read-only (`games/Cyberpunk2077/recentre_sampler.py`, 47 s), first person, gyro off. Turning with the left stick, the
+  camera leads and the hull trails it by 15 degrees. On release the camera's heading holds still (within half a degree) while the hull
+  catches up, overshoots by 4.7 degrees and settles in about 10 s. The look yaw (camera minus hull) only makes up for the hull, through
+  the camera input (FPP `+0x360`, `+0x44`), so the idle time `+0x404` stays 0. The same with `gyro4all.asi` taken out: it is the
+  game's, not Gyro4All's; no other camera or vehicle mod was found loading.
+- The seat reads as driving without a weapon (`+0x400` 1, `+0x454`/`+0x460` 10/50; pitch limits -20/25 in first person, -15/40 in
+  third), so the gyro was always off there.
+- What tells it apart: its class `vehicleTankBaseObject`, at `vehicleTPPCameraComponent` `+0x320` and, for first person, at the
+  player's `moveComponent` `+0x270` (both read in the running game, the same object).
+- `red_engine.cpp`: gyro always on in it, in both cameras, through the same writes as the other vehicles. In first person without
+  the recentring's hold and stick nudges; in third person any turn restarts the recentring's time.
+- In game (log): recognised, turns applied in first and third person. **Not checked**: that `moveComponent` `+0x270` changes on getting
+  into another vehicle (no ordinary car in that session).
+
 ## 2026-12-23: Cyberpunk 2077: gyro in the vehicles' third-person camera, weapon drawn only
 
 - `vehicleTPPCameraComponent` (camera system `+0x48`, 2.51). Recorded read-only at 30 Hz in a car (`games/Cyberpunk2077/tpp_sampler.py`,
