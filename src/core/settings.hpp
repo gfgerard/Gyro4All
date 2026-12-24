@@ -51,6 +51,10 @@ void set_string(const wchar_t* key, const wchar_t* value);
 // A mod setting from the game's profile only ("" if it has none).
 std::string profile_setting(const wchar_t* key);
 
+// Before writing names outside the system's code page: the INI file made UTF-16 (created if there is none), since Windows
+// writes the others in that code page and turns such characters into '?'. False: it couldn't be, and is as it was.
+bool make_utf16(const std::wstring& path);
+
 // A value from the game's profile.
 std::string profile_string(const wchar_t* section, const wchar_t* key, const wchar_t* fallback = L"");
 int profile_int(const wchar_t* section, const wchar_t* key, int fallback);

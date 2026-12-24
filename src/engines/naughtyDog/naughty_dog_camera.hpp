@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <numbers>
@@ -45,25 +46,63 @@ struct Layout {
     // The strafe camera's smoothed stick pitch input: while it is idle the game pulls the accumulator back to its rest pitch
     // (riding, moving). 0 = not known for this build.
     uintptr_t free_stick;
-    // CameraControlZoom: its two directions and their blend, the view direction, the kind and the hint's stick flag, the
-    // stick's pitch limits (override, then up, its valid byte, down, its valid byte).
+    // CameraControlZoom: its two directions and their blend, the view direction, the kind and the hint's stick flag (0 = none
+    // known: the kind alone tells a hint), the stick's pitch limits (override, then up, its valid byte, down, its valid byte).
     uintptr_t aim_directions, aim_blend, aim_direction, zoom_kind, stick_ignored, aim_override, aim_up;
     uintptr_t animated_turn;  // two angles in degrees, followed by their limits
     // FOV: the strafe settings getter (its vtable slot, address and code: returns this + the settings block, whose float +0x48
     // is the configured FOV), the scaled FOV getter (multiplies by the global FOV scale), and the manager's displayed
-    // horizontal FOV with its projection scales.
+    // horizontal FOV with its projection scales (UNCHARTED: only the displayed FOV; the strafe camera's own is unscaled).
     uintptr_t settings_slot, settings_getter;
     std::array<uint8_t, 8> settings_code;
     uintptr_t scaled_getter;
     std::array<uint8_t, 17> scaled_code;
     uintptr_t fov_global_scale, displayed_fov, projection_x, projection_y;
-    // Other classes with the strafe camera's update and fields: CameraControlBalance, CameraControlOffBalance,
-    // CameraControlFreeRope, CameraControlStick, CameraControlKnockedDown, CameraControlEvade. 0 = none.
+    // Part II's and UNCHARTED's camera list head in the manager; the game-time delta in the timer object.
+    uintptr_t list_head = 0x108, timer_ticks = 0x2E0;
+    // UNCHARTED 4: the strafe camera keeps its yaw as a horizontal direction (free_yaw: x, y, z, w; a copy 0x10 later) and
+    // its pitch as a 0..1 accumulator (free_accumulator, copied to free_pitch) through 3D curves (an object at free_eye)
+    // that only the game's pitch_at(curves, t) evaluates; the zoom camera keeps one direction (aim_directions) and no
+    // known blend or limits. 0 = The Last of Us's fields above.
+    uintptr_t pitch_at = 0;
+    std::array<uint8_t, 24> pitch_at_code{};
+    bool uncharted() const { return pitch_at != 0; }
+    // UNCHARTED 4's CameraControlSpline (hanging and swinging from a rope): its update (a vtable slot of its own, three
+    // arguments; its Prepare slot is an empty stub) and the stick's yaw and pitch offsets in degrees (raising the yaw looks
+    // left, raising the pitch looks down), no limits next to them. 0 = not known for this build.
+    uintptr_t spline_vtable = 0, spline_slot = 0, spline_update = 0, spline_turn = 0;
+    std::array<uint8_t, 24> spline_code{};
+    // Other classes whose Prepare slot is the strafe camera's (its fields too): CameraControlBalance (walking a plank),
+    // CameraControlOffBalance, CameraControlFreeRope, CameraControlKnockedDown (Part II: CameraControlStick and
+    // CameraControlEvade too); and CameraControlStrafeMelee (melee fights;
+    // in The Lost Legacy the free rope too), whose own Prepare calls the strafe camera's on itself. 0 = none.
     std::array<uintptr_t, 6> strafe_like_vtables{};
+    // CameraControlEdge (hanging from a ledge): the strafe camera's heading and pitch accumulator, its own Prepare. 0 = not
+    // known for this build.
+    uintptr_t edge_vtable = 0, edge_prepare = 0;
+    std::array<uint8_t, 24> edge_code{};
+    // The animated-stick camera's update: its vtable slot (0 = Prepare's; UNCHARTED 4: the animated cameras' shared per-frame
+    // update, which calls the stick's turn through slot 0x2A8; three arguments passed on either way).
+    uintptr_t animated_slot = 0;
     // The animated-stick camera's two orientations (x, y, z, w): the frame its angles turn about, and the view it shows; and
-    // the pointer and byte that choose the view's own frame instead (pointer set, byte 0). animated_frame 0 = not known: the
-    // angles are taken as seen upside down (AnimatedAxes' defaults).
+    // the pointer (0 = none in this game) and byte that choose the view's own frame instead (pointer set, byte 0).
+    // animated_frame 0 = not known: the angles are taken as seen upside down (AnimatedAxes' defaults).
     uintptr_t animated_frame = 0, animated_view = 0, animated_stick = 0, animated_around = 0;
+    // UNCHARTED 4's CameraControlAnimatedPhotographMode (the player's phone camera): the animated cameras' update, no stick
+    // angles of its own. They are in the player's PlayerPhotographController: the camera's player handle index (an int at
+    // photo_owner) in the handle table at exe+photo_owner_table (16 bytes each, generation-checked like the cameras'), the
+    // controller's pointer in the player and its vtable, and its limits (yaw low, high, pitch low, high), followed by the
+    // PhotoTurn below. 0 = not known for this build.
+    uintptr_t photo_vtable = 0, photo_owner = 0, photo_owner_table = 0, photo_controller = 0, photo_controller_vtable = 0;
+    uintptr_t photo_limits = 0;
+    // UNCHARTED 4's CameraControlCover (in cover, blind fire included): its own Prepare, which turns the heading (a
+    // horizontal direction x, y, z, w) towards the heading the stick aims at 0x10 later, and the shown pitch followed by the
+    // target pitch the stick sets, in degrees (raising it looks up; the game clamps the target, 35 up). The object moves to
+    // another address every few frames in play, its fields kept. 0 = not known for this build.
+    uintptr_t cover_vtable = 0, cover_prepare = 0, cover_heading = 0, cover_pitch = 0;
+    std::array<uint8_t, 24> cover_code{};
+    // The kind of the zoom camera that shows a hint (game_holds_view).
+    uint32_t hint_kind = 12;
 };
 
 // The Last of Us Part I, Steam build 18995818 (tlou-i.exe 1.1.4.0).
@@ -100,25 +139,91 @@ inline constexpr Layout kPart2{
     0x370, 0x7E45B0, {0x48,0x8D,0x81,0xE0,0x20,0x00,0x00,0xC3},
     0x7E4540, {0xC5,0xFA,0x10,0x05,0x68,0x92,0x04,0x03,0xC5,0xFA,0x59,0x81,0x38,0x1E,0x00,0x00,0xC3},
     0x382D7B0, 0x160, 0x1F0, 0x204,
+    0x108, 0x2E0,
+    0, {}, 0, 0, 0, 0, {},
     {0x2C0BCA8, 0x2C16800, 0x2C10538, 0x2C11158, 0x2C11848, 0x2C0DFB8},
-    0xF50, 0xDB0, 0xD40, 0xDC1};
+    0, 0, {},
+    0, 0xF50, 0xDB0, 0xD40, 0xDC1};
 
-inline constexpr std::array<const Layout*, 2> kLayouts{&kPart1, &kPart2};
+// UNCHARTED 4: A Thief's End, Legacy of Thieves Collection Steam build 11603225 (u4.exe, PE timestamp 0x649F605C). Its fields
+// come from a memory recording and write tests in play (MODLOG 2026-12-21); no projection scales or auto camera.
+inline constexpr Layout kUncharted4{
+    L"u4.exe", true, 0x68AF530, 0x2A060C0, 0, 0x3644748, 0xBC, 0x1B0, 0x1F0,
+    0x2846C60, {0x2847E68, 0x28481B8, 0x2848508}, 0x284ACB0, 0x283BB80,
+    0x72C420, 0x74A5D0, 0x1B05290,
+    {0x48,0x8B,0xC4,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x81,0xEC,0xC0,0x04,0x00,0x00,0x48,0xC7,0x80,0x98,0xFB},
+    {0x40,0x53,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x81,0xEC,0x48,0x03,0x00,0x00,0xC5,0x78,0x29,0x9C,0x24,0xE0,0x02,0x00,0x00},
+    {0x4C,0x8B,0xDC,0x53,0x57,0x48,0x81,0xEC,0x48,0x01,0x00,0x00,0x48,0x8B,0x05,0x0D,0xE9,0x37,0x01,0x48,0x33,0xC4,0x48,0x89,
+     0x84,0x24,0xA0,0x00,0x00,0x00,0x8B,0x81},
+    0, 0, {},
+    0x2F0, 0x3A0, 0, 0x4C0, 0x4CC, 0x1BA0, 0x210, 0,
+    0x750, 0, 0x750, 0x6F8, 0, 0, 0,
+    0xA08,
+    0, 0, {}, 0, {},
+    0, 0x1E0, 0, 0,
+    0x100, 0x2B8,
+    0x723310,
+    {0x48,0x83,0xEC,0x58,0xC5,0xF8,0x29,0x74,0x24,0x40,0x48,0x8D,0x54,0x24,0x20,0xC5,0xF8,0x28,0xD1,0xC5,0xF8,0x28,0xF1,0x4C},
+    0x2A62370, 0x200, 0x1E760A0, 0x378,
+    {0x48,0x89,0x5C,0x24,0x20,0x55,0x56,0x57,0x48,0x8D,0xAC,0x24,0xB0,0xFA,0xFF,0xFF,0x48,0x81,0xEC,0x50,0x06,0x00,0x00,0xC5},
+    {0x283BE90, 0x2843F38, 0x28407F8, 0x2841570, 0x28468F0},
+    0x283E828, 0x6DADA0,
+    {0x40,0x57,0x41,0x56,0x48,0x81,0xEC,0x98,0x06,0x00,0x00,0x48,0x8B,0x05,0xFE,0x8D,0x7A,0x02,0x48,0x33,0xC4,0x48,0x89,0x84},
+    0x200, 0xAA0, 0x1E0, 0, 0xB98,
+    0x283B488, 0x128, 0x3D4C4E0, 0x1DA8, 0x28E5E18, 0x1F0,
+    0x283DA28, 0x6D4890, 0x490, 0x480,
+    {0x4C,0x8B,0xDC,0x55,0x53,0x57,0x41,0x57,0x49,0x8D,0xAB,0xD8,0xFB,0xFF,0xFF,0x48,0x81,0xEC,0x08,0x05,0x00,0x00,0x48,0x8B},
+    0x1C};
 
-// The zoom camera that shows a hint (the player presses the stick, the game looks at the place): its kind, while its update
-// keeps the stick flag set and ignores the right stick. The other kinds never use the flag.
-inline constexpr uint32_t kHintKind = 12;
+// UNCHARTED: The Lost Legacy, the same Steam build (tll.exe, PE timestamp 0x649F75A0). UNCHARTED 4's classes and code, the
+// cameras' common part 0x40 larger: the offsets come from matching the two exes' code (MODLOG 2026-12-24).
+inline constexpr Layout kLostLegacy{
+    L"tll.exe", true, 0x697AD50, 0x2B5C228, 0, 0x37E0250, 0xBC, 0x1B0, 0x1F0,
+    0x298E820, {0x298F0E0, 0x298F440, 0x298ED80}, 0x2992170, 0x29826E0,
+    0x7783B0, 0x797C40, 0x1C14BB0,
+    {0x48,0x8B,0xC4,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x81,0xEC,0x30,0x05,0x00,0x00,0x48,0xC7,0x80,0x30,0xFB},
+    {0x40,0x53,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x81,0xEC,0x98,0x03,0x00,0x00,0xC5,0x78,0x29,0x9C,0x24,0x30,0x03,0x00,0x00},
+    {0x48,0x8B,0xC4,0x48,0x89,0x58,0x20,0x57,0x48,0x81,0xEC,0x40,0x01,0x00,0x00,0xC5,0xF8,0x29,0x70,0xE8,0xC5,0xF8,0x29,0x78,
+     0xD8,0xC5,0x78,0x29,0x40,0xC8,0xC5,0x78},
+    0, 0, {},
+    0x330, 0x3E0, 0, 0x500, 0x50C, 0x1C00, 0x210, 0,
+    0x7F0, 0, 0x7F0, 0x798, 0, 0, 0,
+    0xA48,
+    0, 0, {}, 0, {},
+    0, 0x1E0, 0, 0,
+    0x100, 0x2B8,
+    0x76E7D0,
+    {0x48,0x83,0xEC,0x58,0xC5,0xF8,0x29,0x74,0x24,0x40,0x48,0x8D,0x54,0x24,0x20,0xC5,0xF8,0x28,0xD1,0xC5,0xF8,0x28,0xF1,0x4C},
+    0x2BBA560, 0x200, 0x1F998E0, 0x3B8,
+    {0x48,0x89,0x5C,0x24,0x20,0x55,0x56,0x57,0x48,0x8D,0xAC,0x24,0x20,0xFB,0xFF,0xFF,0x48,0x81,0xEC,0xE0,0x05,0x00,0x00,0xC5},
+    {0x29829F0, 0x298AD90, 0x29873A0, 0x29881E8, 0x298BF10},
+    0x2985388, 0x71FB10,
+    {0x40,0x57,0x41,0x56,0x48,0x81,0xEC,0x98,0x06,0x00,0x00,0x48,0x8B,0x05,0x56,0x50,0x8D,0x02,0x48,0x33,0xC4,0x48,0x89,0x84},
+    0x200, 0xAE0, 0x1E0, 0, 0xBD8,
+    0x2981FE8, 0x128, 0x3EEBE80, 0x2008, 0x2A33068, 0x1F0,
+    0x2983BF8, 0x719270, 0x4D0, 0x4C0,
+    {0x4C,0x8B,0xDC,0x55,0x53,0x57,0x41,0x55,0x49,0x8D,0xAB,0xD8,0xFB,0xFF,0xFF,0x48,0x81,0xEC,0x08,0x05,0x00,0x00,0x48,0x8B},
+    0x1C};
+
+inline constexpr std::array<const Layout*, 4> kLayouts{&kPart1, &kPart2, &kUncharted4, &kLostLegacy};
+
 inline constexpr double kRad = std::numbers::pi / 180.0;
 inline constexpr double kAimPitchLimit = 85.0;
 
-// strafe_auto: the strafe camera's yaw and curves, its applied pitch turned directly (no accumulator).
-enum class Mode { none, free, aim, animated, strafe_auto };
+// strafe_auto: the strafe camera's yaw and curves, its applied pitch turned directly (no accumulator). spline: UNCHARTED's
+// rope camera, its two stick offsets. photo: UNCHARTED's phone camera, its player's photograph controller. cover: UNCHARTED's
+// cover camera, its heading and target pitch.
+enum class Mode { none, free, aim, animated, strafe_auto, spline, photo, cover };
 // How the gyro turns a camera of this class; none for the classes it doesn't turn.
 inline Mode camera_mode(uintptr_t image, const Layout& layout, uintptr_t vtable) {
     if (vtable == image + layout.zoom_vtable) return Mode::aim;
     if (vtable == image + layout.strafe_vtable) return Mode::free;
-    if (vtable == image + layout.animated_vtable) return Mode::animated;
+    if (layout.animated_vtable && vtable == image + layout.animated_vtable) return Mode::animated;
     if (layout.auto_vtable && vtable == image + layout.auto_vtable) return Mode::strafe_auto;
+    if (layout.spline_vtable && vtable == image + layout.spline_vtable) return Mode::spline;
+    if (layout.photo_vtable && vtable == image + layout.photo_vtable) return Mode::photo;
+    if (layout.cover_vtable && vtable == image + layout.cover_vtable) return Mode::cover;
+    if (layout.edge_vtable && vtable == image + layout.edge_vtable) return Mode::free;
     for (const uintptr_t like : layout.strafe_like_vtables)
         if (like && vtable == image + like) return Mode::free;
     for (const uintptr_t swim : layout.swim_vtables)
@@ -171,13 +276,16 @@ private:
     std::array<Slot, 8> slots_{};
 };
 
-// Whether the game is moving this camera itself and ignores the right stick: the gyro must not turn it either.
+// Whether the game is moving this camera itself: the gyro must not turn it either. It is the zoom camera that shows a hint
+// (the player presses the stick, the game looks at the place), told by its kind; in The Last of Us only while its update also
+// keeps the stick flag set and ignores the right stick (the other kinds never use the flag).
 template <typename Read>
 bool game_holds_view(const Camera& camera, const Layout& layout, const Read& read) {
     uint32_t kind = 0;
     uint8_t ignored = 0;
-    return camera.mode == Mode::aim && read(camera.object + layout.zoom_kind, kind) && kind == kHintKind &&
-           read(camera.object + layout.stick_ignored, ignored) && ignored != 0;
+    return camera.mode == Mode::aim && layout.zoom_kind && read(camera.object + layout.zoom_kind, kind) &&
+           kind == layout.hint_kind &&
+           (!layout.stick_ignored || (read(camera.object + layout.stick_ignored, ignored) && ignored != 0));
 }
 
 struct Point2 { float x, y; };
@@ -207,23 +315,42 @@ inline std::optional<ProjectionFov> projection_fov(double horizontal, double sca
     return ProjectionFov{horizontal, vertical, aspect};
 }
 
-// Learn the configured strafe FOV only when its displayed projection agrees, so the aim blend or a temporary
-// wider FOV cannot become the unzoomed reference. Some strafe cameras are zoomed in themselves (53 degrees instead of 74,
-// without aiming): one much narrower than the learned FOV is a zoom, not a new reference. Discard a learned value when
-// the camera manager changes.
+// UNCHARTED's manager keeps no projection scales: the displayed horizontal FOV with the window's aspect.
+inline std::optional<ProjectionFov> window_fov(double horizontal, double aspect) {
+    const double vertical = fov::vertical_from_horizontal(horizontal, aspect);
+    if (!fov::is_valid(vertical)) return {};
+    return ProjectionFov{horizontal, vertical, aspect};
+}
+
+// Learn the configured strafe FOV only when its displayed projection agrees, so the aim blend cannot become the unzoomed
+// reference, and only once it has stayed the same for a while: strafe cameras also zoom in themselves (53 degrees instead of
+// 74, for up to 4 s, without aiming) or start wider (95 for a tenth of a second as a scene ends). The first one needs little;
+// another one replaces it later, much later when it is narrow enough to be a zoom. Discard a learned value when the camera
+// manager changes. now_ms: any steady clock.
 class ZoomReference {
 public:
+    static constexpr uint64_t kFirstMs = 500, kReplaceMs = 5000, kNarrowMs = 20000;
+
     double observe(const Camera& camera, const ProjectionFov& projected, double nominal, double global_scale,
-                   double configured) {
+                   double configured, uint64_t now_ms) {
         if (manager_ != camera.manager || generation_ != camera.manager_generation) {
             manager_ = camera.manager;
             generation_ = camera.manager_generation;
-            learned_ = 0;
+            learned_ = candidate_ = 0;
         }
         const double scaled = nominal * global_scale;
         const bool valid_scale = std::isfinite(global_scale) && global_scale > 0;
         if (camera.mode == Mode::free && valid_scale && fov::is_valid(nominal) && fov::is_valid(scaled) &&
-            std::abs(projected.horizontal - scaled) <= 0.1 && nominal >= learned_ * kZoomedStrafe) learned_ = nominal;
+            std::abs(projected.horizontal - scaled) <= 0.1) {
+            if (std::abs(nominal - candidate_) > 0.1) {
+                candidate_ = nominal;
+                since_ms_ = now_ms;
+            }
+            const uint64_t needed = !learned_ ? kFirstMs : nominal < learned_ * kZoomedStrafe ? kNarrowMs : kReplaceMs;
+            if (now_ms - since_ms_ >= needed) learned_ = nominal;
+        } else {
+            candidate_ = 0;
+        }
         if (fov::is_valid(configured)) return configured;
         const double reference = learned_ * global_scale;
         return valid_scale && fov::is_valid(reference) ? reference : 0;
@@ -233,7 +360,8 @@ private:
     static constexpr double kZoomedStrafe = 0.8;  // measured: zoomed in 0.73 of the usual FOV; usual 0.85 of the widest
     uintptr_t manager_ = 0;
     uint32_t generation_ = 0;
-    double learned_ = 0;
+    double learned_ = 0, candidate_ = 0;
+    uint64_t since_ms_ = 0;
 };
 
 // Two cubic segments and a shared middle point for the eye and the target.
@@ -300,6 +428,31 @@ inline std::optional<float> turn_pitch(const PitchCurves& curves, float t, float
     for (int i = 0; i < 28; ++i) {
         const double mid = (lo + hi) / 2;
         auto pitch = curve_pitch(curves, mid);
+        if (!pitch) return {};
+        if (*pitch > target) lo = mid;
+        else hi = mid;
+    }
+    return static_cast<float>((lo + hi) / 2);
+}
+
+// UNCHARTED's strafe pitch: the accumulator t in [0, 1] whose pitch, by the game's own pitch_at(t), is the current one plus
+// delta, clamped to the pitch at either end. The pitch falls as t grows (0 looks highest), as recorded in play. None when
+// the curve doesn't fall or an evaluation fails.
+template <typename PitchAt>
+std::optional<float> invert_pitch(const PitchAt& pitch_at, float t, double delta) {
+    if (!std::isfinite(delta) || !std::isfinite(t) || t < 0 || t > 1) return {};
+    const auto at = [&pitch_at](double x) -> std::optional<double> {
+        const double v = pitch_at(static_cast<float>(x));
+        return std::isfinite(v) && std::abs(v) <= 90 ? std::optional<double>(v) : std::nullopt;
+    };
+    const auto current = at(t), upper = at(0), lower = at(1);
+    if (!current || !upper || !lower || *upper <= *lower) return {};
+    const double target = std::clamp(*current + delta, *lower, *upper);
+    if (target == *current) return t;
+    double lo = 0, hi = 1;  // pitch(lo) >= target >= pitch(hi)
+    for (int i = 0; i < 28; ++i) {
+        const double mid = (lo + hi) / 2;
+        const auto pitch = at(mid);
         if (!pitch) return {};
         if (*pitch > target) lo = mid;
         else hi = mid;
@@ -407,6 +560,32 @@ inline std::optional<AimDirections> turn_aim(const AimDirections& directions, do
     return next;
 }
 
+// One direction turned as the zoom camera's pair is (UNCHARTED's zoom camera keeps only one).
+inline std::optional<Direction> turn_direction(const Direction& direction, double pitch, double yaw, const PitchRange& range) {
+    const auto next = turn_aim({direction, direction}, 0, pitch, yaw, range);
+    if (!next) return {};
+    return next->first;
+}
+
+// A horizontal direction (UNCHARTED's strafe yaw) turned by GyroLib's yaw (right). None unless horizontal and unit length.
+inline std::optional<Direction> turn_heading(const Direction& direction, double yaw) {
+    const auto v = unit_direction(direction);
+    if (!v || std::abs((*v)[1]) > 0.02 || !std::isfinite(yaw)) return {};
+    const auto turned = rotate({(*v)[0], 0, (*v)[2]}, {0, 1, 0}, -yaw * kRad);
+    return Direction{static_cast<float>(turned[0]), direction.y, static_cast<float>(turned[2]), direction.w};
+}
+
+// UNCHARTED's rope camera: the stick's yaw and pitch offsets in degrees (raising the yaw looks left, the pitch down), turned
+// by GyroLib's turn (yaw right, pitch up). The pitch stops at kSplinePitchLimit: the game shows no limits of its own.
+inline constexpr double kSplinePitchLimit = 70.0;
+inline std::optional<std::array<float, 2>> turn_spline(const std::array<float, 2>& offsets, double pitch, double yaw) {
+    if (!std::isfinite(offsets[0]) || !std::isfinite(offsets[1]) || std::abs(offsets[0]) > 1e5 || std::abs(offsets[1]) > 180 ||
+        !std::isfinite(pitch) || !std::isfinite(yaw))
+        return {};
+    const double next_pitch = std::clamp(offsets[1] - pitch, -kSplinePitchLimit, kSplinePitchLimit);
+    return std::array<float, 2>{static_cast<float>(std::remainder(offsets[0] - yaw, 360.0)), static_cast<float>(next_pitch)};
+}
+
 // The animated camera's turn from its animation. Which way each angle moves the view depends on the scene (AnimatedAxes).
 // The game clamps both to the limits that follow.
 struct AnimatedTurn {
@@ -464,6 +643,36 @@ inline std::optional<std::array<float, 2>> turn_animated(const AnimatedTurn& t, 
                                 static_cast<float>(t.pitch + limit_pitch(t.pitch, second, t.pitch_min, t.pitch_max))};
 }
 
+// UNCHARTED's phone camera: the photograph controller's limits, the shown yaw and pitch (they follow the target, and a write
+// to them alone is pulled back to it) and the target yaw and pitch the stick sets, in degrees (raising the yaw looks right,
+// raising the pitch down); the game keeps the target within the limits.
+struct PhotoTurn {
+    float yaw_min = 0, yaw_max = 0, pitch_min = 0, pitch_max = 0;
+    std::array<float, 2> unused{}, shown{};
+    float yaw = 0, pitch = 0;
+};
+static_assert(offsetof(PhotoTurn, yaw) == 0x20);
+inline bool valid_photo(const PhotoTurn& t) {
+    const auto range = [](float low, float high) {
+        return std::isfinite(low) && std::isfinite(high) && low <= high && low >= -180 && high <= 180;
+    };
+    return range(t.yaw_min, t.yaw_max) && range(t.pitch_min, t.pitch_max) && std::isfinite(t.yaw) && std::isfinite(t.pitch) &&
+           std::abs(t.yaw) <= 180 && std::abs(t.pitch) <= 180;
+}
+// GyroLib's turn (yaw right, pitch up) added to the target, stopping at the limits.
+inline std::optional<std::array<float, 2>> turn_photo(const PhotoTurn& t, double pitch, double yaw) {
+    if (!valid_photo(t) || !std::isfinite(pitch) || !std::isfinite(yaw)) return {};
+    return std::array<float, 2>{static_cast<float>(t.yaw + limit_pitch(t.yaw, yaw, t.yaw_min, t.yaw_max)),
+                                static_cast<float>(t.pitch + limit_pitch(t.pitch, -pitch, t.pitch_min, t.pitch_max))};
+}
+
+// UNCHARTED's cover camera: GyroLib's pitch (up) added to the target pitch; the game clamps it to its own limits.
+inline constexpr double kCoverPitchLimit = 89.0;
+inline std::optional<float> turn_cover_pitch(float target, double pitch) {
+    if (!std::isfinite(target) || std::abs(target) > 180 || !std::isfinite(pitch)) return {};
+    return static_cast<float>(std::clamp(target + pitch, -kCoverPitchLimit, kCoverPitchLimit));
+}
+
 // The camera the game shows: GetCurrentCameraIncludingOverride's choice. Its first camera that is neither starting (state 1)
 // nor ending (4); only when that one is active (state 2) and of a class the gyro turns. An unknown topmost camera is a valid
 // override, not a reason to use one below it.
@@ -493,8 +702,8 @@ Camera active_camera(uintptr_t image, const Layout& layout, const Read& read) {
     };
 
     if (layout.camera_list) {
-        // A circular list: the head node at +0x108, each node's next at +0x8, its camera's handle and generation at +0x10.
-        const uintptr_t head = pointer(manager + 0x108);
+        // A circular list: the head node at list_head, each node's next at +0x8, its camera's handle and generation at +0x10.
+        const uintptr_t head = pointer(manager + layout.list_head);
         uintptr_t node = head ? pointer(head + 8) : 0;
         for (int i = 0; node && node != head; ++i) {
             if (i == 64) return {};

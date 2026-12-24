@@ -18,6 +18,8 @@
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- Compiled ahead: a third less time to the window, for a quarter more size. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <!-- No ICU to find: what Wine offers of it varies. Dates are written yyyy-MM-dd. -->
     <InvariantGlobalization>true</InvariantGlobalization>

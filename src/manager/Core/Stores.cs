@@ -33,14 +33,22 @@ public sealed class Scanner(Catalog catalog, ManagerSettings settings)
         // One store's broken or unreadable record must not hide the other stores' games.
         foreach (Action store in (Action[])[Steam, Epic, Gog, Xbox, RegistryStores, UserFolders]) Try(store.Method.Name, store);
         var (slowest, slowestTime) = ("", TimeSpan.Zero);
+        // Several at a time: reading the folders is mostly waiting for the disk. One that may be another record of a game before it waits
+        // for its turn: that game decides whether it is read at all.
+        var slots = new SemaphoreSlim(4);
+        var ahead = _found.Select((game, i) => _found.Take(i).Any(g => SameGame(g, game)) ? null : ReadAsync(game, slots)).ToList();
         for (var i = 0; i < _found.Count; ++i)
         {
             var game = _found[i];
             progress?.Report(new(game.Name, i + 1, _found.Count));
-            var began = Stopwatch.GetTimestamp();
-            Try(game.Name, () => Read(game));
+            Try(game.Name, () =>
+            {
+                if (_games.Any(g => SameGame(g, game))) return;
+                var (isGame, time) = (ahead[i] ?? ReadAsync(game, slots)).GetAwaiter().GetResult();
+                if (isGame) _games.Add(game);
+                if (time > slowestTime) (slowest, slowestTime) = (game.Name, time);
+            });
             Deliver();
-            if (Stopwatch.GetElapsedTime(began) is var time && time > slowestTime) (slowest, slowestTime) = (game.Name, time);
         }
         Try(nameof(UserExes), UserExes);
         Deliver();
@@ -76,12 +84,28 @@ public sealed class Scanner(Catalog catalog, ManagerSettings settings)
         _found.Add(new Game { Name = name.Trim().TrimEnd('™', '®').Trim(), Store = store, InstallDir = dir, Launch = launch, StoreId = id, OnlineOnly = store == "Steam" && VacApps.Contains(id) });
     }
 
-    void Read(Game game)
+    async Task<(bool IsGame, TimeSpan Time)> ReadAsync(Game game, SemaphoreSlim slots)
     {
-        // One game, two records: a Steam game that its publisher's launcher lists too, maybe by a folder inside (GTA IV).
-        var dir = game.InstallDir;
-        if (_games.Any(g => Text.Same(g.InstallDir, dir) || Text.IsInside(dir, g.InstallDir) || Text.IsInside(g.InstallDir, dir))) return;
-        if (Describe(game, catalog, settings)) _games.Add(game);
+        await slots.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var began = Stopwatch.GetTimestamp();
+            var isGame = await Task.Run(() => Describe(game, catalog, settings)).ConfigureAwait(false);
+            return (isGame, Stopwatch.GetElapsedTime(began));
+        }
+        finally { slots.Release(); }
+    }
+
+    /// <summary>
+    /// One game, two records: a Steam game that its publisher's launcher lists too, maybe by a folder inside (GTA IV), or whose library
+    /// has two paths (on Linux ~/.steam/steam is a link to ~/.local/share/Steam).
+    /// </summary>
+    public static bool SameGame(Game a, Game b)
+    {
+        if (a.SteamAppId.Length > 0 && a.SteamAppId == b.SteamAppId) return true;
+        // Both are whole paths already (Add).
+        var (outer, inner) = a.InstallDir.Length <= b.InstallDir.Length ? (a.InstallDir, b.InstallDir) : (b.InstallDir, a.InstallDir);
+        return inner.StartsWith(outer, StringComparison.OrdinalIgnoreCase) && (inner.Length == outer.Length || inner[outer.Length] == '\\');
     }
 
     /// <summary>Finds the game's exe and folder and reads what is installed there. False when the folder holds no game.</summary>
@@ -145,7 +169,7 @@ public sealed class Scanner(Catalog catalog, ManagerSettings settings)
         EachKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", (name, key) =>
         {
             var id = Value(key, "EpicAppId");  // namespace:item:AppName
-            if (name.StartsWith("EpicGames-") && id.Length > 0) Add(Value(key, "DisplayName"), "Epic", Value(key, "InstallLocation"), EpicLink(id), id.Split(':')[^1]);
+            if (name.StartsWith("EpicGames-") && id.Length > 0 && !IsEpicTool(id.Split(':')[^1], [])) Add(Value(key, "DisplayName"), "Epic", Value(key, "InstallLocation"), EpicLink(id), id.Split(':')[^1]);
         }, RegistryHive.CurrentUser);
         var manifests = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Epic", "EpicGamesLauncher", "Data", "Manifests");
         if (!Directory.Exists(manifests)) return;
@@ -154,11 +178,18 @@ public sealed class Scanner(Catalog catalog, ManagerSettings settings)
             using var item = JsonDocument.Parse(File.ReadAllText(file));
             string Value(string key) => item.RootElement.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
             var app = Value("AppName");
+            var categories = item.RootElement.TryGetProperty("AppCategories", out var list) && list.ValueKind == JsonValueKind.Array
+                ? list.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.String).Select(c => c.GetString()!) : [];
+            if (IsEpicTool(app, categories)) return;
             Add(Value("DisplayName"), "Epic", Value("InstallLocation"), app.Length > 0 ? EpicLink(app) : "", app);
         });
 
         static string EpicLink(string id) => $"com.epicgames.launcher://apps/{Uri.EscapeDataString(id)}?action=launch&silent=true";
     }
+
+    /// <summary>Unreal Engine and its plugins, installed by the same launcher: not games, and very large to look through.</summary>
+    public static bool IsEpicTool(string app, IEnumerable<string> categories) =>
+        app.StartsWith("UE_", StringComparison.OrdinalIgnoreCase) || categories.Any(c => c.Split('/')[0].ToLowerInvariant() is "engines" or "plugins");
 
     void Gog() => EachKey(@"SOFTWARE\GOG.com\Games", (id, key) =>
     {

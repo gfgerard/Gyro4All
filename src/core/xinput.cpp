@@ -39,6 +39,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace gyro4all::xinput {
@@ -95,7 +96,7 @@ std::atomic<uint32_t> g_polls_ours{0};        // ... of those, answered with the
 std::atomic<uint32_t> g_listed{0};            // vendor << 16 | product the game lists as XInput (listed_as_xinput)
 std::atomic<bool> g_listed_pending{false};    // ... and the frame hasn't decided about it yet
 std::atomic<bool> g_hid_pad{false};           // Settings::xinput_only: a HID controller is plugged in (refresh_hid_pad)
-std::atomic<bool> g_pad_refused{false};       // ... and the frame decided not to show it (Xbox pad, Steam Input...)
+std::atomic<bool> g_pad_refused{false};       // ... and the frame decided not to show it (Xbox pad, Steam Input...), or found none
 std::atomic<uint32_t> g_real_mask{0};         // real XInput controllers connected (the watcher thread), bit per slot
 std::atomic<uintptr_t> g_state_buffer{0};     // the game's last XInputGetState(Ex) buffer (WriteWatch's xi)
 std::atomic<uintptr_t> g_raw_buffer{0};       // ... and GetRawInputBuffer/GetRawInputData one (WriteWatch's ri)
@@ -234,20 +235,28 @@ bool hidden_slot(DWORD user) {
 std::atomic<bool> g_chord_enabled{false};
 std::mutex g_chord_mutex;
 MenuChordFilter g_chord[4];
+uint32_t g_chord_last[4] = {}, g_chord_changes[4] = {};  // the filter's last answer, and how often it changed
 
-void filter_chord(DWORD user, XINPUT_GAMEPAD& g) {
-    if (user >= 4) return;
+// Returns what to add to the state's packet number: the filter changes the buttons as time passes, with no new packet, and
+// games skip a state whose number they have seen (SDL's XInput reader).
+uint32_t filter_chord(DWORD user, XINPUT_GAMEPAD& g) {
+    if (user >= 4) return 0;
     const uint32_t down = (g.wButtons & XINPUT_GAMEPAD_START ? MenuChordFilter::kStart : 0) |
                           (g.wButtons & XINPUT_GAMEPAD_BACK ? MenuChordFilter::kBack : 0);
     MenuChordFilter::Result r;
+    uint32_t changes = 0;
     {
         std::lock_guard lock(g_chord_mutex);
         r = g_chord[user].update(down, g_chord_enabled.load(std::memory_order_relaxed), MenuChordFilter::now_ms());
+        const uint32_t answer = r.hide | r.tap << 2;
+        if (std::exchange(g_chord_last[user], answer) != answer) ++g_chord_changes[user];
+        changes = g_chord_changes[user];
     }
     const auto bits = [](uint32_t m) {
         return WORD((m & MenuChordFilter::kStart ? XINPUT_GAMEPAD_START : 0) | (m & MenuChordFilter::kBack ? XINPUT_GAMEPAD_BACK : 0));
     };
     g.wButtons = WORD((g.wButtons & ~bits(r.hide)) | bits(r.tap));
+    return changes;
 }
 
 // Our slot's state, or false for the real XInput.
@@ -266,7 +275,7 @@ bool our_state(DWORD user, XINPUT_STATE* state, bool guide) {
     if (!g_enabled) std::memset(&state->Gamepad, 0, sizeof(state->Gamepad));
     else {
         add_stick(state->Gamepad);
-        filter_chord(user, state->Gamepad);
+        state->dwPacketNumber += filter_chord(user, state->Gamepad);
     }
     state->dwPacketNumber += g_mask_changes.load(std::memory_order_relaxed);
     g_polls_ours.fetch_add(1, std::memory_order_relaxed);
@@ -969,8 +978,11 @@ constexpr ULONGLONG kGraceMs = 2000;
 constexpr ULONGLONG kHidImportWaitMs = 30000;
 bool g_hid_import_expired = false;
 
-// The SDL gamepad of GyroLib's selected controller (GyroLib opened it; SDL_GetGamepadFromID adds no reference).
+// The SDL gamepad of GyroLib's selected controller (GyroLib opened it; SDL_GetGamepadFromID adds no reference). On Windows
+// a Steam Controller can be two, the real one and Steam's virtual pad (host.cpp, join_with_virtual_pad): the virtual one,
+// which is what the game reads (long-press blocking and the flick stick's right stick act on it).
 SDL_Gamepad* find_pad(gl_context* ctx, gl_sdl* reader, const gl_output& out) {
+    static const bool wine = host::under_wine();
     const uint64_t physical = out.physical_id ? out.physical_id : gl_get_selected_device(ctx);
     const ULONGLONG now = GetTickCount64();
     if (g_pad.id && g_pad.physical == physical && now < g_pad.next_lookup)
@@ -981,7 +993,8 @@ SDL_Gamepad* find_pad(gl_context* ctx, gl_sdl* reader, const gl_output& out) {
     int count = 0;
     SDL_JoystickID* ids = SDL_GetGamepads(&count);
     if (!ids) return nullptr;
-    for (int i = 0; i < count && !g_pad.id; ++i) {
+    for (int i = 0; i < count; ++i) {
+        if (g_pad.id && (wine || !SDL_GetGamepadSteamHandle(SDL_GetGamepadFromID(ids[i])))) continue;
         const uint64_t endpoint = gl_sdl_endpoint_for_instance(reader, ids[i]);
         if (!endpoint) continue;
         for (uint32_t e = 0, n = gl_endpoint_count(ctx); e < n; ++e) {
@@ -1346,7 +1359,7 @@ bool sony_sign_holds(ULONGLONG now) {
     return false;
 }
 
-bool frame(gl_context* ctx, gl_sdl* reader, const gl_output& out, bool suppress_right) {
+bool frame(gl_context* ctx, gl_sdl* reader, const gl_output& out, bool suppress_right, bool steam_input) {
     if (g_settings.mode == Off) return false;
     if (!g_watch_started) {
         g_watch_started = true;
@@ -1357,6 +1370,9 @@ bool frame(gl_context* ctx, gl_sdl* reader, const gl_output& out, bool suppress_
     SDL_Gamepad* pad = find_pad(ctx, reader, out);
     if (!pad) g_seen_since = 0;
     else if (!g_seen_since) g_seen_since = now;
+    static uint64_t steam_physical = 0;  // the controller Steam Input had this session
+    if (steam_input && g_pad.physical) steam_physical = g_pad.physical;
+    steam_input = steam_input || (steam_physical && g_pad.physical == steam_physical);
 
     // Why the pad is not shown to the game ("" = it is).
     std::string reason;
@@ -1377,7 +1393,7 @@ bool frame(gl_context* ctx, gl_sdl* reader, const gl_output& out, bool suppress_
     } else if (const SDL_GamepadType type = SDL_GetGamepadType(pad);
                type == SDL_GAMEPAD_TYPE_XBOX360 || type == SDL_GAMEPAD_TYPE_XBOXONE) {
         reason = kAlreadyXbox;
-    } else if (SDL_GetGamepadSteamHandle(pad)) {
+    } else if (steam_input || SDL_GetGamepadSteamHandle(pad)) {
         reason = kSteamInput;
     } else if (!g_watch_ready) {
         reason = "waiting for the first XInput check";
@@ -1404,7 +1420,12 @@ bool frame(gl_context* ctx, gl_sdl* reader, const gl_output& out, bool suppress_
     if (reason.empty() && !listed && now - g_seen_since < kGraceMs)
         reason = "waiting for the game to start reading controllers";
     const bool show = reason.empty();
-    g_pad_refused = pad && !show && reason.rfind("waiting", 0) != 0;
+    // No controller for a while: the HID device plugged in is none that GyroLib uses (a flight stick, pedals).
+    constexpr ULONGLONG kNoPadMs = 5000;
+    static ULONGLONG no_pad_since = 0;
+    if (pad) no_pad_since = 0;
+    else if (!no_pad_since) no_pad_since = now;
+    g_pad_refused = pad ? !show && reason.rfind("waiting", 0) != 0 : now - no_pad_since >= kNoPadMs;
 
     // State for the game: neutral while GyroLib's panel has the controller (set_neutral).
     XINPUT_GAMEPAD g{};

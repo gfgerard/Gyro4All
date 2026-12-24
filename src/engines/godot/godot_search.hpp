@@ -79,6 +79,8 @@ private:
     void begin_test();
     void end_test(bool undo);
     bool test_frame(Object* camera, const Angles& angles, bool look);
+    void hold_for_rest(ULONGLONG now);
+    void give_up(const char* why);
     BoundTarget bound(Object* camera, const Pick& pick, int axis) const;
     Value value(const Pick& pick) const;
 
@@ -98,6 +100,7 @@ private:
     Angles test_from_;
     ULONGLONG test_start_ = 0, good_since_ = 0;
     int reverted_ = 0, retries_ = 0, rounds_[2]{};
+    int holds_ = 0, scans_ = 0;  // since the last value that followed the camera, and of this search
 };
 
 }  // namespace gyro4all::godot

@@ -13,7 +13,9 @@
 #include <winstring.h>
 #include <windows.gaming.input.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -35,7 +37,7 @@ using RawReading_t = HRESULT(STDMETHODCALLTYPE*)(void*, UINT32, boolean*, UINT32
 using RawVendor_t = HRESULT(STDMETHODCALLTYPE*)(void*, UINT16*);
 
 VtableHook g_gamepad_hook, g_raw_hook;
-std::atomic<bool> g_enabled{false}, g_started{false};
+std::atomic<bool> g_enabled{false}, g_neutral{false}, g_started{false};
 
 // Calls from Gyro4All's folder (Gyro4All, GyroLib, GyroLib's SDL) pass: GyroLib must see the shortcut.
 bool ours(const void* address) {
@@ -61,17 +63,25 @@ bool ours(const void* address) {
 struct Pad {
     const void* object = nullptr;
     MenuChordFilter filter;
+    DOUBLE rest[16] = {};  // RawGameController: the axes as last read at rest
+    UINT32 rest_count = 0;
 };
 std::mutex g_mutex;
 Pad g_pads[16];
 
-MenuChordFilter::Result filter(const void* object, uint32_t down) {
-    std::lock_guard lock(g_mutex);
+// With g_mutex held; null when all are taken.
+Pad* pad_of(const void* object) {
     Pad* pad = nullptr;
     for (Pad& p : g_pads)
         if (p.object == object) pad = &p;
     for (Pad& p : g_pads)
         if (!pad && !p.object) pad = &p, p.object = object;
+    return pad;
+}
+
+MenuChordFilter::Result filter(const void* object, uint32_t down) {
+    std::lock_guard lock(g_mutex);
+    Pad* pad = pad_of(object);
     if (!pad) return {};
     return pad->filter.update(down, g_enabled.load(std::memory_order_relaxed), MenuChordFilter::now_ms());
 }
@@ -81,6 +91,13 @@ HRESULT STDMETHODCALLTYPE hk_gamepad_reading(void* self, wgi::GamepadReading* ou
     auto real = reinterpret_cast<GamepadReading_t>(g_gamepad_hook.original_for(self));
     const HRESULT hr = real ? real(self, out) : E_FAIL;
     if (FAILED(hr) || !out || ours(caller)) return hr;
+    if (g_neutral.load(std::memory_order_relaxed)) {
+        filter(self, 0);
+        const UINT64 timestamp = out->Timestamp;
+        *out = {};
+        out->Timestamp = timestamp;
+        return hr;
+    }
     auto buttons = static_cast<uint32_t>(out->Buttons);
     const uint32_t down = (buttons & wgi::GamepadButtons_Menu ? MenuChordFilter::kStart : 0) |
                           (buttons & wgi::GamepadButtons_View ? MenuChordFilter::kBack : 0);
@@ -94,13 +111,41 @@ HRESULT STDMETHODCALLTYPE hk_gamepad_reading(void* self, wgi::GamepadReading* ou
     return hr;
 }
 
+// A raw reading as the controller at rest: nothing pressed, the hats centred, the axes as last read at rest. Their layout
+// isn't known, so until one was read they stay as they are.
+void idle_raw(const void* object, UINT32 button_count, boolean* buttons, UINT32 switch_count,
+              wgi::GameControllerSwitchPosition* switches, UINT32 axis_count, DOUBLE* axes) {
+    if (buttons) std::fill_n(buttons, button_count, boolean(false));
+    if (switches) std::fill_n(switches, switch_count, wgi::GameControllerSwitchPosition_Center);
+    std::lock_guard lock(g_mutex);
+    Pad* pad = pad_of(object);
+    if (!pad) return;
+    pad->filter = {};
+    if (axes && pad->rest_count == axis_count) std::copy_n(pad->rest, axis_count, axes);
+}
+
+// Keeps the axes when they are at rest: each near its middle (a stick) or its low end (a trigger), nothing pressed.
+void note_rest(const void* object, UINT32 button_count, const boolean* buttons, UINT32 axis_count, const DOUBLE* axes) {
+    if (!axes || !axis_count || axis_count > std::size(Pad{}.rest)) return;
+    if (buttons && std::any_of(buttons, buttons + button_count, [](boolean b) { return b != 0; })) return;
+    if (!std::all_of(axes, axes + axis_count, [](DOUBLE v) { return std::abs(v - 0.5) < 0.06 || v < 0.03; })) return;
+    std::lock_guard lock(g_mutex);
+    if (Pad* pad = pad_of(object)) std::copy_n(axes, axis_count, pad->rest), pad->rest_count = axis_count;
+}
+
 HRESULT STDMETHODCALLTYPE hk_raw_reading(void* self, UINT32 button_count, boolean* buttons, UINT32 switch_count,
                                          wgi::GameControllerSwitchPosition* switches, UINT32 axis_count, DOUBLE* axes,
                                          UINT64* timestamp) {
     const void* caller = _ReturnAddress();
     auto real = reinterpret_cast<RawReading_t>(g_raw_hook.original_for(self));
     const HRESULT hr = real ? real(self, button_count, buttons, switch_count, switches, axis_count, axes, timestamp) : E_FAIL;
-    if (FAILED(hr) || !buttons || ours(caller)) return hr;
+    if (FAILED(hr) || ours(caller)) return hr;
+    if (g_neutral.load(std::memory_order_relaxed)) {
+        idle_raw(self, button_count, buttons, switch_count, switches, axis_count, axes);
+        return hr;
+    }
+    note_rest(self, button_count, buttons, axis_count, axes);
+    if (!buttons) return hr;
     // Back and Start in HID button order: a PlayStation pad's Create/Share 8 and Options 9, an Xbox pad's or Steam
     // Input's virtual one's View 6 and Menu 7. Other controllers: unknown, left alone.
     UINT16 vendor = 0;
@@ -190,7 +235,8 @@ void find_vtables() {
 
 }  // namespace
 
-void frame(bool menu_chord) {
+void frame(bool menu_chord, bool neutral) {
+    g_neutral.store(neutral, std::memory_order_relaxed);
     g_enabled.store(menu_chord, std::memory_order_relaxed);
     if (g_started.load(std::memory_order_relaxed)) return;
     static ULONGLONG next = 0;

@@ -17,7 +17,7 @@ namespace Gyro4AllManager.Core;
 /// </summary>
 public sealed class Pictures
 {
-    readonly string? _steam = Scanner.SteamDir();
+    readonly string? _steam = Quietly("Steam", Scanner.SteamDir, null);
     readonly Dictionary<string, (string Cover, string Hero)> _galaxy = Galaxy();
     readonly List<HeroicGame> _heroic = Heroic();
 
@@ -25,7 +25,7 @@ public sealed class Pictures
 
     public (string Cover, string Hero) For(Game game)
     {
-        if (game.SteamAppId.Length > 0 && _steam is not null && Scanner.SteamPictures(_steam, game.SteamAppId) is var steam && (steam.Cover.Length > 0 || steam.Hero.Length > 0)) return steam;
+        if (game.SteamAppId.Length > 0 && _steam is not null && Quietly(game.Name, () => Scanner.SteamPictures(_steam, game.SteamAppId), (Cover: "", Hero: "")) is var steam && (steam.Cover.Length > 0 || steam.Hero.Length > 0)) return steam;
         if (game.Store == "GOG" && _galaxy.TryGetValue("gog_" + game.StoreId, out var galaxy)) return galaxy;
         // Heroic's own installs, or a game of the Epic or GOG launcher that the user also has in Heroic.
         var heroic = _heroic.FirstOrDefault(h => Text.Same(h.InstallDir, game.InstallDir))

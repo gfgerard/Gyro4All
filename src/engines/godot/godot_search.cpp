@@ -25,6 +25,7 @@ namespace {
 
 constexpr size_t kMaxNodes = 4000, kMaxSlots = 6000, kMaxTests = 12;
 constexpr int kMaxRounds = 6, kMaxRetries = 3;
+constexpr int kMaxHolds = 30, kMaxScans = 12;  // then the search doesn't stop the gyro any more, or ends
 constexpr int64_t kScriptVariable = 4096;  // PROPERTY_USAGE_SCRIPT_VARIABLE
 constexpr double kTestTurn = 2, kRest = 0.3;
 constexpr ULONGLONG kRestMs = 150, kHoldMs = 600, kTestMs = 700, kKeptMs = 120, kRecollectMs = 15000;
@@ -280,6 +281,7 @@ bool Search::begin_tests() {
         pick_ = 0;
         writing_ = false;
         ++rounds_[axis];
+        holds_ = 0;
         phase_ = Phase::Test;
         return true;
     }
@@ -362,6 +364,25 @@ bool Search::test_frame(Object* camera, const Angles& angles, bool look) {
     return true;
 }
 
+// The gyro (as the game's right stick meanwhile) stops for a moment now and then, so the camera can rest: a pad in the hands
+// never lets it. Not for ever: a camera that finds no rest, or a search that finds nothing, would keep cutting the gyro.
+void Search::hold_for_rest(ULONGLONG now) {
+    hold_ = false;
+    if (!hold_until_) {
+        if (holds_ >= kMaxHolds) return;
+        ++holds_;
+        hold_until_ = now + kHoldMs;
+    }
+    hold_ = now < hold_until_;
+    if (now > hold_until_ + 3 * kHoldMs) hold_until_ = 0;
+}
+
+void Search::give_up(const char* why) {
+    log("godot: search: %s: given up for this camera, the gyro goes on as the right stick where it isn't known", why);
+    phase_ = Phase::Off;
+    hold_ = false;
+}
+
 bool Search::frame(Object* camera, const Angles& angles, bool gameplay, bool look) {
     if (phase_ == Phase::Off) return false;
     const ULONGLONG now = GetTickCount64();
@@ -377,24 +398,25 @@ bool Search::frame(Object* camera, const Angles& angles, bool gameplay, bool loo
         still_since_ = now;
     }
     if (phase_ == Phase::Test) {
-        hold_ = true;
-        return test_frame(camera, angles, look);
+        const bool found = test_frame(camera, angles, look);
+        if (phase_ != Phase::Test) hold_ = false, hold_until_ = 0;
+        else if (writing_) hold_ = true, hold_until_ = 0;
+        else hold_for_rest(now);
+        return found;
     }
     const bool rests = now - still_since_ >= kRestMs;
-    // The gyro (as the game's right stick meanwhile) stops for a moment now and then, so the camera can rest.
-    const auto hold = [&] {
-        if (!hold_until_) hold_until_ = now + kHoldMs;
-        hold_ = now < hold_until_;
-        if (now > hold_until_ + 3 * kHoldMs) hold_until_ = 0;
-    };
+    // The pitch alone turns nothing: the yaw's rounds decide while it is missing.
+    if (rounds_[view_.axis[Yaw].empty() ? Yaw : Pitch] >= kMaxRounds) return give_up("no value passed the tests"), false;
     if (!have_snapshot_) {
-        // A pad in the hands never lets the camera rest by itself.
-        hold();
+        hold_for_rest(now);
         if (!rests) return false;
         hold_ = false;
         hold_until_ = 0;
         // A new scan of the scene forgets what followed the camera so far: only when nothing did.
-        if (slots_.empty() || (now - collected_at_ > kRecollectMs && !any_follower())) collect(camera);
+        if (slots_.empty() || (now - collected_at_ > kRecollectMs && !any_follower())) {
+            if (++scans_ > kMaxScans) return give_up("no value follows the camera"), false;
+            collect(camera);
+        }
         snapshot(angles, false);
         return false;
     }
@@ -404,13 +426,12 @@ bool Search::frame(Object* camera, const Angles& angles, bool gameplay, bool loo
         hold_until_ = 0;
         return false;
     }
-    hold();
+    hold_for_rest(now);
     if (!rests) return false;
     hold_until_ = 0;
     hold_ = false;
     snapshot(angles, true);
-    if (begin_tests()) hold_ = true;
-    else if (now - collected_at_ > kRecollectMs && !any_follower()) have_snapshot_ = false;
+    if (!begin_tests() && now - collected_at_ > kRecollectMs && !any_follower()) have_snapshot_ = false;
     return false;
 }
 

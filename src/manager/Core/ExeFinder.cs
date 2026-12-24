@@ -45,8 +45,7 @@ public static class ExeFinder
                 if (entry is DirectoryInfo sub)
                 {
                     if (IsAntiCheat(sub.Name)) antiCheat = sub.Name;
-                    // A junction can lead out of the game, or back into it.
-                    else if (depth < MaxDepth && !SkipDirs.Contains(sub.Name) && sub.LinkTarget is null &&
+                    else if (depth < MaxDepth && !SkipDirs.Contains(sub.Name) && !IsLink(sub) &&
                              !sub.Name.EndsWith("_Data", StringComparison.OrdinalIgnoreCase))
                         Walk(sub, depth + 1);
                 }
@@ -58,6 +57,10 @@ public static class ExeFinder
                 }
             }
         }
+
+        // A link can lead out of the game, or back into it. LinkTarget opens the folder: only for those marked as something special, which
+        // a cloud drive's folders are too. Wine marks Linux's links, but may not tell where they lead.
+        static bool IsLink(DirectoryInfo sub) => sub.Attributes.HasFlag(FileAttributes.ReparsePoint) && (Wine.Running || sub.LinkTarget is not null);
 
         int Rank(FileInfo file)
         {

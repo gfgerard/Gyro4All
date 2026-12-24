@@ -41,7 +41,14 @@ std::atomic<uint64_t> g_synced{0}, g_late{0};  // frames asked for, and those no
 bool updating() { return GetTickCount64() - g_last_update.load(std::memory_order_relaxed) < kUpdatingMs; }
 
 using PrepareFn = void (*)(uintptr_t, uintptr_t);
-PrepareFn g_free_prepare = nullptr, g_aim_prepare = nullptr, g_animated_prepare = nullptr, g_auto_prepare = nullptr;
+PrepareFn g_free_prepare = nullptr, g_aim_prepare = nullptr, g_auto_prepare = nullptr;
+// The animated camera's (UNCHARTED: its own update slot) and the rope camera's updates: three arguments passed on.
+using UpdateFn = uintptr_t (*)(uintptr_t, uintptr_t, uintptr_t);
+UpdateFn g_animated_prepare = nullptr, g_spline_update = nullptr;
+PrepareFn g_edge_prepare = nullptr, g_cover_prepare = nullptr;
+// Set before the hooks run: the exe's base, and whether the shared animated update also turns the phone camera.
+uintptr_t g_image = 0;
+bool g_photo_hooked = false;
 constexpr auto kRead = [](uintptr_t p, auto& out) { return mem::rd(p, out); };
 constexpr ULONGLONG kCameraFreshMs = 150, kTurnFreshMs = 100;
 
@@ -81,15 +88,57 @@ const Layout* matches_build(uintptr_t image) {
                     nt.OptionalHeader.SizeOfImage >= std::max(l.timer_slot, l.manager_slot) + 16 &&
                     has_code(image + l.free_prepare, l.free_code) && has_code(image + l.aim_prepare, l.aim_code) &&
                     slot(l.strafe_vtable, l.free_prepare) && slot(l.zoom_vtable, l.aim_prepare) &&
-                    std::all_of(l.swim_vtables.begin(), l.swim_vtables.end(), swim_update);
+                    std::all_of(l.swim_vtables.begin(), l.swim_vtables.end(), swim_update) &&
+                    (!l.uncharted() || has_code(image + l.pitch_at, l.pitch_at_code));
     return ok ? &l : nullptr;
 }
 
 // Checked apart: without it only the animated camera goes without gyro.
 bool matches_animated(uintptr_t image) {
     const Layout& l = *g_layout;
-    return has_code(image + l.animated_prepare, l.animated_code) &&
-           mem::rdp(image + l.animated_vtable + l.prepare_slot, 1) == image + l.animated_prepare;
+    return l.animated_vtable && has_code(image + l.animated_prepare, l.animated_code) &&
+           mem::rdp(image + l.animated_vtable + (l.animated_slot ? l.animated_slot : l.prepare_slot), 1) ==
+               image + l.animated_prepare;
+}
+
+// The phone camera runs the animated cameras' update: hooked with it.
+bool matches_photo(uintptr_t image) {
+    const Layout& l = *g_layout;
+    return l.photo_vtable && l.animated_slot && matches_animated(image) &&
+           mem::rdp(image + l.photo_vtable + l.animated_slot, 1) == image + l.animated_prepare;
+}
+
+// The phone camera's PlayerPhotographController: through the camera's player handle, generation-checked; 0 if not found.
+uintptr_t photo_controller(uintptr_t image, uintptr_t camera) {
+    const Layout& l = *g_layout;
+    int32_t index = -1;
+    uint32_t generation = 0, live = 0;
+    if (!mem::rd(camera + l.photo_owner, index) || index < 0 || index >= 0x100000) return 0;
+    const uintptr_t slot = image + l.photo_owner_table + static_cast<uintptr_t>(index) * 16;
+    const uintptr_t handle = mem::rdp(slot);
+    if (!mem::plausible(handle) || !mem::rd(slot + 8, generation) || !generation) return 0;
+    const uintptr_t player = mem::rdp(handle + 8);
+    if (!mem::plausible(player) || !mem::rd(player + l.generation, live) || live != generation) return 0;
+    const uintptr_t controller = mem::rdp(player + l.photo_controller);
+    return mem::plausible(controller) && mem::rdp(controller) == image + l.photo_controller_vtable ? controller : 0;
+}
+
+bool matches_spline(uintptr_t image) {
+    const Layout& l = *g_layout;
+    return l.spline_vtable && has_code(image + l.spline_update, l.spline_code) &&
+           mem::rdp(image + l.spline_vtable + l.spline_slot, 1) == image + l.spline_update;
+}
+
+bool matches_edge(uintptr_t image) {
+    const Layout& l = *g_layout;
+    return l.edge_vtable && has_code(image + l.edge_prepare, l.edge_code) &&
+           mem::rdp(image + l.edge_vtable + l.prepare_slot, 1) == image + l.edge_prepare;
+}
+
+bool matches_cover(uintptr_t image) {
+    const Layout& l = *g_layout;
+    return l.cover_vtable && has_code(image + l.cover_prepare, l.cover_code) &&
+           mem::rdp(image + l.cover_vtable + l.prepare_slot, 1) == image + l.cover_prepare;
 }
 
 bool matches_auto(uintptr_t image) {
@@ -103,7 +152,8 @@ bool strafe(Mode mode) { return mode == Mode::free || mode == Mode::strafe_auto;
 
 bool matches_fov_layout(uintptr_t image) {
     const Layout& l = *g_layout;
-    return mem::rdp(image + l.strafe_vtable + l.settings_slot, 1) == image + l.settings_getter &&
+    if (l.uncharted()) return l.displayed_fov && l.free_nominal_fov;  // plain fields of the checked build
+    return l.settings_getter && l.projection_x && mem::rdp(image + l.strafe_vtable + l.settings_slot, 1) == image + l.settings_getter &&
            has_code(image + l.settings_getter, l.settings_code) && has_code(image + l.scaled_getter, l.scaled_code);
 }
 
@@ -112,6 +162,11 @@ std::optional<ProjectionFov> displayed_fov(uintptr_t image, Camera camera) {
     // together, and verify that the same active camera/manager still owns them on both sides of that read.
     const Layout& l = *g_layout;
     if (!camera.manager || active_camera(image, l, kRead) != camera) return {};
+    if (!l.projection_x) {
+        float horizontal = 0;
+        if (!mem::rd(camera.manager + l.displayed_fov, horizontal) || active_camera(image, l, kRead) != camera) return {};
+        return window_fov(horizontal, fov::game_window_aspect());
+    }
     std::array<float, 64> data{};  // from the displayed FOV to the projection's Y scale
     const size_t x = (l.projection_x - l.displayed_fov) / sizeof(float), y = (l.projection_y - l.displayed_fov) / sizeof(float);
     if (y >= data.size() || !mem::rd(camera.manager + l.displayed_fov, data) || active_camera(image, l, kRead) != camera) return {};
@@ -122,12 +177,30 @@ std::optional<ProjectionFov> displayed_fov(uintptr_t image, Camera camera) {
 bool game_running(uintptr_t image) {
     const uintptr_t timer = mem::rdp(image + g_layout->timer_slot);
     int64_t ticks = 0;
-    return timer && mem::rd(timer + 0x2E0, ticks) && ticks > 0;
+    return timer && mem::rd(timer + g_layout->timer_ticks, ticks) && ticks > 0;
 }
 
 bool cursor_visible() {
     CURSORINFO cursor{sizeof cursor};
     return GetCursorInfo(&cursor) && (cursor.flags & CURSOR_SHOWING) && cursor.hCursor;
+}
+
+// UNCHARTED's strafe camera: the game's pitch of its curves at t, in degrees, called on the camera's own update thread
+// (Prepare's). The game's function returns atan2's radians.
+double pitch_at(uintptr_t camera, float t) {
+    using PitchAtFn = float (*)(uintptr_t, float);
+    const auto fn = reinterpret_cast<PitchAtFn>(reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + g_layout->pitch_at);
+    return fn(camera + g_layout->free_eye, t) / kRad;
+}
+
+struct HeadingState { Direction heading{}; float t = 0; };
+
+const char* read_heading(Camera camera, HeadingState& state) {
+    const Layout& l = *g_layout;
+    if (!mem::rd(camera.object + l.free_yaw, state.heading) || !turn_heading(state.heading, 0)) return "strafe heading";
+    if (!mem::rd(camera.object + l.free_accumulator, state.t) || !std::isfinite(state.t) || state.t < 0 || state.t > 1)
+        return "strafe pitch outside 0..1";
+    return nullptr;
 }
 
 struct FreeState {
@@ -160,6 +233,14 @@ bool read_aim(Camera camera, AimState& state) {
     const Layout& l = *g_layout;
     AimLimits limits{};
     uint8_t has_up = 0, has_down = 0;
+    if (l.uncharted()) {  // one direction, no blend or limits known
+        Direction own{};
+        if (!mem::rd(p + l.aim_directions, own)) return false;
+        state.directions = {own, own};
+        state.blend = 0;
+        state.range = aim_pitch_range({});
+        return aim_angles(state.directions, 0).has_value();
+    }
     if (!mem::rd(p + l.aim_directions, state.directions) || !mem::rd(p + l.aim_blend, state.blend) ||
         !mem::rd(p + l.aim_override, limits.override_both) || !mem::rd(p + l.aim_up, limits.up) ||
         !mem::rd(p + l.aim_up + 4, has_up) || !mem::rd(p + l.aim_up + 8, limits.down) || !mem::rd(p + l.aim_up + 12, has_down))
@@ -174,6 +255,7 @@ struct Scene {
     Camera camera{};
     Angles angles{};
     double low_pitch = 0, high_pitch = 0;
+    double low_yaw = 0, high_yaw = 0;  // the phone camera's only
     double nominal_fov = 0;
     bool held = false;  // the game shows something and ignores the stick (game_holds_view)
 };
@@ -184,8 +266,8 @@ std::optional<AnimatedAxes> read_animated_axes(uintptr_t camera) {
     if (!l.animated_frame) return AnimatedAxes{};
     uintptr_t stick = 0;
     uint8_t around = 0;
-    if (!mem::rd(camera + l.animated_stick, stick) || !mem::rd(camera + l.animated_around, around)) return {};
-    if (stick && !around) return AnimatedAxes{-1, 0, 0, -1};  // turned in the view's own frame: left and down
+    if ((l.animated_stick && !mem::rd(camera + l.animated_stick, stick)) || !mem::rd(camera + l.animated_around, around)) return {};
+    if ((stick || !l.animated_stick) && !around) return AnimatedAxes{-1, 0, 0, -1};  // turned in the view's own frame: left and down
     std::array<float, 4> frame{}, view{};
     if (!mem::rd(camera + l.animated_frame, frame) || !mem::rd(camera + l.animated_view, view)) return {};
     return animated_axes(frame, view);
@@ -194,6 +276,39 @@ std::optional<AnimatedAxes> read_animated_axes(uintptr_t camera) {
 // Sample after the game's camera update, on that camera's own thread. The worker must not try to qualify a
 // camera from separate reads while its source fields and render copies are being changed by the game.
 const char* read_scene(Camera camera, Scene& scene) {
+    if (camera.mode == Mode::spline) {
+        std::array<float, 2> offsets{};
+        if (!mem::rd(camera.object + g_layout->spline_turn, offsets) || !turn_spline(offsets, 0, 0)) return "rope camera turn";
+        scene.angles = {-offsets[0], -offsets[1]};
+        scene.low_pitch = -kSplinePitchLimit;
+        scene.high_pitch = kSplinePitchLimit;
+        scene.camera = camera;
+        return nullptr;
+    }
+    if (camera.mode == Mode::photo) {
+        const uintptr_t controller = photo_controller(g_image, camera.object);
+        PhotoTurn turn{};
+        if (!controller || !mem::rd(controller + g_layout->photo_limits, turn) || !valid_photo(turn)) return "phone camera turn";
+        scene.angles = {turn.yaw, -turn.pitch};  // in GyroLib's directions: yaw right, pitch up
+        scene.low_yaw = turn.yaw_min;
+        scene.high_yaw = turn.yaw_max;
+        scene.low_pitch = -turn.pitch_max;
+        scene.high_pitch = -turn.pitch_min;
+        scene.camera = camera;
+        return nullptr;
+    }
+    if (camera.mode == Mode::cover) {
+        Direction heading{};
+        std::array<float, 2> pitch{};  // shown, target
+        if (!mem::rd(camera.object + g_layout->cover_heading, heading) || !turn_heading(heading, 0) ||
+            !mem::rd(camera.object + g_layout->cover_pitch, pitch) || !turn_cover_pitch(pitch[1], 0))
+            return "cover camera turn";
+        scene.angles = {direction_angles(*unit_direction(heading)).yaw, pitch[1]};
+        scene.low_pitch = -kCoverPitchLimit;
+        scene.high_pitch = kCoverPitchLimit;
+        scene.camera = camera;
+        return nullptr;
+    }
     if (camera.mode == Mode::animated) {
         AnimatedTurn turn{};
         if (!mem::rd(camera.object + g_layout->animated_turn, turn) || !valid_animated(turn)) return "animated camera turn";
@@ -204,7 +319,18 @@ const char* read_scene(Camera camera, Scene& scene) {
     if (!mem::rd(camera.object + (strafe(camera.mode) ? g_layout->free_direction : g_layout->aim_direction), own) ||
         !unit_direction(own))
         return "camera direction unreadable";
-    if (strafe(camera.mode)) {
+    if (camera.mode == Mode::free && g_layout->uncharted()) {
+        HeadingState state{};
+        if (const char* error = read_heading(camera, state)) return error;
+        const double pitch = pitch_at(camera.object, state.t), upper = pitch_at(camera.object, 0), lower = pitch_at(camera.object, 1);
+        if (!std::isfinite(pitch) || !std::isfinite(upper) || !std::isfinite(lower) || upper <= lower) return "strafe curve evaluation";
+        const auto v = unit_direction(state.heading);
+        scene.angles = {direction_angles(*v).yaw, pitch};
+        scene.low_pitch = lower;
+        scene.high_pitch = upper;
+        float nominal = 0;
+        if (mem::rd(camera.object + g_layout->free_nominal_fov, nominal) && fov::is_valid(nominal)) scene.nominal_fov = nominal;
+    } else if (strafe(camera.mode)) {
         FreeState state{};
         if (const char* error = read_free(camera, state)) return error;
         const auto pitch = curve_pitch(state.curves, state.applied);
@@ -287,11 +413,15 @@ public:
     bool detect(const std::wstring& exe_path) const override {
         const auto separator = exe_path.find_last_of(L"\\/");
         const wchar_t* name = exe_path.c_str() + (separator == std::wstring::npos ? 0 : separator + 1);
-        // The -l exes (another renderer path) are detected too, for the notice: their layout isn't known.
-        for (const wchar_t* exe : {L"tlou-i.exe", L"tlou-i-l.exe", L"tlou-ii.exe", L"tlou-ii-l.exe"})
+        // The -l exes (another renderer path) are detected too, for the notice: their layout isn't known (stick fallback).
+        for (const wchar_t* exe : {L"tlou-i.exe", L"tlou-i-l.exe", L"tlou-ii.exe", L"tlou-ii-l.exe", L"u4.exe", L"u4-l.exe",
+                                   L"tll.exe", L"tll-l.exe"})
             if (_wcsicmp(name, exe) == 0) return true;
         return false;
     }
+
+    // UNCHARTED 4 and The Lost Legacy start each other from their menus, after playing too.
+    bool starts_other_game(const std::wstring& exe_path) const override { return detect(exe_path); }
 
     // The window's message pump is the fallback if the frame worker fails to start.
     const wchar_t* pump_window_class() const override { return L"T1X"; }
@@ -371,9 +501,10 @@ public:
         const ULONGLONG now = GetTickCount64();
         if (now >= next_diagnostic_) {
             next_diagnostic_ = now + 2000;
-            log("naughtydog: gate=%s native=%s age=%llums free=%llu aim=%llu snapshots=%llu rejected=%llu queued=%llu writes=%llu drops=%llu synced=%llu late=%llu",
+            log("naughtydog: gate=%s native=%s age=%llums free=%llu aim=%llu other=%llu snapshots=%llu rejected=%llu queued=%llu writes=%llu drops=%llu synced=%llu late=%llu",
                 gate ? gate : "ready", native_error, static_cast<unsigned long long>(age),
                 static_cast<unsigned long long>(free_calls_.load()), static_cast<unsigned long long>(aim_calls_.load()),
+                static_cast<unsigned long long>(other_calls_.load()),
                 static_cast<unsigned long long>(snapshots_.load()), static_cast<unsigned long long>(rejected_.load()),
                 static_cast<unsigned long long>(queued_.load()), static_cast<unsigned long long>(written_.load()),
                 static_cast<unsigned long long>(dropped_.load()),
@@ -385,6 +516,9 @@ public:
             case Mode::aim: frame.view_id = 2; frame.target = "CameraControlZoom"; break;
             case Mode::animated: frame.view_id = 1; frame.target = "CameraControlAnimatedStick"; break;
             case Mode::strafe_auto: frame.view_id = 1; frame.target = "CameraControlStrafeAutoGenerated"; break;
+            case Mode::spline: frame.view_id = 1; frame.target = "CameraControlSpline"; break;
+            case Mode::photo: frame.view_id = 1; frame.target = "CameraControlAnimatedPhotographMode"; break;
+            case Mode::cover: frame.view_id = 1; frame.target = "CameraControlCover"; break;
             default: break;
         }
         if (fov_layout_ && (strafe(scene_.camera.mode) || scene_.camera.mode == Mode::aim))
@@ -392,10 +526,12 @@ public:
         return frame;
     }
 
-    void limit_turn(double& pitch, double& /*yaw*/) override {
+    void limit_turn(double& pitch, double& yaw) override {
         // The animated camera's angles are limited as they are written (turn_animated): their directions change with the scene.
         if (scene_.camera.object && scene_.camera.mode != Mode::animated)
             pitch = limit_pitch(scene_.angles.pitch, pitch, scene_.low_pitch, scene_.high_pitch);
+        if (scene_.camera.mode == Mode::photo)
+            yaw = limit_pitch(scene_.angles.yaw, yaw, scene_.low_yaw, scene_.high_yaw);
     }
 
     bool apply(double pitch, double yaw) override {
@@ -420,6 +556,9 @@ public:
         if (scene_.camera.mode == Mode::aim) return "view=CameraControlZoom";
         if (scene_.camera.mode == Mode::animated) return "view=CameraControlAnimatedStick";
         if (scene_.camera.mode == Mode::strafe_auto) return "view=CameraControlStrafeAutoGenerated";
+        if (scene_.camera.mode == Mode::spline) return "view=CameraControlSpline";
+        if (scene_.camera.mode == Mode::photo) return "view=CameraControlAnimatedPhotographMode";
+        if (scene_.camera.mode == Mode::cover) return "view=CameraControlCover";
         return "view=none";
     }
 
@@ -434,6 +573,7 @@ public:
         if (!image_) return;
         if (strafe(mode)) ++free_calls_;
         else if (mode == Mode::aim) ++aim_calls_;
+        else ++other_calls_;
         const Camera active = active_camera(image_, *g_layout, kRead);
         const Camera camera = updated_camera(image_, self, mode, active);
         if (!camera.object) return;
@@ -505,10 +645,10 @@ private:
     std::optional<ZoomFov> zoom_fov(const Scene& scene) {
         const auto projection = displayed_fov(image_, scene.camera);
         if (!projection) return {};
-        float global_scale = 0;
-        mem::rd(image_ + g_layout->fov_global_scale, global_scale);
+        float global_scale = g_layout->fov_global_scale ? 0.0f : 1.0f;
+        if (g_layout->fov_global_scale) mem::rd(image_ + g_layout->fov_global_scale, global_scale);
         const double horizontal_reference = zoom_reference_.observe(scene.camera, *projection, scene.nominal_fov,
-                                                                    global_scale, configured_reference_);
+                                                                    global_scale, configured_reference_, GetTickCount64());
         const double vertical_reference = fov::vertical_from_horizontal(horizontal_reference, projection->aspect);
         if (!fov::is_valid(vertical_reference)) return {};
         if (scene.camera.mode != logged_fov_mode_ || std::abs(projection->horizontal - logged_fov_) > 0.5 ||
@@ -540,6 +680,29 @@ private:
             std::lock_guard lock(mutex_);
             if (!eligible()) return false;
         }
+        if (camera.mode == Mode::free && g_layout->uncharted()) {
+            HeadingState state{};
+            if (read_heading(camera, state)) return false;
+            const Layout& l = *g_layout;
+            // 0x10 after the heading is the heading the stick aims at, which the heading follows: both turn by the
+            // gyro's yaw, keeping the stick's lead (copying the heading over it drops the stick to its slowest speed).
+            Direction target{};
+            if (!mem::rd(self + l.free_yaw + 0x10, target)) return false;
+            const auto heading = turn_heading(state.heading, turn.yaw), aimed = turn_heading(target, turn.yaw);
+            const auto t = invert_pitch([self](float x) { return pitch_at(self, x); }, state.t, turn.pitch);
+            if (!heading || !aimed || !t) return false;
+            std::lock_guard lock(mutex_);
+            if (!eligible()) return false;
+            // The accumulator's copy is written as the game writes it.
+            if (turn.yaw != 0 && (!mem::guarded_store(self + l.free_yaw, &*heading, sizeof *heading) ||
+                                  !mem::guarded_store(self + l.free_yaw + 0x10, &*aimed, sizeof *aimed))) return false;
+            if (turn.pitch != 0 && (!mem::guarded_store(self + l.free_accumulator, &*t, sizeof *t) ||
+                                    !mem::guarded_store(self + l.free_pitch, &*t, sizeof *t))) {
+                if (turn.yaw != 0) ++partial_;
+                return false;
+            }
+            return true;
+        }
         if (strafe(camera.mode)) {
             FreeState state{};
             if (read_free(camera, state)) return false;
@@ -556,6 +719,45 @@ private:
             if (turn.pitch != 0 && camera.mode == Mode::free) t_gyro_pitch = {self, *pitch};
             return true;
         }
+        if (camera.mode == Mode::spline) {
+            std::array<float, 2> offsets{};
+            if (!mem::rd(self + g_layout->spline_turn, offsets)) return false;
+            const auto next = turn_spline(offsets, turn.pitch, turn.yaw);
+            if (!next) return false;
+            std::lock_guard lock(mutex_);
+            return eligible() && mem::guarded_store(self + g_layout->spline_turn, next->data(), sizeof *next);
+        }
+        if (camera.mode == Mode::cover) {
+            const Layout& l = *g_layout;
+            Direction heading{}, target{};
+            float pitch = 0;
+            if (!mem::rd(self + l.cover_heading, heading) || !mem::rd(self + l.cover_heading + 0x10, target) ||
+                !mem::rd(self + l.cover_pitch + 4, pitch))
+                return false;
+            // Both headings turn by the gyro's yaw, keeping the stick's lead, as in the strafe camera.
+            const auto turned = turn_heading(heading, turn.yaw), aimed = turn_heading(target, turn.yaw);
+            const auto next = turn_cover_pitch(pitch, turn.pitch);
+            if (!turned || !aimed || !next) return false;
+            std::lock_guard lock(mutex_);
+            if (!eligible()) return false;
+            if (turn.yaw != 0 && (!mem::guarded_store(self + l.cover_heading, &*turned, sizeof *turned) ||
+                                  !mem::guarded_store(self + l.cover_heading + 0x10, &*aimed, sizeof *aimed))) return false;
+            if (turn.pitch != 0 && !mem::guarded_store(self + l.cover_pitch + 4, &*next, sizeof *next)) {
+                if (turn.yaw != 0) ++partial_;
+                return false;
+            }
+            return true;
+        }
+        if (camera.mode == Mode::photo) {
+            const uintptr_t controller = photo_controller(image_, self);
+            PhotoTurn state{};
+            if (!controller || !mem::rd(controller + g_layout->photo_limits, state)) return false;
+            const auto next = turn_photo(state, turn.pitch, turn.yaw);
+            if (!next) return false;
+            std::lock_guard lock(mutex_);
+            return eligible() &&
+                   mem::guarded_store(controller + g_layout->photo_limits + offsetof(PhotoTurn, yaw), next->data(), sizeof *next);
+        }
         if (camera.mode == Mode::animated) {
             AnimatedTurn state{};
             if (!mem::rd(self + g_layout->animated_turn, state)) return false;
@@ -567,6 +769,12 @@ private:
         }
         AimState state{};
         if (!read_aim(camera, state)) return false;
+        if (g_layout->uncharted()) {
+            const auto next = turn_direction(state.directions.first, turn.pitch, turn.yaw, state.range);
+            if (!next) return false;
+            std::lock_guard lock(mutex_);
+            return eligible() && mem::guarded_store(self + g_layout->aim_directions, &*next, sizeof *next);
+        }
         const auto next = turn_aim(state.directions, state.blend, turn.pitch, turn.yaw, state.range);
         if (!next) return false;
         std::lock_guard lock(mutex_);
@@ -587,7 +795,7 @@ private:
     const char* native_error_ = "waiting for camera update";
     TurnLedger turns_{};
     std::atomic<uint64_t> written_{0}, dropped_{0}, partial_{0}, queued_{0};
-    std::atomic<uint64_t> free_calls_{0}, aim_calls_{0}, snapshots_{0}, rejected_{0}, kept_pitch_{0};
+    std::atomic<uint64_t> free_calls_{0}, aim_calls_{0}, other_calls_{0}, snapshots_{0}, rejected_{0}, kept_pitch_{0};
 };
 
 NaughtyDogEngine* g_engine = nullptr;
@@ -604,10 +812,33 @@ void aim_prepare(uintptr_t self, uintptr_t info) {
     g_engine->finish_prepare(self, Mode::aim);
 }
 
-void animated_prepare(uintptr_t self, uintptr_t info) {
-    g_engine->prepare(self, Mode::animated);
-    g_animated_prepare(self, info);
-    g_engine->finish_prepare(self, Mode::animated);
+// The animated cameras' shared update (UNCHARTED 4): the animated-stick camera's, and the phone camera's when hooked.
+uintptr_t animated_prepare(uintptr_t self, uintptr_t info, uintptr_t extra) {
+    const Layout& l = *g_layout;
+    const Mode mode = g_photo_hooked && l.photo_vtable && mem::rdp(self) == g_image + l.photo_vtable ? Mode::photo : Mode::animated;
+    g_engine->prepare(self, mode);
+    const uintptr_t result = g_animated_prepare(self, info, extra);
+    g_engine->finish_prepare(self, mode);
+    return result;
+}
+
+uintptr_t spline_update(uintptr_t self, uintptr_t a, uintptr_t b) {
+    g_engine->prepare(self, Mode::spline);
+    const uintptr_t result = g_spline_update(self, a, b);
+    g_engine->finish_prepare(self, Mode::spline);
+    return result;
+}
+
+void edge_prepare(uintptr_t self, uintptr_t info) {
+    g_engine->prepare(self, Mode::free);
+    g_edge_prepare(self, info);
+    g_engine->finish_prepare(self, Mode::free);
+}
+
+void cover_prepare(uintptr_t self, uintptr_t info) {
+    g_engine->prepare(self, Mode::cover);
+    g_cover_prepare(self, info);
+    g_engine->finish_prepare(self, Mode::cover);
 }
 
 void auto_prepare(uintptr_t self, uintptr_t info) {
@@ -625,21 +856,34 @@ void NaughtyDogEngine::install_camera_hooks() {
     }
     g_layout = layout;
     image_ = image;
+    g_image = image;
     g_engine = this;
     free_hooked_ = hooks::hook_function(reinterpret_cast<void*>(image + layout->free_prepare),
         reinterpret_cast<void*>(&free_prepare), reinterpret_cast<void**>(&g_free_prepare));
     aim_hooked_ = hooks::hook_function(reinterpret_cast<void*>(image + layout->aim_prepare),
         reinterpret_cast<void*>(&aim_prepare), reinterpret_cast<void**>(&g_aim_prepare));
+    // Before the hook: its check reads the update's first bytes, which the hook replaces.
+    g_photo_hooked = matches_photo(image);
     const bool animated_hooked = matches_animated(image) &&
         hooks::hook_function(reinterpret_cast<void*>(image + layout->animated_prepare),
             reinterpret_cast<void*>(&animated_prepare), reinterpret_cast<void**>(&g_animated_prepare));
     const bool auto_hooked = matches_auto(image) &&
         hooks::hook_function(reinterpret_cast<void*>(image + layout->auto_prepare),
             reinterpret_cast<void*>(&auto_prepare), reinterpret_cast<void**>(&g_auto_prepare));
+    const bool spline_hooked = matches_spline(image) &&
+        hooks::hook_function(reinterpret_cast<void*>(image + layout->spline_update),
+            reinterpret_cast<void*>(&spline_update), reinterpret_cast<void**>(&g_spline_update));
+    const bool edge_hooked = matches_edge(image) &&
+        hooks::hook_function(reinterpret_cast<void*>(image + layout->edge_prepare),
+            reinterpret_cast<void*>(&edge_prepare), reinterpret_cast<void**>(&g_edge_prepare));
+    const bool cover_hooked = matches_cover(image) &&
+        hooks::hook_function(reinterpret_cast<void*>(image + layout->cover_prepare),
+            reinterpret_cast<void*>(&cover_prepare), reinterpret_cast<void**>(&g_cover_prepare));
     fov_layout_ = matches_fov_layout(image);
     if (fov_layout_) load_zoom_reference();
-    log("naughtydog: %ls camera layout verified; native hooks free=%d aim=%d animated=%d auto=%d", layout->exe, free_hooked_,
-        aim_hooked_, animated_hooked, auto_hooked);
+    log("naughtydog: %ls camera layout verified; native hooks free=%d aim=%d animated=%d auto=%d rope=%d edge=%d phone=%d cover=%d",
+        layout->exe, free_hooked_, aim_hooked_, animated_hooked, auto_hooked, spline_hooked, edge_hooked,
+        animated_hooked && g_photo_hooked, cover_hooked);
     log("naughtydog: displayed FOV layout %s", fov_layout_ ? "verified" : "unavailable");
 }
 
