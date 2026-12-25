@@ -501,7 +501,7 @@ public:
     // angle = pending; GlacierPendingWrites=1 writes the pending copies too.
     bool apply(double pitch, double yaw) override {
         if (loop_mode_) {
-            return look::live() && loop_running() && look::turn(pitch, yaw);
+            return look::live() && loop_running() && !look::inspecting() && look::turn(pitch, yaw);
         }
         if (!controller_) return false;
         ++frames_;
@@ -591,7 +591,8 @@ public:
 
 private:
     // 007 First Light: the default view while the orbit camera's update runs (not in the front end or a load) and the
-    // game loop isn't paused, turned through the active orbit camera's angles; the mouse cursor gates it too.
+    // game loop isn't paused, turned through the active orbit camera's angles; the mouse cursor gates it too. None while
+    // the player inspects an object.
     EngineFrame read_look_frame(EngineFrame f) {
         const bool live = look::live() && loop_running();
         if (live != look_live_) {
@@ -599,8 +600,9 @@ private:
             log("glacier: orbit camera %s", live ? "running" : "stopped (front end, load or pause)");
         }
         f.in_game = live;
-        f.view_id = live ? 1 : 0;
-        f.target = "orbit camera";
+        const bool inspecting = live && look::inspecting();
+        f.view_id = live && !inspecting ? 1 : 0;
+        f.target = inspecting ? "inspecting an object" : "orbit camera";
         return f;
     }
 

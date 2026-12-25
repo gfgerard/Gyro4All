@@ -8532,3 +8532,10 @@ hold turns the yaw).
 - **Fix:** the orbit update's hook compares the active camera's angles with those the last update left and those the gyro wrote. An angle put back to the
   former gets the gyro's again, right before the orbit update (`angle_hold.hpp`, unit-tested). One the game is turning (the yaw, about 0.9 deg a frame for 0.4-0.8 s, as the character turns
   a corner: a path of its own that ignores the gyro's turns; the pitch stays free) or a cut is left to it. Log: `glacier: the game set camera <handle>'s angles itself for N ms`. Works in game.
+- **Inspecting an object (picked up):** the game switches to a camera of the object's own (entities 0x13A, 0x13E, 0x140, 0x142, generation 1301, radius 1.8 m, pitch limits
+  +-85) and puts its angles back every frame too, so the fix above let the gyro turn it; the stick moves it a few degrees and it springs back. The gyro is now off there.
+  - The Gameplay World (`[exe+0x657A5E0]`) has bitsets like the camera world: component i has its bitset at `[world+0x38]+0x18*i` and its array at `[world+8]+0x30+0x58*i`
+    ({base, stride}). The player is entity 0. Recorded at 30 samples/s over three inspections of three objects and the play between them: components 31 (`+0x2E8`), 35 (`+0x348`), 68 (`+0x660`: holds a handle
+    that changes with the object) and 69 (`+0x678`, array `+0x17E8`: 32 bytes, +0x10/+0x14 the camera's springing yaw and pitch) are there from the pick-up to the put-down (their cameras' transitions
+    included) and never otherwise. 69 is used, as only two functions of the exe that use the Gameplay World test it; found by the code at `exe+0x1998E96`. Not recorded on a ledge.
+  - Log: `gyro off: no gameplay view (target inspecting an object)`. Not tested in game yet.

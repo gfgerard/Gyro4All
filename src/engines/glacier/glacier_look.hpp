@@ -22,6 +22,9 @@ bool install();
 bool installed();
 // Game thread: the orbit camera's update ran lately (not in the front end, a load or the pause menu).
 bool live();
+// Game thread: the player is inspecting an object they picked up. The game then holds the camera on it (the stick moves it
+// a few degrees and it springs back).
+bool inspecting();
 // Game thread: the view's angles as the game left them (degrees: yaw right, pitch up), false if unreadable.
 bool view(double& pitch, double& yaw);
 // Game thread: adds the gyro's turn this frame (degrees, its senses) to the active orbit camera's angles, the pitch
