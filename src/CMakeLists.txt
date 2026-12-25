@@ -122,7 +122,7 @@ if(GYRO4ALL_X86)
     target_sources(gyro4all_tests PRIVATE ../tests/hde64_x86.c)
 else()
     target_sources(gyro4all_tests PRIVATE ../tests/hde32_x64.c)
-    target_include_directories(gyro4all_tests PRIVATE engines/insomniac engines/noMansSky engines/naughtyDog)
+    target_include_directories(gyro4all_tests PRIVATE engines/glacier engines/insomniac engines/noMansSky engines/naughtyDog)
     # MinHook's own code, unchanged: its C4701 (a variable /W4 can't prove set) isn't ours.
     set_source_files_properties(../tests/hde32_x64.c PROPERTIES COMPILE_OPTIONS /wd4701)
 endif()

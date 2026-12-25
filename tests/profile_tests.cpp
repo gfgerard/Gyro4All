@@ -33,6 +33,7 @@
 #include "util.hpp"
 #include "zoom.hpp"
 #if defined(_M_X64)
+#include "angle_hold.hpp"
 #include "insomniac_camera.hpp"
 #include "naughty_dog_camera.hpp"
 #include "nms_camera.hpp"
@@ -2658,6 +2659,56 @@ void test_unity_legacy_keys() {
     CHECK(legacy_key_button(13) == 0);        // Return
 }
 
+#if defined(_M_X64)
+// 007 First Light's camera, frame by frame: the gyro turn, then what the game sets, then its orbit update.
+void test_angle_hold() {
+    using glacier::AngleHold;
+    using glacier::OrbitAngles;
+    constexpr double kTurn = 2 * 3.14159265358979323846;
+    auto near_to = [&](double a, double b) { return std::abs(std::remainder(a - b, kTurn)) < 1e-5; };
+    AngleHold hold;
+    OrbitAngles a{3.0f, 0.2f};
+    auto turn = [&](float yaw, float pitch) {
+        a = {float(std::remainder(a.yaw + yaw, kTurn)), a.pitch + pitch};
+        hold.turned(a);
+    };
+    auto update = [&] {
+        const bool write = hold.before_update(a);
+        hold.updated(a);
+        return write;
+    };
+    hold.updated(a);
+    // The game keeps the turn: nothing to do.
+    turn(0.1f, 0.01f);
+    CHECK(!update() && !hold.held() && near_to(a.yaw, 3.1) && near_to(a.pitch, 0.21));
+    // The game puts back what the last frame left: every frame's turn counts, across +-pi too.
+    for (int i = 1; i <= 10; ++i) {
+        const OrbitAngles left = a;
+        turn(0.02f, 0.01f);
+        a = left;
+        CHECK(update() && hold.held());
+        CHECK(near_to(a.yaw, 3.1 + 0.02 * i) && near_to(a.pitch, 0.21 + 0.01 * i));
+    }
+    // A frame without a turn, or with one of the yaw only.
+    CHECK(!update() && !hold.held() && near_to(a.yaw, 3.3));
+    const OrbitAngles before = a;
+    turn(0.02f, 0);
+    a = before;
+    CHECK(update() && near_to(a.yaw, 3.32) && a.pitch == before.pitch);
+    // The game turns the yaw and puts the pitch back: only the pitch takes the turn.
+    for (int i = 1; i <= 10; ++i) {
+        const OrbitAngles left = a;
+        turn(0.01f, 0.01f);
+        a = {1.0f - 0.03f * i, left.pitch};
+        CHECK(update() && near_to(a.yaw, 1.0 - 0.03 * i) && near_to(a.pitch, 0.31 + 0.01 * i));
+    }
+    // A cut: the game's angles.
+    turn(0.01f, 0.01f);
+    a = {-1.0f, 0};
+    CHECK(!update() && hold.held() && a.yaw == -1.0f && a.pitch == 0);
+}
+#endif
+
 void test_unity_quaternions() {
     using namespace gyro4all::unity;
     auto near_angle = [](double a, double b) { return std::abs(wrap180(a - b)) < 1e-9; };
@@ -3288,6 +3339,9 @@ int main() {
     test_unity_probe_candidates();
     test_unity_zoom_reference_axis();
     test_unity_discovery();
+#if defined(_M_X64)
+    test_angle_hold();
+#endif
     test_unity_quaternions();
     test_unity_legacy_keys();
     test_unity_turn_preserves_roll_and_levels();

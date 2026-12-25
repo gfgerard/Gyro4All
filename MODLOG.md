@@ -8515,3 +8515,20 @@ hold turns the yaw).
 - **Search never started with the pad in the hands:** the first snapshot needs the camera at rest, and the gyro as right-stick
   input kept it moving (45 s of play without a `godot: search: N nodes` line). The gyro now also pauses 0.6 s at a time (every
   1.8 s) until that first snapshot. The search also shows on-screen notices: what to do, up/down still missing, camera found.
+
+## 2026-12-25 007 First Light: the gyro held still for seconds while hanging from a ledge
+
+- **Symptom in the log:** `gyro press for 2328 ms ... asked 113.8 deg, view moved 24.2 deg; view never responded`, always on the ledge's orbit camera
+  (entity 0x8B, limits yaw +-180, pitch +-65), no camera change, pause or focus loss.
+- **Cause (read-only recording of the orbit state, 100 samples/s):** when the framing changes on a ledge (orbit radius 4.5 <-> 6.0 m, sometimes with
+  a short turn of the yaw by the game), the game sets the camera's yaw and pitch itself every frame, to fixed values, for about 4 s. The gyro's turn was
+  written, then put back before the orbit update used it, so the view stayed still (two freezes: yaw -165.851 / pitch 15.077 and -129.665 / -11.568, unchanged
+  to the last bit). Not the yaw limits.
+- Code (current build: camera world global `exe+0x3F8EC20`, active camera `exe+0x3F8EC68`, orbit update `exe+0x53E610`): the likely writer, from reading the code, is
+  `exe+0x53A960`, which copies a queue of {entity, yaw, pitch} (12 bytes each, `[exe+0x3F8EB88]+0x27A0`) into the orbit state +4/+8, and a second queue (`+0x28B8`, 32 bytes each)
+  into the limits component; called from `exe+0x5393B0`. What fills the queue was not followed.
+- **First fix, choppy:** taking the angles set for a constant and adding the turns kept apart moved the view on every second game frame only (recording: ~23 ms
+  frames, a new view every ~45 ms). The game doesn't hold a constant: each frame it puts back **what the last orbit update left**, so once a turn gets through, the next frame's angles include it.
+- **Fix:** the orbit update's hook compares the active camera's angles with those the last update left and those the gyro wrote. An angle put back to the
+  former gets the gyro's again, right before the orbit update (`angle_hold.hpp`, unit-tested). One the game is turning (the yaw, about 0.9 deg a frame for 0.4-0.8 s, as the character turns
+  a corner: a path of its own that ignores the gyro's turns; the pitch stays free) or a cut is left to it. Log: `glacier: the game set camera <handle>'s angles itself for N ms`. Works in game.

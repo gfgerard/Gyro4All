@@ -24,8 +24,12 @@
 // When gameplay runs: an inline hook on the orbit update (exe+0x52DDE0, the function around its loop, from the exe's
 // unwind table), called every frame while an orbit camera is updated, not in menus, loads or the pause menu (the
 // player's locomotion update, used before, stops indoors). The view's angles for the status line: the derived view component of the Gameplay World (+0x88: +0x10C yaw, +0x110 pitch, radians; up negative).
+// The game can also set the active camera's angles itself, every frame, for a while (exe+0x53A960, from its input queue,
+// after the gyro frame and before the orbit update: about 4 s when the framing changes while hanging from a ledge),
+// to what the last update left. The orbit update's hook then writes the gyro's again (angle_hold.hpp).
 #include "glacier_look.hpp"
 
+#include "angle_hold.hpp"
 #include "dinputpad.hpp"
 #include "hooks.hpp"
 #include "log.hpp"
@@ -203,6 +207,55 @@ uintptr_t active_orbit(Limits& limits, uint32_t& handle) {
     return orbit_of(handle, limits);
 }
 
+// The active camera's angles around each orbit update, for the times the game sets them itself.
+AngleHold g_hold;
+uint32_t g_hold_camera = 0;     // the camera g_hold follows, 0 if none
+ULONGLONG g_hold_start = 0;     // when the game started setting its angles, 0 if it isn't
+int g_hold_lines = 0;
+constexpr ULONGLONG kHoldLogMs = 250;
+constexpr int kHoldLines = 100;
+
+void hold_end(ULONGLONG now) {
+    if (g_hold_start && now - g_hold_start >= kHoldLogMs && g_hold_lines < kHoldLines) {
+        log("glacier: the game set camera %08X's angles itself for %llu ms: the gyro's turn was written again", g_hold_camera,
+            now - g_hold_start);
+        if (++g_hold_lines == kHoldLines) log("glacier: further angles set by the game not logged");
+    }
+    g_hold_start = 0;
+}
+
+// Before the orbit update.
+void hold_before(ULONGLONG now) {
+    Limits limits{};
+    uint32_t handle = 0;
+    const uintptr_t orbit = active_orbit(limits, handle);
+    OrbitAngles angles;
+    if (!orbit || handle != g_hold_camera || !mem::guarded_copy(&angles, orbit + offsetof(Orbit, yaw), sizeof angles)) {
+        hold_end(now);
+        g_hold_camera = 0;
+        return;
+    }
+    if (g_hold.before_update(angles))
+        mem::guarded_store(orbit + offsetof(Orbit, yaw), &angles, sizeof angles);
+    if (!g_hold.held()) hold_end(now);
+    else if (!g_hold_start) g_hold_start = now;
+}
+
+// After it: the angles it left, the base of the next frame's turn.
+void hold_after() {
+    Limits limits{};
+    uint32_t handle = 0;
+    const uintptr_t orbit = active_orbit(limits, handle);
+    OrbitAngles angles;
+    if (!orbit || !mem::guarded_copy(&angles, orbit + offsetof(Orbit, yaw), sizeof angles)) {
+        g_hold_camera = 0;
+        return;
+    }
+    if (handle != g_hold_camera) g_hold = {};
+    g_hold_camera = handle;
+    g_hold.updated(angles);
+}
+
 uintptr_t hooked_update(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d) {
     g_last_update = GetTickCount64();
     if (a != g_cameras) {
@@ -212,7 +265,10 @@ uintptr_t hooked_update(uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d) {
         g_cameras_changes += g_cameras != 0;
         g_cameras = a;
     }
-    return g_update(a, b, c, d);
+    hold_before(g_last_update);
+    const uintptr_t result = g_update(a, b, c, d);
+    hold_after();
+    return result;
 }
 
 // The start of the function around code_at, from the exe's unwind table (following chained fragments), 0 if none.
@@ -685,6 +741,9 @@ bool turn(double pitch, double yaw) {
     aim_frame(handle, now, sample);
     PointTurn pt;
     const bool turned = !std::isnan(turn_camera(handle, orbit, limits, pitch, yaw, &pt));
+    OrbitAngles written;
+    if (turned && handle == g_hold_camera && mem::guarded_copy(&written, orbit + offsetof(Orbit, yaw), sizeof written))
+        g_hold.turned(written);
     aim_turned(pt, pitch, yaw);
     return turned;
 }

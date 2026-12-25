@@ -1356,6 +1356,7 @@ and the watch disarms itself after 100,000 hits (`too many hits`).
 | `glacier: gyro press for N ms ...` | One gyro activation: degrees asked against degrees the view moved, how long after the first 0.5 degrees the view responded, and each camera it went through (`orbit`, `no state`, `old state`). The first 20, then only those with 250 ms or more before the view responded (up to 300). |
 | `glacier: transition camera <camera> ...` | One stretch of gyro frames on a camera that blends others (L2's zoom): `on an old orbit state` when it took over an entity with an earlier camera's state, how many frames turned the cameras, whether the view followed, and the orbit update's list. The first 12, then those with something to report (up to 300). |
 | `glacier: camera <camera> has an orbit state the orbit update doesn't use` | Once per entity: the active camera looks like an orbit camera but the game doesn't update it, so the gyro turns the list's cameras too. |
+| `glacier: the game set camera <camera>'s angles itself for N ms ...` | The game was setting the camera's angles every frame (007 First Light: a change of framing on a ledge); the gyro's turn was written again after each. Only from 250 ms on, up to 100 lines. |
 | `glacier: orbit update's list, new set: ...` | Each set of orbit cameras the game updates, the first time it appears. |
 
 ### Log: id Tech
