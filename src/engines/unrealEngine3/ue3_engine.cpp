@@ -115,6 +115,8 @@ struct Offsets {
     // WillowPlayerController.CachedFOVAngle (58.7 unzoomed, ~37 aiming; FOVAngle doesn't move there), against
     // PlayerController.DefaultFOV.
     uint32_t controller_fov = 0;
+    // PlayerController.myHUD, for Gearbox's menu bool (g_hud_movie).
+    uint32_t my_hud = 0;
 } g_off;
 // UBoolProperty's bitmask field (Mass Effect LE +0xD0, Dishonored +0xA4); a WorldInfo bool: offset and mask (0 = not
 // found).
@@ -126,6 +128,9 @@ struct Bool {
 // runs on). bIsMenuLevel: the main menu's world (entrymenu), whose controller has a pawn too. Paused: Dishonored's
 // pause menu (no Pauser there).
 Bool g_players_only, g_menu_level, g_paused;
+// Borderlands GotY Enhanced: WillowHUD.bAnotherMovieOpen is on while a full-screen GFx menu is open (missions, the
+// registration station), which neither pauses nor freezes the world.
+Bool g_hud_movie;
 uintptr_t g_engine = 0;  // the GameEngine object
 
 uintptr_t object_at(int32_t i) {
@@ -174,10 +179,11 @@ bool is_a(uintptr_t object, const char* base_name) {
     return false;
 }
 
-// GObjects by shape: plausible counts, and the first objects hold their own index (x64 at +0x08; x86 at the first
-// field that does, e.g. +0x20 in stock 32-bit UE3).
+// GObjects by shape: plausible counts, and the first objects hold their own index, at the first field that does (x64
+// +0x08 in Mass Effect LE and Dishonored; Gearbox's builds keep stock UE3's fields before it: +0x20 in 32-bit Borderlands
+// 2, so later in their 64-bit builds).
 bool find_objects() {
-    constexpr uintptr_t first_index = P == 8 ? 0x08 : 0x04, last_index = P == 8 ? 0x08 : 0x40;
+    constexpr uintptr_t first_index = P == 8 ? 0x08 : 0x04, last_index = P == 8 ? 0x80 : 0x40;
     for (const mem::Range& r : mem::writable_sections()) {
         for (uintptr_t a = (r.begin + P - 1) & ~(P - 1); a + P + 8 <= r.end; a += P) {
             const uintptr_t data = mem::rdp(a);
@@ -357,10 +363,11 @@ bool find_members() {
                  {"PlayerController", "DefaultFOV", &g_off.default_fov, false},
                  {"Camera", "FrameDelayedFOV", &g_off.camera_frame_fov, false},
                  {"Camera", "DefaultFOV", &g_off.camera_default_fov, false},
-                 {"WillowPlayerController", "CachedFOVAngle", &g_off.controller_fov, false}};
+                 {"WillowPlayerController", "CachedFOVAngle", &g_off.controller_fov, false},
+                 {"PlayerController", "myHUD", &g_off.my_hud, false}};
     uintptr_t planes[4] = {};  // Core.Object.Matrix.XPlane..WPlane
     std::vector<std::pair<uintptr_t, uint32_t*>> props;
-    uintptr_t players_only = 0, players_only_pending = 0, menu_level = 0, paused = 0, player_controller = 0;
+    uintptr_t players_only = 0, players_only_pending = 0, menu_level = 0, paused = 0, hud_movie = 0, player_controller = 0;
     std::vector<uintptr_t> engines;
     const int32_t n = object_count();
     for (int32_t i = 0; i < n; ++i) {
@@ -384,6 +391,7 @@ bool find_members() {
             else if (name == "bIsMenuLevel") menu_level = o;
             else if (name == "Paused") paused = o;
         }
+        if (owner == "WillowHUD" && cls == "BoolProperty" && name == "bAnotherMovieOpen") hud_movie = o;
     }
     // UProperty's offset field: FMatrix's planes are at 0, 0x10, 0x20, 0x30.
     g_prop_offset = 0;
@@ -451,20 +459,24 @@ bool find_members() {
     for (uintptr_t b : {players_only, players_only_pending, menu_level, paused})
         if (b) world_bools.push_back(b);
     if (!g_bool_mask) find_bool_mask(world_bools);
-    auto read_bool = [](uintptr_t prop, const char* name) {
+    auto read_bool = [](uintptr_t prop, const char* name, bool quiet = false) {
         Bool b;
         int32_t offset = 0;
         uint32_t mask = 0;
         if (prop && g_bool_mask && mem::rd(prop + g_prop_offset, offset) && offset > 0 &&
             mem::rd(prop + g_bool_mask, mask) && mask && !(mask & (mask - 1)))
             b = {uint32_t(offset), mask};
-        else
+        else if (!quiet)
             log("ue3: WorldInfo.%s not found: no pause or menu detection through it", name);
         return b;
     };
     g_players_only = read_bool(players_only, "bPlayersOnly");
     g_menu_level = read_bool(menu_level, "bIsMenuLevel");
     g_paused = read_bool(paused, "Paused");
+    g_hud_movie = g_off.my_hud ? read_bool(hud_movie, "bAnotherMovieOpen", true) : Bool{};
+    if (g_hud_movie.mask)
+        log("ue3: PlayerController.myHUD +0x%x, WillowHUD.bAnotherMovieOpen +0x%x/0x%x: its menus stop the gyro", g_off.my_hud,
+            g_hud_movie.offset, g_hud_movie.mask);
     return g_engine != 0;
 }
 
@@ -547,6 +559,7 @@ public:
         }
         f.in_game = true;
         f.paused = pauser != 0 || players_only || paused;
+        f.cursor = g_hud_movie.mask && world_bool(mem::rdp(pc + g_off.my_hud), g_hud_movie);
         f.view_id = pawn && !menu_level ? 1 : 0;
         f.target = pawn ? pawn_name_ : "no pawn";
         if (f.view_id) {

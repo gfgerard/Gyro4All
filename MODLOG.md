@@ -27,6 +27,20 @@ or gyro to stick.
   `zoom_fov` reads `WillowPlayerController.CachedFOVAngle` against `PlayerController.DefaultFOV` (or `ZoomReferenceFOV=`).
   Log in game: `field of view 21.2, unzoomed 35.1 (vertical degrees), gyro x0.592` aiming; `48.0`, `gyro x1.408` at another
   moment (a wider FOV than the default, which one not identified).
+- Borderlands GotY Enhanced (`Binaries\Win64\BorderlandsGOTY.exe`, 64-bit UE3, D3D11, `WillowGame\CookedPC`): `Unreal3` found no
+  GObjects (stick fallback): the x64 search tried UObject Index at +0x08 only (Mass Effect LE, Dishonored). Read live: GObjects
+  `+0x25AEDC8`, **Index +0x38** (stock UE3 fields before it, as Borderlands 2's +0x20 with 4-byte pointers). x64 now tries
+  +0x08..+0x80, +0x08 first. Then: Outer +0x40, Name +0x48, Class +0x50, GNames `+0x252CA50` (text +0x14), property offset
+  field +0x8c, SuperField +0x78, bool mask +0xb8; GamePlayers +0x4a4, Player.Actor +0x68, Actor.Rotation +0x9c, Controller.Pawn
+  +0x260, Actor.WorldInfo +0x11c, WorldInfo.Pauser +0x3f0, bPlayersOnly +0x364/0x10, bIsMenuLevel +0x364/0x1000; zoom through
+  PlayerCamera +0x6d4 (CachedFOVAngle +0xf48 too). Log: turns applied, pitch stop at 90 up, zoom reported (46.7 unzoomed).
+- GotY: the missions menu and the registration station (full-screen GFx menus) neither pause (Pauser empty) nor freeze the world,
+  so the gyro turned behind them. Live bool watch (`ue3tool` scene objects, F6 marks): `WillowHUD.bAnotherMovieOpen` and
+  `WillowPlayerController.bUIPlaneFOV` go 1 when such a menu opens and stay 1 until it closes (`PlayerController.bForegroundFOV`
+  the opposite, half a second later); `GameViewportClient.bDisplayingUIMouseCursor` flickers while open (not usable);
+  `HUD.LostFocusMute` is the window's focus. Change (`Unreal3`): `PlayerController.myHUD` -> `WillowHUD.bAnotherMovieOpen` sets
+  `EngineFrame::cursor` (gyro off: menu). Log in game: myHUD +0x780, bAnotherMovieOpen +0x310/0x10000; `gyro off: mouse cursor
+  shown` while each menu is open, `gyro on` when it closes.
 - The manager called every unlisted UE3 game unsupported and hid its install: it only knew Unity and UE4/UE5 (`Content\Paks`).
   `ExeFinder.EngineOf` (was `ProbeEngine`) now also knows `Binaries\<platform>\<exe>` with `<root>\<Game>\CookedPC*`, as `find_cooked`
   does. Those games are "Probably supported", without the camera probe's help, which UE3 doesn't have (`Game.HasProbe`).
