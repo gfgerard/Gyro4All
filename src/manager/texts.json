@@ -1304,6 +1304,15 @@
     "ru": "Нет в списке поддерживаемых. Это игра на Unreal Engine: такие обычно работают без настройки.",
     "zh-CN": "不在支持列表中。这是 Unreal Engine 游戏：通常无需任何设置即可使用。"
   },
+  "Not in the supported list. It is an Unreal Engine 3 game: many work without any setup, but not all.": {
+    "fr": "Pas dans la liste des jeux compatibles. C'est un jeu Unreal Engine 3 : beaucoup marchent sans aucun réglage, mais pas tous.",
+    "de": "Nicht in der Liste der unterstützten Spiele. Es ist ein Unreal-Engine-3-Spiel: Viele funktionieren ohne Einrichtung, aber nicht alle.",
+    "es": "No está en la lista de compatibles. Es un juego de Unreal Engine 3: muchos funcionan sin configurar nada, pero no todos.",
+    "it": "Non è nell'elenco dei supportati. È un gioco Unreal Engine 3: molti funzionano senza configurazione, ma non tutti.",
+    "pt": "Não está na lista de compatíveis. É um jogo Unreal Engine 3: muitos funcionam sem configuração, mas não todos.",
+    "ru": "Нет в списке поддерживаемых. Это игра на Unreal Engine 3: многие работают без настройки, но не все.",
+    "zh-CN": "不在支持列表中。这是 Unreal Engine 3 游戏：许多无需任何设置即可使用，但并非全部。"
+  },
   "This game isn't supported yet. Ask for it: the project adds new games from these requests.": {
     "fr": "Ce jeu n'est pas encore compatible. Demandez-le : le projet ajoute de nouveaux jeux d'après ces demandes.",
     "de": "Dieses Spiel wird noch nicht unterstützt. Frag danach: Das Projekt nimmt neue Spiele anhand dieser Anfragen auf.",

@@ -433,7 +433,7 @@ public sealed partial class MainWindow : Window
         _filling = true;
         GameName.Text = game.Name;
         Tags.Children.Clear();
-        foreach (var tag in (string[])[game.Store, game.Tested?.Engine ?? game.ProbeEngine, game.X86 ? "32-bit" : "64-bit"])
+        foreach (var tag in (string[])[game.Store, game.Tested?.Engine ?? game.Engine, game.X86 ? "32-bit" : "64-bit"])
             if (tag.Length > 0) Tags.Children.Add(Chip(Tr(tag), "DimBrush"));
         var (support, color) = game.Support switch { Support.Yes => (Tr("Supported"), "GoodBrush"), Support.Probable => (Tr("Probably supported"), "WarnBrush"), _ => (Tr("Not supported"), "BadBrush") };
         Tags.Children.Add(Chip(support, color));
@@ -486,7 +486,8 @@ public sealed partial class MainWindow : Window
         {
             Support.Yes => Catalog.Shown(game.Tested!.StatusCell),
             Support.Probable when game.HasProfile => Tr("Not in the supported list, but Gyro4All ships a profile for it."),
-            Support.Probable when game.ProbeEngine == "Unity" => Tr("Not in the supported list. It is a Unity game: Gyro4All looks for its camera while you play."),
+            Support.Probable when game.Engine == "Unity" => Tr("Not in the supported list. It is a Unity game: Gyro4All looks for its camera while you play."),
+            Support.Probable when game.Engine == "Unreal Engine 3" => Tr("Not in the supported list. It is an Unreal Engine 3 game: many work without any setup, but not all."),
             Support.Probable => Tr("Not in the supported list. It is an Unreal Engine game: those usually work without any setup."),
             _ when refusal.Length > 0 => refusal,
             _ => Tr("This game isn't supported yet. Ask for it: the project adds new games from these requests."),
@@ -501,7 +502,7 @@ public sealed partial class MainWindow : Window
         MenuKey.SelectedItem = key.Length > 0 ? key : Tr("None");
         MenuKey.IsEnabled = GameSettings.HasMenuKey(game);
         MenuKeyNote.Text = !MenuKey.IsEnabled ? Tr("Start the game once with Gyro4All to change it.") : onPad ? Tr("Start + Select on the controller opens it too.") : key.Length == 0 ? Tr("Nothing opens the panel now.") : "";
-        ProbeHelp.IsVisible = game.ProbeEngine.Length > 0;
+        ProbeHelp.IsVisible = game.HasProbe;
         SetOrHide(Notes, game.Tested is null ? "" : Catalog.Shown(game.Tested.NotesCell));
 
         RemoveButton.IsEnabled = game.Installed;

@@ -127,7 +127,7 @@ public sealed class Scanner(Catalog catalog, ManagerSettings settings)
     {
         game.Exe = exe;
         game.X86 = ExeFinder.IsX86(exe);
-        game.ProbeEngine = ExeFinder.ProbeEngine(exe);
+        game.Engine = ExeFinder.EngineOf(exe);
         game.Tested = row ?? catalog.FindByExe(exe);
         game.HasProfile = catalog.Profiles.Contains(game.ExeStem);
         game.Rule = catalog.RuleFor(exe, exe.Contains("\\steamapps\\", StringComparison.OrdinalIgnoreCase) ? "Steam" : game.Store);

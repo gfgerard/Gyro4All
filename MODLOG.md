@@ -3,6 +3,20 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-25: Borderlands 2 (32-bit UE3) with the `Unreal3` module; Gyro4All Manager knows UE3
+
+- Borderlands 2 (Epic, `Binaries\Win32\Borderlands2.exe`, D3D9, no anti-cheat folder) is detected by `WillowGame\CookedPCConsole` and
+  needs no profile. GObjects `+0x16759D0` (156257 objects), UObject Index +0x20, Outer +0x28, Name +0x2c, Class +0x34, GNames
+  `+0x16335F4` (text +0x10), property offset field +0x60, SuperField +0x48, bool mask +0x80.
+- GamePlayers +0x48c, Player.Actor +0x40, Actor.Rotation +0x6c, Controller.Pawn +0x190, Actor.WorldInfo +0xe0, WorldInfo.Pauser
+  +0x348, bPlayersOnly +0x284/0x200, bIsMenuLevel +0x284/0x80000 (no WorldInfo.Paused). Zoom: PlayerCamera +0x670, CameraCache +0x2d4,
+  TPOV.FOV +0x18, DefaultFOV +0x6b8. Controller `WillowPlayerController`, pawn `WillowPlayerPawn`.
+- From the log of a session with 1.19.0 and a DualSense not under Steam Input: the turns are applied in play, the gyro goes off in the
+  pause and in menu levels, and the pitch stop is learnt at 90 degrees up. Not checked: vehicles, zoom compensation.
+- The manager called every unlisted UE3 game unsupported and hid its install: it only knew Unity and UE4/UE5 (`Content\Paks`).
+  `ExeFinder.EngineOf` (was `ProbeEngine`) now also knows `Binaries\<platform>\<exe>` with `<root>\<Game>\CookedPC*`, as `find_cooked`
+  does. Those games are "Probably supported", without the camera probe's help, which UE3 doesn't have (`Game.HasProbe`).
+
 ## 2026-12-25: Halo: Campaign Evolved: the Seraph's and the Warthog's driver
 
 - Seraph (vehicle type 13): `+0x278650` is hooked too. The update's hook still writes the turn to the angles; this one, in the same call,

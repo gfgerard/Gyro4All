@@ -808,16 +808,20 @@ public sealed class ManagerTests : IDisposable
         Exe("a/Plain.exe");
         Exe("b/Proj/Binaries/Win64/Renamed.exe");
         Write("b/Proj/Content/Paks/x.pak", "");
-        Exe("c/Old/Binaries/Win64/Unreal3.exe");
+        Exe("c/Old/Binaries/Win64/Other.exe");
+        Exe("f/Binaries/Win32/Unreal3.exe");
+        Write("f/WillowGame/CookedPCConsole/x.upk", "");
         Exe("d/Made.exe");
         Write("d/Made_Data/app.info", "");
         Exe("e/Made.exe");
         Write("e/Made_Data/app.info", "");
         Write("e/EasyAntiCheat/x.txt", "");
-        (string, Support) Of(string dir, string name) { var game = Describe(dir, name); return (game.ProbeEngine, game.Support); }
+        (string, Support) Of(string dir, string name) { var game = Describe(dir, name); return (game.Engine, game.Support); }
         Assert.Equal(("", Support.No), Of("a", "Nobody Knows It"));
         Assert.Equal(("Unreal Engine", Support.Probable), Of("b", "Nobody Knows It"));
         Assert.Equal(("", Support.No), Of("c", "Nobody Knows It"));
+        Assert.Equal(("Unreal Engine 3", Support.Probable), Of("f", "Nobody Knows It"));
+        Assert.False(Describe("f", "Nobody Knows It").HasProbe);
         Assert.Equal(("Unity", Support.Probable), Of("d", "Nobody Knows It"));
         Assert.Equal(("Unity", Support.No), Of("e", "Nobody Knows It"));  // refused: anti-cheat, not listed
         var listed = Describe("a", "Nobody Knows It");

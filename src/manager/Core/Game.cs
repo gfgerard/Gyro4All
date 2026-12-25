@@ -28,7 +28,8 @@ public sealed class Game
     public TestedGame? Tested { get; set; }
     public InstallRule? Rule { get; set; }
     public bool HasProfile { get; set; }
-    public string ProbeEngine { get; set; } = "";      // "Unreal Engine" or "Unity": Gyro4All's camera probe works in the game; else ""
+    public string Engine { get; set; } = "";           // an engine whose unlisted games usually work (ExeFinder.EngineOf), else ""
+    public bool HasProbe => Engine is "Unreal Engine" or "Unity";  // Gyro4All's camera probe works in the game
 
     public string InstalledAs { get; set; } = "";      // the name of our DLL in TargetDir, "" when not installed
     public string InstalledVersion { get; set; } = "";
@@ -37,7 +38,7 @@ public sealed class Game
     public bool Installed => InstalledAs.Length > 0;
     /// <summary>Listed in GAMES.md, or made with an engine (or shipping with a profile) that usually works, or neither.</summary>
     public Support Support => Tested is not null ? Support.Yes
-                              : Installer.Refusal(this).Length == 0 && (ProbeEngine.Length > 0 || HasProfile) ? Support.Probable : Support.No;
+                              : Installer.Refusal(this).Length == 0 && (Engine.Length > 0 || HasProfile) ? Support.Probable : Support.No;
     public string ExeStem => Path.GetFileNameWithoutExtension(Exe);
 }
 
