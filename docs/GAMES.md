@@ -107,6 +107,7 @@
 | MOLDRISE | ✅ Works (tested on the Steam version) | Godot 4 | x64 | Install next to `MOLDRISE.exe` in the game's main folder. Needs the profile provided. |
 | MOUSE: P.I. For Hire | ✅ Works | Unity 6 (Mono) | x64 | Install next to `MOUSE.exe` in the game's main folder. Gyro off in menus, dialogue and cutscenes; not in the boss cannon sequence. |
 | Mortal Shell | ✅ Works | Unreal Engine 4.25.0 | x64 | `F10` panel works (DX11). The game's own PlayStation support only knows the DualShock 4: its profile makes Gyro4All show your DualSense (USB or Bluetooth) to it as one, with PlayStation icons, rumble and light bar. |
+| Mortal Shell II | ✅ Works (tested on the demo) | Unreal Engine 5 | x64 | Install in `MortalShell2\Binaries\Win64`, next to `MortalShell2-Win64-Shipping.exe`. |
 | Mullet Mad Jack | ✅ Works (tested on the GOG and Steam versions) | Unity (Mono on GOG, IL2CPP on Steam) | x64 | Install next to `Mullet Mad Jack.exe` in the game's main folder. Needs the profile provided. |
 | Neon White | ✅ Works | Unity (Mono) | x64 | Install next to `Neon White.exe` in the game's main folder.|
 | NieR:Automata | ✅ Works | PlatinumGames engine | x64 | Install next to `NieRAutomata.exe` in the game's main folder. Set the game's camera **Pursuit Speed** to the maximum, otherwise the camera's smoothing makes the gyro feel laggy. Gyro off in some camera modes (mostly 2D sections). |
@@ -170,6 +171,7 @@
 | Visage | ✅ Works | Unreal Engine 4.24.3 | x64 | DX11: the `F10` panel isn't verified in this game yet (or change settings in `gyrolib.ini`). |
 | Warhammer 40,000: Boltgun II | ✅ Works | Unreal Engine 5 | x64 | Install next to the game's `*-Win64-Shipping.exe`, in its `Binaries\Win64` folder. |
 | Warhammer 40,000: Space Marine 2 | ✅⚠️ Solo / private lobbies only, **with EasyAntiCheat disabled** (tested on the Steam version) | Swarm Engine | x64 | Install in `client_pc\root\bin\pc`, next to `Warhammer 40000 Space Marine 2 - Retail.exe`. Rename `msvcp140.dll` in that folder (e.g. to `.bak` incompatible VC++ old runtime shipped). |
+| Witchfire | ✅ Works (tested on the Steam version) | Unreal Engine 4.27 | x64 | Install in `Witchfire\Binaries\Win64`, next to `Witchfire-Win64-Shipping.exe`. |
 | Wolfenstein II: The New Colossus | ✅ Works (tested on the Game Pass / Microsoft Store version) | id Tech 6.5 | x64 | Install next to `NewColossus_x64vk.exe`  | 
 | Wolfenstein: The New Order | ✅ Works (tested on the Game Pass / Microsoft Store and GOG versions) | id Tech 5 | x64 | Install next to `WolfNewOrder_x64.exe` in the game's main folder |
 | Zombie Army 4: Dead War | ✅ Works (tested on the Epic version) | Asura | x64 | Install in `bin`, next to `ZA4_vulkan.exe` and `ZA4_dx12.exe`. Denuvo: if the game shows error `88500006` after installing or updating Gyro4All, wait 24 hours. Single-player only: never play online co-op with it. |
