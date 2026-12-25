@@ -287,7 +287,7 @@ Missing or invalid values bypass compensation for that update.) Where the FOV co
 
 | Engine | FOV read |
 |---|---|
-| Unreal Engine 4/5 | The displayed `PlayerCameraManager CameraCachePrivate.POV.FOV` (`CameraCache` in older UE4), converted from horizontal to vertical with `POV.AspectRatio`. Orthographic cameras and missing or invalid properties: no compensation. |
+| Unreal Engine 4/5 | The displayed `PlayerCameraManager CameraCachePrivate.POV.FOV` (`CameraCache` in older UE4), or the camera manager's `LockedFOV` while the game sets one (High On Life), converted from horizontal to vertical with `POV.AspectRatio`. Orthographic cameras and missing or invalid properties: no compensation. |
 | Unreal Engine 3 | The displayed `Camera CameraCache.FOV` (the `TPOV` struct's `FOV`, the final POV), converted with the game window's client aspect. Games without the reflected `Camera.CameraCache` / `TPOV.FOV` properties get no compensation (the setting stays in the panel but never engages). |
 | Unity | `Camera.fieldOfView` (vertical), or a `[Unity]` profile's `ZoomReference` for the unzoomed one. |
 | Glacier (HITMAN 3) | The third-person camera controller's FOV (a float it keeps at +0x200), converted from horizontal with the game window's client aspect. Without `ZoomReferenceFOV=`, the unzoomed reference is the widest FOV seen since the controller was found (aiming only narrows the FOV in HITMAN 3). |
