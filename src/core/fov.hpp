@@ -22,7 +22,8 @@ inline double vertical_from_horizontal(double horizontal, double aspect_ratio) {
 }
 
 // [Gyro4All] ZoomReferenceFOV= (the profile's, else Gyro4All.ini's): the unzoomed horizontal FOV in degrees, 0 when unset
-// or not a valid FOV (logged). The one parse for the core and every engine module.
+// or not a valid FOV (logged). The one parse for the core and every engine module. The settings panel edits it, so it goes
+// before anything a profile's engine section says.
 double reference_setting();
 
 // The game window's client aspect (width / height) for the horizontal-to-vertical conversion: the largest visible

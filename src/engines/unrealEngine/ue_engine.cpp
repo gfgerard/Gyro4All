@@ -7,6 +7,7 @@
 #include "camera_match.hpp"
 #include "engine.hpp"
 #include "fov.hpp"
+#include "ue_unzoomed_fov.hpp"
 #include "host.hpp"
 #include "log.hpp"
 #include "notice_text.hpp"
@@ -870,7 +871,10 @@ public:
         f.target = target;
         if (g_view) {
             ZoomFov zoom;
-            const double reference = g_view->zoom_reference_fov > 0 ? g_view->zoom_reference_fov : zoom_reference_fov_;
+            const double learnt = learn_unzoomed_fov(s);
+            double reference = zoom_reference_fov_;
+            if (reference == 0 && !read_zoom_reference(*g_view, s, reference))
+                reference = g_view->zoom_reference_fov > 0 ? g_view->zoom_reference_fov : learnt;
             if (ue::camera_fov(s.camera, reference, zoom.current_vertical, zoom.reference_vertical))
                 f.zoom_fov = zoom;
         }
@@ -949,16 +953,53 @@ public:
     void status_details() override { unreal::status_details(g_scene, g_view); }
 
 private:
-    // The generic [Gyro4All] ZoomReferenceFOV= (the profile's, else Gyro4All.ini's, where the settings panel writes it)
-    // for views without their own; at start and when either file is saved. 0 reads PlayerCameraManager.DefaultFOV.
+    // The view's ZoomReference=: the game's own unzoomed horizontal FOV. False without one, or while it can't be read
+    // (logged once).
+    static bool read_zoom_reference(View& v, const Scene& s, double& fov) {
+        if (v.zoom_reference_property.empty()) return false;
+        const ue::Obj o = resolve_path(v.zoom_reference_object, s);
+        if (o && ue::read_number(o, v.zoom_reference_property.c_str(), fov) && fov::is_valid(fov)) return true;
+        fov = 0;
+        if (o && !v.zoom_reference_warned) {
+            v.zoom_reference_warned = true;
+            log("profile: view %u ZoomReference's %s can't be read from %s as a field of view: ZoomReferenceFOV= or the "
+                "one learnt from play instead", v.id, v.zoom_reference_property.c_str(), ue::name_of(ue::class_of(o)).c_str());
+        }
+        return false;
+    }
+
+    // The unzoomed horizontal FOV learnt from play (UnzoomedFov), for games that set the camera's FOV themselves. 0 for
+    // the others and until it is known: DefaultFOV.
+    double learn_unzoomed_fov(const Scene& s) {
+        double fov = 0, aspect = 0;
+        bool locked = false;
+        if (s.paused || s.cursor) unzoomed_.menu();
+        if (s.paused || s.cursor || !s.pawn || s.view_target != s.pawn || !ue::displayed_fov(s.camera, fov, aspect, locked))
+            return sets_fov_ ? unzoomed_.value() : 0;
+        sets_fov_ |= locked;
+        const double before = unzoomed_.value();
+        unzoomed_.observe(fov, GetTickCount64());
+        if (sets_fov_ && unzoomed_.value() != told_unzoomed_) {
+            told_unzoomed_ = unzoomed_.value();
+            log("ue: zoom: the game sets its own FOV (LockedFOV); unzoomed learnt from play: %.1f horizontal degrees "
+                "(before: %.1f)", told_unzoomed_, before);
+        }
+        return sets_fov_ ? unzoomed_.value() : 0;
+    }
+
+    // [Gyro4All] ZoomReferenceFOV=, where the settings panel writes it: the player's own value goes first; at start and on
+    // save. 0: the view's ZoomReference= or ZoomReferenceFOV=, else the one learnt from play or DefaultFOV.
     void load_zoom_reference() {
         const double value = fov::reference_setting();
         if (value != zoom_reference_fov_) log("ue: zoom reference FOV %.1f degrees ([Gyro4All] ZoomReferenceFOV%s)",
-                                              value, value > 0 ? "" : ": 0, the camera's DefaultFOV");
+                                              value, value > 0 ? "" : ": 0, automatic");
         zoom_reference_fov_ = value;
     }
 
     double zoom_reference_fov_ = 0;
+    UnzoomedFov unzoomed_;
+    bool sets_fov_ = false;  // the game has set LockedFOV
+    double told_unzoomed_ = 0;
 };
 
 }  // namespace

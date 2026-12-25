@@ -705,9 +705,9 @@ public:
                 return f;
             }
         }
-        // ZoomReference=: the game's own unzoomed FOV, in ZoomReferenceAxis= (or the axis the camera shows it in); else
-        // ZoomReferenceFOV= (horizontal).
-        const bool own_reference = profile && (g_profile.zoom_reference_value > 0 || !g_zoom_path.empty());
+        // ZoomReferenceFOV= (horizontal), the player's own; else ZoomReference=: the game's own unzoomed FOV, in
+        // ZoomReferenceAxis= (or the axis the camera shows it in).
+        const bool own_reference = zoom_reference_ == 0 && profile && (g_profile.zoom_reference_value > 0 || !g_zoom_path.empty());
         float current = 0;
         void* zoom_camera = camera_;
         if (profile && !g_zoom_camera_path.empty()) {

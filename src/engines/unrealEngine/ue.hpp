@@ -156,6 +156,8 @@ bool camera_pov_location(Obj camera, double location[3]);
 // The displayed horizontal POV FOV and the unzoomed reference, converted to vertical degrees for GyroLib.
 // reference_horizontal = 0 reads PlayerCameraManager.DefaultFOV. Orthographic or incomplete views return false.
 bool camera_fov(Obj camera, double reference_horizontal, double& current_vertical, double& reference_vertical);
+// The displayed horizontal FOV and the camera's aspect ratio; locked: the game sets the FOV itself (LockedFOV).
+bool displayed_fov(Obj camera, double& horizontal, double& aspect_ratio, bool& locked);
 
 // Raw guarded reads
 bool read_ptr(uintptr_t address, uintptr_t& out);

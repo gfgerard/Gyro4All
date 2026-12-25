@@ -440,11 +440,12 @@ public:
 
     void settings_changed() override { load_zoom_reference(); }
 
-    // The unzoomed horizontal FOV for zoom compensation: [Unreal2] ZoomReferenceFOV= wins, else the generic
-    // [Gyro4All] ZoomReferenceFOV=; 0 reads PlayerController.DefaultFOV. At start and on save.
+    // The unzoomed horizontal FOV for zoom compensation: the player's own (the settings panel's) [Gyro4All]
+    // ZoomReferenceFOV= wins, else the profile's [Unreal2] one; 0 reads PlayerController.DefaultFOV. At start and on save.
     void load_zoom_reference() {
-        double fov = std::atof(settings::profile_string(L"Unreal2", L"ZoomReferenceFOV", L"0").c_str());
-        if (!fov::is_valid(fov)) fov = fov::reference_setting();
+        double fov = fov::reference_setting();
+        if (fov == 0) fov = std::atof(settings::profile_string(L"Unreal2", L"ZoomReferenceFOV", L"0").c_str());
+        if (!fov::is_valid(fov)) fov = 0;
         if (fov != zoom_reference_fov_)
             log("ue2: zoom reference FOV %.1f degrees ([Unreal2]/[Gyro4All] ZoomReferenceFOV%s)", fov,
                 fov > 0 ? "" : ": 0, PlayerController.DefaultFOV");

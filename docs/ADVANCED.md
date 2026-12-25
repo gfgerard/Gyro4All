@@ -287,7 +287,7 @@ Missing or invalid values bypass compensation for that update.) Where the FOV co
 
 | Engine | FOV read |
 |---|---|
-| Unreal Engine 4/5 | The displayed `PlayerCameraManager CameraCachePrivate.POV.FOV` (`CameraCache` in older UE4), or the camera manager's `LockedFOV` while the game sets one (High On Life), converted from horizontal to vertical with `POV.AspectRatio`. Orthographic cameras and missing or invalid properties: no compensation. |
+| Unreal Engine 4/5 | The displayed `PlayerCameraManager CameraCachePrivate.POV.FOV` (`CameraCache` in older UE4), or the camera manager's `LockedFOV` while the game sets one (High On Life, Witchfire), converted from horizontal to vertical with `POV.AspectRatio`. Orthographic cameras and missing or invalid properties: no compensation. |
 | Unreal Engine 3 | The displayed `Camera CameraCache.FOV` (the `TPOV` struct's `FOV`, the final POV), converted with the game window's client aspect. Games without the reflected `Camera.CameraCache` / `TPOV.FOV` properties get no compensation (the setting stays in the panel but never engages). |
 | Unity | `Camera.fieldOfView` (vertical), or a `[Unity]` profile's `ZoomReference` for the unzoomed one. |
 | Glacier (HITMAN 3) | The third-person camera controller's FOV (a float it keeps at +0x200), converted from horizontal with the game window's client aspect. Without `ZoomReferenceFOV=`, the unzoomed reference is the widest FOV seen since the controller was found (aiming only narrows the FOV in HITMAN 3). |
@@ -300,15 +300,18 @@ Missing or invalid values bypass compensation for that update.) Where the FOV co
 Other engine modules report the FOV where they found the game's own. Where nothing is reported, [manual
 zoom](#manual-zoom-games-whose-fov-gyro4all-cant-read) describes the game's zoom instead.
 
-**The unzoomed reference** is the engine's own default (`PlayerCameraManager.DefaultFOV`, `PlayerController.DefaultFOV`),
-unless `ZoomReferenceFOV=` says otherwise (horizontal degrees, like the engine reports). The most specific place wins:
+**The unzoomed reference** is found automatically. To set it yourself, use "Unzoomed FOV" in the settings panel
+(`[Gyro4All] ZoomReferenceFOV=`, horizontal degrees, like most games' FOV setting): it wins over everything else. `0` (or no
+value) is automatic, in this order:
 
-1. a view section (`[View.*]`), for Unreal;
-2. `[Unreal3]`, for Unreal Engine 3;
-3. `[Gyro4All] ZoomReferenceFOV=` in the profile or in `Gyro4All.ini` (so one value can serve every game of the folder).
+1. what the game's profile says: `ZoomReferenceFOV=` or `ZoomReference=` in a view section (`[View.*]`, Unreal),
+   `ZoomReferenceFOV=` in `[Unreal3]` or `[Unreal2]`, `ZoomReference=` in `[Unity]`;
+2. in Unreal 4/5 games that set the camera's FOV themselves (`LockedFOV`), the FOV learnt from play: the one the view stays at
+   the longest. It takes a second or two at the start, and about 12 seconds of play without aiming or sprinting after the
+   game's FOV option is changed in a menu;
+3. the engine's own default (`PlayerCameraManager.DefaultFOV`, `PlayerController.DefaultFOV`), or what the table above says.
 
-`0` (or no value) uses the engine's own default. Changes apply when the file is saved (the settings panel saves as you
-edit). Example: Mass Effect 3 LE's shipped profile sets `[Unreal3] ZoomReferenceFOV=100`, because its
+Changes apply when the file is saved (the settings panel saves as you edit). Example: Mass Effect 3 LE's shipped profile sets `[Unreal3] ZoomReferenceFOV=100`, because its
 `PlayerController.DefaultFOV` (85) is not the rendered 100.
 
 **Strength:** `ZoomStrength=<percent>` (default 100, 0..200; `Gyro4All.ini` or the profile, applies on save) sets how
@@ -498,6 +501,13 @@ Besides any `Gyro4All.ini` setting:
 | `Function=` | Turn by calling this reflected function of the object instead of writing memory: its `Rotator` parameter gets the turn, `bTeleport` is set. `Property=` is then only read. For physics bodies, e.g. `Function=K2_AddLocalRotation` (see [Turning through the engine](#turning-through-the-engine-function)). |
 | `ControlYaw=1` | After each gyro turn, `PC.ControlRotation`'s yaw is set to this view's. For cameras turned through another rotation while the character moves along `ControlRotation`. |
 | `OnGyro=` | Values written on each gyro turn, e.g. to cancel auto-recentering: `Name:value` on the view's object, `Root.Sub.Name:value` on another object (same path syntax as `Object=`). Life is Strange: `OnGyro=PC.@TP_Walk_Manual_C.SmoothedAutoManualRatio:1` |
+
+**Zoom compensation** (see "The unzoomed reference" above)
+
+| Key | Meaning |
+|---|---|
+| `ZoomReference=` | The game's own unzoomed horizontal FOV, as an object path (same syntax as `Object=`) and a property: `PC.HipfireFOV`. For profiles of games whose FOV option isn't `PlayerCameraManager.DefaultFOV`: exact from the first frame, where the automatic one has to be learnt. |
+| `ZoomReferenceFOV=` | The same as a fixed number, used while `ZoomReference=` is unset or can't be read. `0` = automatic. |
 
 **Recenter button**
 
@@ -709,7 +719,7 @@ UE3 games need no view sections: the gyro turns the player controller's `Rotatio
 | Key | Meaning |
 |---|---|
 | `MenuLevel` | By default the gyro stays off while the world is a menu level (`WorldInfo.bIsMenuLevel`). Some games keep that flag on during play (Dishonored): `MenuLevel=0` in their profile turns the check off. |
-| `ZoomReferenceFOV` | The unzoomed horizontal FOV for zoom compensation, when it isn't `PlayerController.DefaultFOV` (`0` = read `DefaultFOV`). Can also be set once in `[Gyro4All]`, for any engine. |
+| `ZoomReferenceFOV` | The unzoomed horizontal FOV for zoom compensation, when it isn't `PlayerController.DefaultFOV` (`0` = read `DefaultFOV`). The one in `[Gyro4All]` (the settings panel's) wins over it. |
 
 ```ini
 [Unreal3]

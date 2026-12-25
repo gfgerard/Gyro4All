@@ -3,6 +3,42 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-25: Witchfire (UE 4.27 fork): zoom compensation stayed at x1.000
+
+- Log in play: `field of view 88.5, unzoomed 88.5 (vertical degrees), gyro x1.000` in every status line: 120 horizontal, the
+  cached `CameraCachePrivate.POV.FOV` and `DefaultFOV`, neither of which is what the game draws.
+- The game draws `LockedFOV` (`+0x244`), found by reading the running game: `GetFOVAngle` (vtable slot 218, `exe+0x3a59dc0`)
+  returns it when above 0, and `DimensionPlayerCameraManager`'s `UpdateCamera` (slot 210, `exe+0x1a207a0`) writes the hip-fire
+  or aiming FOV there every frame (-1 = none, e.g. the menu camera).
+- `ue::camera_fov` missed it: this engine has two reflected floats of its own (`CustomFOV` `+0x23c`, `LoweringModifier`
+  `+0x240`) between `DefaultFOV` (`+0x238`) and `DefaultOrthoWidth` (`+0x248`), and the gap had to be exactly one float. Now it
+  is the float right before `DefaultOrthoWidth`, unless a reflected property starts there. Same offset as before in stock UE.
+- The reference was wrong too: `DefaultFOV` is 120 whatever the option, the option is
+  `DimensionPlayerControllerBase.HipfireFOV` (`+0x71c`, 90 here), which `UpdateCamera` starts from. With `LockedFOV` alone the
+  hip-fire scale would be x0.577. New view key `ZoomReference=<object path>.<property>` (Unreal), used by the new profile
+  `Witchfire-Win64-Shipping.ini`: `ZoomReference=PC.HipfireFOV`.
+- Automatic reference, for the Unreal games without a profile: once a game has set `LockedFOV`, the reference is learnt from
+  play (`UnzoomedFov`, `ue_unzoomed_fov.hpp`) instead of `DefaultFOV`: the FOV on screen held the longest, counted only while
+  not paused, without a cursor and with the camera on the pawn. FOVs held under 300 ms are transitions. The first one is taken
+  after 1 s; another replaces it once held 3 times as long (and 9 s). Old time halves every 120 s of play, so a FOV
+  changed without a menu is learnt again in about 4 minutes. After a menu (paused or a cursor on screen) it is faster: another
+  FOV held 12 s in all while the old one never shows up takes over, since the old one comes back after aiming or sprinting but
+  not after the option changed. If the old one does show up before the new one was held 30 s, what was learnt before the menu
+  is put back. Known limit: a sprint FOV that equals the old option (99 -> 90 with a 1.1x sprint) puts it back wrongly, until the
+  next menu. The view being at one zoom or sprint FOV most of the time for minutes would
+  mislead it. Games that never set `LockedFOV` keep `DefaultFOV`. Affects High On Life (its slider case, see 2026-12-24).
+- `[Gyro4All] ZoomReferenceFOV=` (what the settings panel edits) now goes before the profile's own sections in every module
+  that had one: `[View.*]`, `[Unreal3]`, `[Unreal2]`, `[Unity] ZoomReference=`. Before, the panel's slider did nothing there.
+- Unit tests: the key's parsing, the learning.
+- In game (Witchfire, Steam, without its profile, option at 90): `LockedFOV` is read (58.7 vertical), `unzoomed learnt from play:
+  90.0` 2 s after play starts (x0.577 until then), x1.000 from there on, kept through sprinting (one sample at 64.1 vertical,
+  x1.112) and three menus. In a 70-minute session the same way, the aiming FOVs scale too (vertical degrees): 38.9 x0.628,
+  31.7 x0.505, 15.2 x0.238; wider ones up to 66.2 x1.159. The reference stayed at 90.0 through all of it, dozens of menus
+  included.
+- In game with the profile, the option changed from 90 to 110 in the menu: `ZoomReference=` followed it by the first status line
+  after the menu, 10 s later (77.6 vertical, x1.000), and aiming then gave 49.4, x0.573. The learning, which runs alongside,
+  reached 110.0 24 s after the menu closed (12 s of the new FOV held, aiming and transitions apart). Not checked: High On Life.
+
 ## 2026-12-25: Borderlands 2 (32-bit UE3) with the `Unreal3` module; Gyro4All Manager knows UE3
 
 - Borderlands 2 (Epic, `Binaries\Win32\Borderlands2.exe`, D3D9, no anti-cheat folder) is detected by `WillowGame\CookedPCConsole` and

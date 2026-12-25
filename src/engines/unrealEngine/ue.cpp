@@ -1716,7 +1716,19 @@ bool camera_pov_location(Obj camera, double location[3]) {
     return true;
 }
 
-bool camera_fov(Obj camera, double reference_horizontal, double& current_vertical, double& reference_vertical) {
+// A reflected property of the class (or of a class it derives from) starts at this offset.
+static bool reflected_at(Obj cls, int32_t offset) {
+    for (int depth = 0; cls && depth < 64; ++depth, cls = rdp(cls + g_super)) {
+        int count = 0;
+        for (uintptr_t f = rdp(cls + g_child_props); f && count < 2000; f = rdp(f + g_field_next), ++count) {
+            int32_t o = -1;
+            if (rd(f + g_prop_offset, o) && o == offset) return true;
+        }
+    }
+    return false;
+}
+
+bool displayed_fov(Obj camera, double& horizontal, double& aspect_ratio, bool& locked) {
     if (!g_ready || !camera) return false;
     static Obj cached_class = 0;
     static int32_t fov_offset = -1, aspect_offset = -1, projection_offset = -1, locked_offset = -1;
@@ -1725,10 +1737,12 @@ bool camera_fov(Obj camera, double reference_horizontal, double& current_vertica
     if (cls != cached_class) {
         cached_class = cls;
         fov_offset = aspect_offset = projection_offset = locked_offset = -1;
-        // LockedFOV (SetFOV) isn't reflected: the one float between the reflected DefaultFOV and DefaultOrthoWidth.
+        // LockedFOV (SetFOV) isn't reflected: the float right before the reflected DefaultOrthoWidth, after DefaultFOV.
+        // Usually the only one between them; Witchfire's engine has two reflected floats of its own there as well.
         const Prop default_fov = find_prop(cls, "DefaultFOV"), ortho = find_prop(cls, "DefaultOrthoWidth");
-        if (default_fov && ortho && default_fov.element_size == 4 && ortho.offset == default_fov.offset + 8)
-            locked_offset = default_fov.offset + 4;
+        if (default_fov && ortho && default_fov.element_size == 4 && ortho.offset >= default_fov.offset + 8 &&
+            ortho.offset <= default_fov.offset + 32 && !reflected_at(cls, ortho.offset - 4))
+            locked_offset = ortho.offset - 4;
         for (const char* cache : {"CameraCachePrivate", "CameraCache"}) {
             const Prop c = find_prop(cls, cache);
             const Prop pov = c ? find_prop(struct_type(c), "POV") : Prop{};
@@ -1756,21 +1770,24 @@ bool camera_fov(Obj camera, double reference_horizontal, double& current_vertica
         }
         return rd(camera + offset, value);
     };
-    double current_horizontal = 0, aspect_ratio = 0;
     uint8_t projection = 0;
-    if (!read_number(fov_offset, fov_size, current_horizontal) ||
+    if (!read_number(fov_offset, fov_size, horizontal) ||
         !read_number(aspect_offset, aspect_size, aspect_ratio) || !rd(camera + projection_offset, projection) ||
         projection != 0)
         return false;
     // As APlayerCameraManager::GetFOVAngle does: a locked FOV is the one shown (High On Life aims with it).
-    double locked = 0;
-    if (locked_offset >= 0 && read_number(locked_offset, 4, locked) && locked > 0 && locked < 180) current_horizontal = locked;
-    if (reference_horizontal == 0) {
-        const Prop reference = prop_of(camera, "DefaultFOV");
-        if (!reference || (reference.element_size != 4 && reference.element_size != 8) ||
-            !read_number(reference.offset, reference.element_size, reference_horizontal))
-            return false;
-    }
+    double set = 0;
+    locked = locked_offset >= 0 && read_number(locked_offset, 4, set) && set > 0 && set < 180;
+    if (locked) horizontal = set;
+    return true;
+}
+
+bool camera_fov(Obj camera, double reference_horizontal, double& current_vertical, double& reference_vertical) {
+    double current_horizontal = 0, aspect_ratio = 0;
+    bool locked = false;
+    if (!displayed_fov(camera, current_horizontal, aspect_ratio, locked) ||
+        (reference_horizontal == 0 && !read_number(camera, "DefaultFOV", reference_horizontal)))
+        return false;
     current_vertical = fov::vertical_from_horizontal(current_horizontal, aspect_ratio);
     reference_vertical = fov::vertical_from_horizontal(reference_horizontal, aspect_ratio);
     return fov::is_valid(current_vertical) && fov::is_valid(reference_vertical);

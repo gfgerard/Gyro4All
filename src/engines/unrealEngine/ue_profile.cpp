@@ -68,11 +68,17 @@ void load_view_extras(View& v, const std::wstring& path, const wchar_t* section)
     v.control_yaw = GetPrivateProfileIntW(section, L"ControlYaw", 0, path.c_str()) != 0;
     v.recenter = GetPrivateProfileIntW(section, L"Recenter", 1, path.c_str()) != 0;
     v.recenter_pitch = std::atof(ini(path, section, L"RecenterPitch", L"0").c_str());
-    // The unzoomed FOV for zoom compensation: the view's own ZoomReferenceFOV= wins; else the generic [Gyro4All]
-    // ZoomReferenceFOV= (any engine's fallback); 0 reads PlayerCameraManager.DefaultFOV.
-    const std::string own_fov = ini(path, section, L"ZoomReferenceFOV");
-    v.zoom_reference_fov =
-        std::atof((own_fov.empty() ? ini(path, settings::kSection, L"ZoomReferenceFOV") : own_fov).c_str());
+    v.zoom_reference_fov = std::atof(ini(path, section, L"ZoomReferenceFOV").c_str());
+    const std::string reference = ini(path, section, L"ZoomReference");
+    std::vector<std::string> reference_path = split(reference, '.');
+    if (reference_path.size() >= 2) {
+        v.zoom_reference_property = reference_path.back();
+        reference_path.pop_back();
+        v.zoom_reference_object = std::move(reference_path);
+    } else if (!reference.empty()) {
+        log("profile: [%ls] ZoomReference=%s ignored: needs an object path and a property (PC.HipfireFOV)", section,
+            reference.c_str());
+    }
     for (const std::string& item : split(ini(path, section, L"OnGyro"), ',')) {
         const size_t colon = item.find(':');
         if (colon == std::string::npos) continue;

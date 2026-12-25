@@ -121,8 +121,14 @@ struct View {
     // level pitch in the view's own rotator (degrees, default 0).
     bool recenter = true;
     double recenter_pitch = 0;
-    // Unzoomed horizontal FOV used by zoom compensation; 0 reads PlayerCameraManager.DefaultFOV.
+    // Unzoomed horizontal FOV used by zoom compensation, 0 = unset. The player's own [Gyro4All] ZoomReferenceFOV= (the
+    // settings panel's) goes before this and ZoomReference=.
     double zoom_reference_fov = 0;
+    // ZoomReference=<object path>.<property>: the game's own unzoomed horizontal FOV, read every frame, for games whose
+    // FOV option isn't DefaultFOV (Witchfire: PC.HipfireFOV). Wins over zoom_reference_fov while it can be read.
+    std::vector<std::string> zoom_reference_object;
+    std::string zoom_reference_property;
+    bool zoom_reference_warned = false;
     // ActiveWhen=<condition> (Condition syntax): the view is used while it holds, ahead of ViewTargetClass and
     // Match=Camera views, from the frame it starts holding. For a mode the game flags (Stellar Blade's aim:
     // ActiveWhen=Pawn.@SBCameraComponent.bCurrentCameraTPSMode).

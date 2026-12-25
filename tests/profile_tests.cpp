@@ -23,6 +23,7 @@
 #include "stick_fallback.hpp"
 #include "ue_profile.hpp"
 #include "ue_surface_turn.hpp"
+#include "ue_unzoomed_fov.hpp"
 #include "ue_process_event_match.hpp"
 #include "ue_update_rotation_match.hpp"
 #include "unity_aim.hpp"
@@ -1244,8 +1245,9 @@ void test_load_views() {
     write_file(path,
                "[Gyro4All]\r\nViews=InCar, Clamp, Bad, Dup\r\n\r\n"
                "[View.Default]\r\nLabel=On foot\r\nObject=Camera.@BendPlayerCamFollow_C\r\nOffsets=0x120\r\nMatrix=1\r\n"
-               "ZoomReferenceFOV=90\r\n\r\n"
-               "[View.InCar]\r\nId=2\r\nViewTargetClass=BP_Car_C\r\nProperty=CamRot\r\nZoomReferenceFOV=50\r\n\r\n"
+               "ZoomReferenceFOV=90\r\nZoomReference=PC.HipfireFOV\r\n\r\n"
+               "[View.InCar]\r\nId=2\r\nViewTargetClass=BP_Car_C\r\nProperty=CamRot\r\nZoomReferenceFOV=50\r\n"
+               "ZoomReference=HipfireFOV\r\n\r\n"
                "[View.Clamp]\r\nId=3\r\nMatch=camera\r\nObject=Camera.@SBZClampCameraRotationModifier\r\nOffsets=0x68\r\n"
                "RotatorSize=24\r\n\r\n"
                "[View.Bad]\r\nId=4\r\nMatch=Camera\r\n\r\n"
@@ -1255,9 +1257,12 @@ void test_load_views() {
     CHECK(views[0].label == "On foot");
     CHECK(views[0].matrix && views[0].offsets.size() == 1 && views[0].offsets[0] == 0x120);
     CHECK(views[0].zoom_reference_fov == 90);
+    CHECK(views[0].zoom_reference_object == std::vector<std::string>{"PC"} &&
+          views[0].zoom_reference_property == "HipfireFOV");
     const View* car = by_id(views, 2);
     CHECK(car && car->view_target_class == "BP_Car_C" && !car->match_camera && car->property == "CamRot");
     CHECK(car && car->zoom_reference_fov == 50);
+    CHECK(car && car->zoom_reference_object.empty() && car->zoom_reference_property.empty());  // no object: ignored
     const View* clamp = by_id(views, 3);
     CHECK(clamp && clamp->match_camera && clamp->view_target_class.empty());
     CHECK(clamp && clamp->object.size() == 2 && clamp->object[1] == "@SBZClampCameraRotationModifier");
@@ -2457,6 +2462,80 @@ void test_pacer_fixed_delay() {
 // Zoom compensation (zoom.hpp), with Mass Effect 3 LE's fields of view (MODLOG 2026-10-30): 100 degrees horizontal
 // unzoomed at 16:9, 10 through the Black Widow's scope, 39.43 aiming the Shuriken, 120 sprinting.
 
+// The unzoomed FOV of games that set the camera's FOV themselves, learnt from play (Witchfire's numbers: 90 unzoomed, 99
+// and 103.5 sprinting, 60 aiming).
+void test_unreal_unzoomed_fov() {
+    std::puts("unreal: the unzoomed FOV is the one play stays at the longest");
+    uint64_t now = 1000;
+    const auto hold = [&now](UnzoomedFov& u, double fov, uint64_t ms) {
+        for (const uint64_t end = now + ms; now < end; now += 10) u.observe(fov, now);
+    };
+    const auto blend = [&now](UnzoomedFov& u, double from, double to) {
+        for (int i = 0; i <= 20; ++i, now += 10) u.observe(from + (to - from) * i / 20, now);
+    };
+    UnzoomedFov u;
+    hold(u, 90, 1000);
+    CHECK(u.value() == 0);  // not yet
+    hold(u, 90, 500);
+    CHECK(u.value() == 90);
+    // Fights: more time aiming and sprinting than at rest, none of them three times as long.
+    for (int i = 0; i < 40; ++i) {
+        blend(u, 90, 60), hold(u, 60, 2500), blend(u, 60, 90), hold(u, 90, 2000);
+        blend(u, 90, 99), hold(u, 99, 2500), blend(u, 99, 90), hold(u, 90, 500);
+        CHECK(std::abs(u.value() - 90) < 1e-9);
+    }
+    hold(u, 60, 45000);  // a long look through the scope
+    CHECK(u.value() == 90);
+    hold(u, 90, 60000);
+    // Menus and loading don't count, whatever the FOV before and after them.
+    now += 600000;
+    hold(u, 60, 5000);
+    CHECK(u.value() == 90);
+    // A menu without a change: aiming right after it, and going back to 90, leaves 90.
+    u.menu();
+    hold(u, 60, 8000), hold(u, 90, 1000), hold(u, 60, 20000);
+    CHECK(u.value() == 90);
+    // Aiming for longer than that right after a menu misleads it, until 90 is back.
+    hold(u, 90, 5000);
+    u.menu();
+    hold(u, 60, 14000);
+    CHECK(u.value() == 60);
+    hold(u, 90, 500);
+    CHECK(u.value() == 90);
+    hold(u, 60, 20000);  // and what was learnt before the menu counts again
+    CHECK(u.value() == 90);
+    // The FOV option changed in a menu, with some aiming and sprinting after it: learnt in seconds.
+    hold(u, 90, 60000);
+    u.menu();
+    hold(u, 105, 5000), hold(u, 70, 3000), hold(u, 105, 4000), hold(u, 115.5, 3000);
+    CHECK(u.value() == 90);
+    hold(u, 105, 5000);
+    CHECK(u.value() == 105);
+    hold(u, 70, 20000);
+    CHECK(u.value() == 105);
+    // Changed back: the same.
+    hold(u, 105, 60000);
+    u.menu();
+    hold(u, 90, 13000);
+    CHECK(u.value() == 90);
+    // A changed FOV no menu was seen for: learnt within a few minutes of play.
+    hold(u, 90, 120000);
+    hold(u, 105, 300000);
+    CHECK(u.value() == 105);
+    // Started while aiming: the unzoomed one takes over soon.
+    UnzoomedFov aiming;
+    hold(aiming, 60, 3000);
+    CHECK(aiming.value() == 60);
+    hold(aiming, 90, 12000);
+    CHECK(aiming.value() == 90);
+    // Never settled or not a FOV: nothing.
+    UnzoomedFov none;
+    none.menu();
+    for (int i = 0; i < 1000; ++i, now += 10) none.observe(60 + i % 40, now);
+    hold(none, 0, 5000);
+    CHECK(none.value() == 0);
+}
+
 // The scale is GyroLib's tan ratio, wider fields of view included, and the same for horizontal and vertical FOVs.
 void test_zoom_scale() {
     std::puts("zoom: the scale is the tan ratio, the same in horizontal and vertical degrees");
@@ -3322,6 +3401,7 @@ int main() {
     test_slot_set_aside();
     test_illusion_camera();
     test_fusion_camera();
+    test_unreal_unzoomed_fov();
     CHECK(decima::is_hzd_remastered_executable(L"HorizonZeroDawnRemastered.exe"));
     CHECK(decima::is_hzd_remastered_executable(L"games\\HORIZONZERODAWNREMASTERED.EXE"));
     CHECK(!decima::is_hzd_remastered_executable(L"games/HorizonZeroDawn.exe"));
