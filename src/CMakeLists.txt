@@ -3,7 +3,7 @@
 # Additional permissions under GNU GPL version 3 section 7: see COPYING.md
 
 cmake_minimum_required(VERSION 3.24)
-project(Gyro4All VERSION 1.18.0 LANGUAGES C CXX)  # the one place the Gyro4All version lives (DLL log line + release zip name)
+project(Gyro4All VERSION 1.19.0 LANGUAGES C CXX)  # the one place the Gyro4All version lives (DLL log line + release zip name)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")  # static CRT: one less DLL to ship
 
@@ -21,10 +21,13 @@ set(MINHOOK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/minhook-1.3.4")
 if(GYRO4ALL_X86)
     set(MINHOOK_HDE "${MINHOOK_DIR}/src/hde/hde32.c")
 else()
-    set(MINHOOK_HDE "${MINHOOK_DIR}/src/hde/hde64.c")
+    # MinHook moves AVX instructions too (core/hde64_vex.c), without changing its sources.
+    set(MINHOOK_HDE "${MINHOOK_DIR}/src/hde/hde64.c" core/hde64_vex.c)
+    set_source_files_properties(core/hde64_vex.c PROPERTIES INCLUDE_DIRECTORIES "${MINHOOK_DIR}/src/hde")
+    set_source_files_properties("${MINHOOK_DIR}/src/trampoline.c" PROPERTIES COMPILE_DEFINITIONS "hde64_disasm=gyro_hde64_disasm")
 endif()
 add_library(minhook STATIC "${MINHOOK_DIR}/src/buffer.c" "${MINHOOK_DIR}/src/hook.c" "${MINHOOK_DIR}/src/trampoline.c"
-            "${MINHOOK_HDE}")
+            ${MINHOOK_HDE})
 target_include_directories(minhook PUBLIC "${MINHOOK_DIR}/include")
 
 # Build settings shared by the core and every engine module.

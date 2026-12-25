@@ -40,11 +40,11 @@
 namespace gyro4all {
 
 std::span<Engine* const> all_engines() {
-    static Engine* const engines[] = {&halo::engine(), &insomniac::engine(), &naughtyDog::engine(), &kinetica::engine(), &nms::engine(), &unreal::engine(), &unreal3::engine(), &unity::engine(), &godot::engine(), &re::engine(), &fb::engine(), &idtech::engine(), &source::engine(), &foura::engine(), &swarm::engine(), &cryengine::engine(), &glacier::engine(), &northlight::engine(), &asura::engine(), &rage::gta5_engine(), &rage::rdr_engine(), &rage::engine(), &red::engine(), &platinum::engine(), &dawn::engine(), &decima::engine(), &toylogic::engine(), &foundation::engine(), &genome::engine(), &dunia::engine(), &illusion::engine(), &fusion::engine(), &mgs4::engine()};
+    static Engine* const engines[] = {&halo::engine(), &halo::evolved_engine(), &insomniac::engine(), &naughtyDog::engine(), &kinetica::engine(), &nms::engine(), &unreal::engine(), &unreal3::engine(), &unity::engine(), &godot::engine(), &re::engine(), &fb::engine(), &idtech::engine(), &source::engine(), &foura::engine(), &swarm::engine(), &cryengine::engine(), &glacier::engine(), &northlight::engine(), &asura::engine(), &rage::gta5_engine(), &rage::rdr_engine(), &rage::engine(), &red::engine(), &platinum::engine(), &dawn::engine(), &decima::engine(), &toylogic::engine(), &foundation::engine(), &genome::engine(), &dunia::engine(), &illusion::engine(), &fusion::engine(), &mgs4::engine()};
     return engines;
 }
 
-// Unreal: most games; Halo goes first only because MCC's shell is an Unreal exe.
+// Unreal: most games; Halo goes first only because its games' shells are Unreal exes.
 Engine& fallback_engine() { return unreal::engine(); }
 
 }  // namespace gyro4all

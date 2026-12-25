@@ -3,6 +3,93 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-25: Halo: Campaign Evolved: the Seraph's and the Warthog's driver
+
+- Seraph (vehicle type 13): `+0x278650` is hooked too. The update's hook still writes the turn to the angles; this one, in the same call,
+  puts the angles back and adds the turn to the yaw and pitch inputs (xmm2, xmm3), so it goes about the ship's own axes, past
+  +-1.49226, and holds off the roll's autolevel. Other vehicles don't reach it.
+- Warthog, driver's seat only: the gyro is off (`gyro off: no gameplay view (driving a Warthog)`), in both steering modes. The driver has
+  nothing to aim. The turret and the passenger seat keep it, and so do the other vehicles. This replaces a first version that only held
+  off the recentering of `DriverBased`.
+- The seat is asked for with the game's own calls, on its thread, from the hooked update, which makes the same calls right after
+  (`+0x276cca`): `+0x604670` (unit to vehicle and seat), `+0x11880` (object type, 1 = vehicle), `+0x607730` (seat flag; bit 2 = driver),
+  `+0x624e70` (vehicle type, 1 = jeep).
+- Each has its own signature; without a match only that part is missing. New log lines: `space fighter turn starts at ...: hooked`,
+  `seat check at ...`. In game the space fighter's hook goes in without errors.
+- Checked on the game's DLL mapped outside the game, running its own `+0x276c10` and `+0x278650` with made-up objects and the calls to the rest
+  of the game replaced: five orientations give the same result for the gyro as for the stick, a loop passes the vertical, and the
+  gyro is off for a jeep's driver only (not its other seats, a tank, a Ghost, a turret or on foot).
+- In game (DualSense over USB or basic Bluetooth, not under Steam Input): the gyro goes off in the Warthog's driver's seat and back on when
+  leaving it, comes back by itself after a load inside a mission, and both hooks come out cleanly (`MH_OK`) when the DLL unloads. The
+  log doesn't name the vehicle, so it can't tell the Seraph's turns from the others'.
+- After leaving a mission for the front end (`HaloModularPawn`) the old player control stays readable and the log says `gyro on`: nothing is
+  written, since the update doesn't run there and the queued turn is dropped.
+
+## 2026-12-24: Halo: Campaign Evolved: the camera is in the Blam! DLL, not in Unreal; turned there
+
+- `HaloCampaignEvolved.exe` is an Unreal shell (UE5: double rotators, `BP_MeteoritePlayerController_C`,
+  `BP_MeteoritePawn_C`, `BP_BlamCameraManager_C`) over a Blam! engine in `HaloSimulation_tag_release.dll` (next to the exe,
+  PE timestamp 1782442620, not packed, export `CreateBlamEngineShell`).
+- The probe works: 8 captures per run, 7 rotations follow the camera, and its live tests reject all of them.
+  `ControlRotation`, `PrevRotCamera`, `Camera.RelativeRotation` and both POVs are rewritten by the game; the two
+  `TransformComponent0` keep the turn without moving the camera. Dead end: the Unreal side only holds the simulation's output,
+  and the probe searches no memory of the DLL. The gyro runs through the stick fallback, which goes on and off and keeps
+  relearning the stick (yaw 73 to 337 deg/s).
+- The player control is laid out as in MCC's Halo 3 and later (`src/engines/halo/`), compiled with AVX, so none of the
+  module's signatures match. RVAs in `HaloSimulation_tag_release.dll`:
+  - `player control globals` (`0x9d0` bytes, allocated at `+0x26d1e0`): pointer in the DLL's thread-local block, slot `0xb8`
+    (TLS index at `+0xd73730`). A second allocation, `player control globals deterministic` (`0x40`), is at slot `0x3e0`.
+  - Entries: stride `0x198`, unit handle `+0x80`, desired yaw `+0x94`, desired pitch `+0x98` (radians, clamp +-1.49226).
+  - Update `+0x2771e0` (one direct call, at `+0x276def`). Its start `48 8B C4 C5 FA 11 58 20` stores xmm2 and xmm3: float arguments.
+  - Signatures, one match each: globals `65 48 8B 04 25 58 00 00 00 BF B8 00 00 00 C5 F8 28 F1 49 69 DE 98 01 00 00 48 8B 34 D0
+    48 8B 3C 37` (`+0x277259`); turn `C5 FA 58 B4 1F 94 00 00 00 41 BD FF FF FF FF 41 BC 14 00 00 00 C5 FA 11 B4 1F 94 00 00 00`
+    (`+0x27752a`).
+- Static only: neither read nor write-tested in the running game (it ran elevated, so the external tools were denied access).
+- `EvolvedEngine` in `src/engines/halo/` (`Engine=Halo: Campaign Evolved`), detected before Unreal by the DLL next to the exe: the
+  Unreal module reads the scene (menus, pause, field of view, probe) and the turn is queued for the player control, written
+  on the game's thread as for Halo 3. If the signatures don't match, it is the plain Unreal module, stick fallback included.
+- The hook is on the update's caller, `+0x276c10` (three callers), which reads the unit and both angles first; its signature
+  is at `+0x276c61`.
+- First run in the game: engine detected, both signatures and the thread-local slot found, but `MH_ERROR_UNSUPPORTED_FUNCTION` on
+  the hook, so the gyro still went through the stick fallback. MinHook 1.3.4's decoder (hde64) doesn't know VEX instructions
+  (`C4`/`C5` prefixes: AVX, BMI) and it decodes one instruction past the bytes it moves: 7 plain bytes, then
+  `C5 FA 11 58 20`. Any function with one there was refused, in every engine module.
+- Fix: `src/core/hde64_vex.c` decodes VEX instructions for MinHook's x64 trampolines, the rest still goes to hde64. MinHook's
+  sources stay unchanged: `trampoline.c` is built with `hde64_disasm=gyro_hde64_disasm`. Unit tests: lengths, a hook with VEX
+  right after the moved bytes, and one with a rip-relative VEX instruction among them. On the game's DLL mapped without
+  running it, both `+0x276c10` and `+0x2771e0` hook and unhook, and the trampoline returns to `+0x276c17`.
+- Zoom compensation: the Unreal module's reference, `PlayerCameraManager.DefaultFOV`, stays at 90 horizontal degrees whatever the
+  game's FOV setting. At 85 the gyro ran at x0.916 without a zoom (54.5 against 58.7 vertical); a zoom read 24.7. The reference is
+  now the game's setting: `GEngine.GameUserSettings`, a `UBlamGameUserSettings` (`/Script/BlamEngine`), integer properties
+  `FieldOfView` and `FieldOfView3rdPerson` (`+0x714`, `+0x718` in this build, read by name). The third-person one while the
+  camera is at it, else the first-person one, kept through a zoom. `ZoomReferenceFOV=` still goes first. Found from the exe's
+  reflection data. In game: `first person 85, third person 85`, x1.000 without a zoom (54.5 against 54.5), x0.424 zoomed (24.7).
+- Builds x64, unit tests pass, each compiled signature matches the DLL once.
+- In game (DualSense, no Steam Input), about 6 min: hooked, the update runs on one thread, 1300 degrees of yaw applied, and no
+  stick fallback, undone write or probe start. The pause menu stops the gyro. The log shows no checkpoint reload, vehicle
+  or pitch limit, so those are untested.
+- During a cutscene the view target is `BP_dUniCineCam_Spherical_C` (field of view 17.3) while the player control still has its
+  unit, so the gyro turned the player behind the scene. A view target whose class name contains `CineCam` now has no gameplay
+  view, so the gyro is off. Builds; not yet tested in the game.
+- Vehicles and turrets, read in the DLL only (no vehicle tested in the game). `+0x624e70` returns a vehicle's type, in the order of the
+  tag's `type-*` blocks: 0 human tank, 1 human jeep (Warthog), 2 human plane, 3 wolverine, 4 alien scout, 5 alien fighter, 6 turret,
+  7 mantis, 8 vtol, 9 chopper, 10 guardian, 11 jackal glider, 12 boat, 13 space fighter, 14 revenant. The hooked function
+  (`+0x276c10`) sends every seat to the common update `+0x2771e0`, except the driver of a type 13. The common update applies the
+  seat's yaw and pitch limits after the gyro's write, and nothing in it depends on the type, so the gyro should work there.
+  - Space fighter (Seraph), driver: `+0x278650` turns a full orientation, yaw `+0x94`, pitch `+0x98` and roll `+0x9c`, about the ship's own
+    axes. Two faults of our write (`on_update`): it adds to the world's yaw and pitch, so with the ship rolled the gyro turns
+    the wrong way; and it clamps the pitch to +-1.49226, while here the pitch goes to +-90 degrees, so any gyro movement stops
+    a loop near the vertical. Its stick idle timers (`+0x148`, `+0x150`, `+0x154`) level the roll while only the gyro moves.
+    Way to fix it: add the gyro to that function's yaw and pitch inputs (xmm2, xmm3) instead of the angles.
+  - Warthog, driver, only with the game's `ControllerWarthogDrivingMode=DriverBased` (the check is `+0x274780`): after a delay without stick input
+    (`+0x15c`, flag `+0x155`) the yaw is pulled back to the vehicle's heading. The gyro isn't stick input, so it would be
+    undone. `AimBased` doesn't do it. Way to fix it: restart that timer when the gyro turns.
+  - Seats with a `pitch auto-level` value pull the pitch back to it, faster with the vehicle's speed, whatever the input: a gyro pitch
+    fades there as a stick's does. Which seats have one is in the tags, not in the DLL. `bControllerAutoLookCentering` does
+    the same on foot.
+  - Tricks (Banshee loops and rolls, animation task `0x1c`) can set the player control themselves (tag flag `do not slam player control`):
+    a gyro turn is lost while one plays.
+
 ## 2026-12-24: RDR Gatling gun: the gyro flickered between the camera and the right stick (#214)
 
 - In the mission "Mexican Caesar" (Steam build, 1.18.0) the gun's camera went `shown` / `left` 1017 times, half of the `shown`

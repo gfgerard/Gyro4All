@@ -4,12 +4,20 @@
 
 // hooks::add_after_startup on this exe's own import table: next to a loader that takes an import first by looking for the
 // system function's address (what Unity Doorstop does with GetProcAddress), and with no such loader. Its own file: it
-// patches the test exe's imports, and puts them back. Run by profile_tests.cpp's main.
+// patches the test exe's imports, and puts them back. Run by profile_tests.cpp's main. Also MinHook on functions with AVX
+// instructions in the bytes it decodes (core/hde64_vex.c).
 #include "hooks.hpp"
 
 #include <windows.h>
 
 #include <cstdio>
+#include <cstring>
+#include <initializer_list>
+
+#if defined(_M_X64)
+#include <hde64.h>
+extern "C" unsigned int gyro_hde64_disasm(const void* code, hde64s* hs);
+#endif
 
 namespace {
 
@@ -97,11 +105,67 @@ void test_add_after_startup() {
     write_slot(tick_slot, real_tick);
 }
 
+#if defined(_M_X64)
+unsigned vex_length(std::initializer_list<unsigned char> bytes) {
+    unsigned char code[16] = {};
+    std::memcpy(code, bytes.begin(), bytes.size());
+    hde64s hs;
+    const unsigned len = gyro_hde64_disasm(code, &hs);
+    return hs.flags & F_ERROR ? 0 : len;
+}
+
+using Stub = int (*)(int);
+Stub g_stub_next = nullptr;
+int stub_hook(int x) { return g_stub_next(x) + 1000; }
+
+void test_vex_functions() {
+    CHECK(vex_length({0xC5, 0xFA, 0x11, 0x58, 0x20}) == 5);                                // vmovss [rax+20h], xmm3
+    CHECK(vex_length({0xC5, 0xF8, 0x29, 0x70, 0xB8}) == 5);                                // vmovaps [rax-48h], xmm6
+    CHECK(vex_length({0xC5, 0x78, 0x29, 0xB0, 0x38, 0xFF, 0xFF, 0xFF}) == 8);              // vmovaps [rax-0C8h], xmm14
+    CHECK(vex_length({0xC5, 0xFA, 0x10, 0x05, 1, 2, 3, 4}) == 8);                          // vmovss xmm0, [rip+..]
+    CHECK(vex_length({0xC5, 0xFA, 0x11, 0x44, 0x24, 0x20}) == 6);                          // vmovss [rsp+20h], xmm0
+    CHECK(vex_length({0xC5, 0xFA, 0x58, 0xB4, 0x1F, 0x94, 0, 0, 0}) == 9);                 // vaddss xmm6, xmm0, [rdi+rbx+94h]
+    CHECK(vex_length({0xC5, 0xFA, 0xC2, 0xC1, 0x02}) == 5);                                // vcmpless xmm0, xmm0, xmm1
+    CHECK(vex_length({0xC4, 0xE3, 0x69, 0x4A, 0xD9, 0x00}) == 6);                          // vblendvps xmm3, xmm2, xmm1, xmm0
+    CHECK(vex_length({0xC4, 0xE2, 0x61, 0xB9, 0xCB}) == 5);                                // vfmadd231ss xmm1, xmm3, xmm3
+    CHECK(vex_length({0xC5, 0xF8, 0x77}) == 3);                                            // vzeroupper
+    CHECK(vex_length({0x48, 0x89, 0x58, 0x10}) == 4);                                      // not VEX: hde64's
+    if (!IsProcessorFeaturePresent(PF_AVX_INSTRUCTIONS_AVAILABLE)) return;
+    static const unsigned char after[] = {// VEX right after the bytes moved (Halo: Campaign Evolved's player-control update)
+                                          0x48, 0x8B, 0xC4,              // mov rax, rsp
+                                          0x48, 0x89, 0x48, 0x10,        // mov [rax+10h], rcx
+                                          0xC5, 0xFA, 0x11, 0x58, 0x20,  // vmovss [rax+20h], xmm3
+                                          0x8B, 0x40, 0x10, 0xC3};       // mov eax, [rax+10h]; ret
+    static const unsigned char moved[] = {// a rip-relative VEX instruction among the bytes moved
+                                          0xC5, 0xFA, 0x10, 0x05, 5, 0, 0, 0,  // vmovss xmm0, [rip+5] (the 41)
+                                          0xC5, 0xF9, 0x7E, 0xC0, 0xC3,        // vmovd eax, xmm0; ret
+                                          41, 0, 0, 0};
+    auto* code = static_cast<unsigned char*>(VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    CHECK(code != nullptr);
+    if (!code) return;
+    std::memset(code, 0xCC, 0x1000);
+    std::memcpy(code + 0x100, after, sizeof after);
+    std::memcpy(code + 0x200, moved, sizeof moved);
+    const Stub first = reinterpret_cast<Stub>(code + 0x100), second = reinterpret_cast<Stub>(code + 0x200);
+    CHECK(first(7) == 7);
+    const bool hooked = gyro4all::hooks::hook_function(code + 0x100, reinterpret_cast<void*>(&stub_hook), reinterpret_cast<void**>(&g_stub_next));
+    CHECK(hooked);
+    if (hooked) CHECK(first(7) == 1007);
+    CHECK(second(0) == 41);
+    const bool relocated = gyro4all::hooks::hook_function(code + 0x200, reinterpret_cast<void*>(&stub_hook), reinterpret_cast<void**>(&g_stub_next));
+    CHECK(relocated);
+    if (relocated) CHECK(second(0) == 1041);
+}
+#endif
+
 }  // namespace
 
 // Runs the import hook tests; adds their counts to the caller's.
 void run_hooks_tests(int& checks, int& failed) {
     test_add_after_startup();
+#if defined(_M_X64)
+    test_vex_functions();
+#endif
     checks += g_checks;
     failed += g_failed;
 }

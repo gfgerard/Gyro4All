@@ -29,6 +29,13 @@
 // degrees converted with pi = 3.14), and MCC's settings in degrees in the local players' profiles; Halo 3: ODST the same.
 // Halo: Reach, Halo 4 and Halo 2: Anniversary multiplayer keep 2 atan(a tan(b v)) of that FOV v, converted back with a
 // and b fitted to three measurements.
+//
+// Halo: Campaign Evolved (HaloCampaignEvolved.exe) has the same split, with a UE5 shell that draws the game: its Blam! DLL,
+// HaloSimulation_tag_release.dll, holds the player control (laid out as in Halo 3 and later) and the shell's pawn, controller and
+// cameras only copy its angles (MODLOG 2026-12-24). EvolvedEngine: the Unreal module reads the scene (menus, pause, field
+// of view) and the turn goes to the player control. Two vehicles need more there (MODLOG 2026-12-25): a space fighter's
+// driver (the Seraph) turns about the ship's own axes, so the turn goes in as its stick's; and the gyro is off while the
+// player drives a Warthog, which has nothing to aim (its other seats keep it).
 #include "halo.hpp"
 
 #include "engine.hpp"
@@ -37,6 +44,8 @@
 #include "log.hpp"
 #include "mem.hpp"
 #include "settings.hpp"
+#include "ue_engine.hpp"
+#include "unreal.hpp"
 
 #include <windows.h>
 #include <tlhelp32.h>
@@ -91,6 +100,11 @@ struct Game {
     // player-control update instead, on the game's thread. Halo 3 and ODST: main-thread writes raced their update (it
     // undid them; suspected cause of stray weapon pickups, MODLOG 2026-11-23).
     bool write_in_update = false;
+    // With write_in_update. `ship`: code in the function that turns a space fighter's driver instead of the common update
+    // (called by the hooked one, with the player's index, the unit, and the stick's yaw and pitch turn in xmm2 and xmm3).
+    const char* ship = nullptr;
+    // `seat`: the hooked function's calls that tell what the player drives (kSeatCalls), used for the same.
+    const char* seat = nullptr;
 };
 
 // MCC's shell (the exe): the function that sets one byte when any of its UI flags that hold the game is on (the pause
@@ -187,6 +201,18 @@ constexpr Game kGames[] = {
      "48 83 EC 50 48 8B D9 0F 29 74 24 40 4C 8D 2D ?? ?? ?? ?? 49 63 E8 49 8B CD 48 63 F2 45 8B F9", 12, 0x28, 0,
      "48 83 EC 40 48 C7 44 24 30 FE FF FF FF 48 89 5C 24 58 48 8D 1D ?? ?? ?? ?? BF 04 00 00 00 48 8B CB E8", 18, 0, 0x9C,
      3.14f / 280, true, 0.6725665f, 0.6814241f, true},
+    // Built with AVX. `control` is in the update's caller, which reads the unit and the angles before anything else uses
+    // them, so the turn is written there. The FOV comes from the shell (EvolvedEngine).
+    {L"HaloSimulation_tag_release.dll", "Halo: Campaign Evolved",
+     "65 48 8B 04 25 58 00 00 00 48 8D 54 24 40 48 63 D9 48 69 F3 98 01 00 00 4E 8B 34 C0 C5 78 29 74 24 70 C5 78 29 7C 24 "
+     "60 41 BD B8 00 00 00 C5 78 28 C3 C5 F8 28 FA 4B 8B 2C 2E 8B 8C 2E 80 00 00 00 4C 8D 3C 2E C5 FA 10 84 2E 9C 00 00 00 "
+     "C5 7A 10 B4 2E 94 00 00 00 C5 7A 10 BC 2E 98 00 00 00",
+     "C5 FA 58 B4 1F 94 00 00 00 41 BD FF FF FF FF 41 BC 14 00 00 00 C5 FA 11 B4 1F 94 00 00 00", false, 0xB8, 0x80, 0x94,
+     nullptr, 0, 0, 0, nullptr, 0, 0, 0, 1, false, 0, 0, true,
+     "C4 C1 78 2E F5 75 0C C4 C1 78 2E FD 75 05 45 32 E4 EB 03 41 B4 01 C5 FA 10 87 50 01 00 00 C5 7A 10 9D D8 00 00 00 8B 8F "
+     "80 00 00 00",
+     "E8 ?? ?? ?? ?? 8B 4C 24 40 48 8D 05 ?? ?? ?? ?? 83 F9 FF 0F 84 83 00 00 00 E8 ?? ?? ?? ?? 83 F8 01 75 72 0F B7 54 24 44 41 "
+     "B8 02 00 00 00 8B 4C 24 40 E8 ?? ?? ?? ?? 84 C0 74 5A 8B 4C 24 40 E8 ?? ?? ?? ?? 83 F8 0D 75 4C"},
 };
 
 bool exists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
@@ -284,16 +310,64 @@ std::atomic<ULONGLONG> g_update_at{0};          // when it last ran (GetTickCoun
 // Turns are queued only while the update runs: a stretch without it (checkpoint load, cutscene) drops them instead of
 // handing the game their sum at once.
 constexpr ULONGLONG kUpdateStaleMs = 100;
-void* g_hooked = nullptr;                       // the hooked update
-uint8_t* g_thunk = nullptr;
+
+// A hook on a function of the game: its thunk calls `handler` with the function's saved arguments, then runs the function.
+struct Args {
+    float xmm[4][4];  // xmm0-3: changes reach the function
+    uint64_t unused;
+    uint64_t r9, r8, rdx, rcx;
+};
+struct Hook {
+    void (*handler)(Args*);
+    void* at = nullptr;  // the hooked function
+    uint8_t* thunk = nullptr;
+};
+
+// The turn on_update last wrote, for on_ship_update in the same call of the game's update.
+struct Applied {
+    uintptr_t at = 0;  // 0 = none
+    float before[2] = {}, after[2] = {};
+    double yaw = 0, pitch = 0;
+};
+Applied g_applied;  // the game's thread only
+
+// The game's functions behind Game::seat, and where that code calls them.
+struct SeatInfo {
+    uint32_t object;  // the vehicle the unit sits in, else the unit itself; -1: none
+    int16_t seat;
+    uint8_t rest[0x3A];  // the game fills 0x20 bytes in all
+};
+struct SeatCalls {
+    void (*seat_of)(uint32_t unit, SeatInfo*) = nullptr;
+    int (*object_type)(uint32_t object) = nullptr;
+    bool (*seat_flag)(uint32_t vehicle, int16_t seat, int bit) = nullptr;
+    int (*vehicle_type)(uint32_t vehicle) = nullptr;
+};
+constexpr uint32_t kSeatCalls[] = {0x00, 0x19, 0x32, 0x3F};
+constexpr int kObjectVehicle = 1, kSeatDriver = 2, kVehicleJeep = 1;
+SeatCalls g_seat_calls;                 // written before g_unit_from_yaw
+std::atomic<int> g_unit_from_yaw{0};    // from the desired yaw to the unit's handle; 0: no seat calls
+std::atomic<bool> g_driving_jeep{false};
+
+// The player drives a jeep (the Warthog). Asked as the update itself does right after, on its thread.
+bool drives_jeep(uintptr_t yaw_at) {
+    const int unit_at = g_unit_from_yaw;
+    uint32_t unit = 0;
+    if (!unit_at || !yaw_at || !mem::rd(yaw_at + unit_at, unit) || unit == 0xFFFFFFFF) return false;
+    alignas(16) SeatInfo info{};
+    g_seat_calls.seat_of(unit, &info);
+    return info.object != 0xFFFFFFFF && g_seat_calls.object_type(info.object) == kObjectVehicle &&
+           g_seat_calls.seat_flag(info.object, info.seat, kSeatDriver) && g_seat_calls.vehicle_type(info.object) == kVehicleJeep;
+}
 
 bool valid_angles(const float* a) {
     return std::isfinite(a[0]) && std::isfinite(a[1]) && std::abs(a[0]) <= 7.0f && std::abs(a[1]) <= 1.6f;
 }
 
-void on_update() {
+void on_update(Args*) {
     g_update_thread.store(GetCurrentThreadId(), std::memory_order_relaxed);
     g_update_at.store(GetTickCount64(), std::memory_order_relaxed);
+    g_applied = {};
     double yaw, pitch;
     {
         std::lock_guard lock(g_pending_mutex);
@@ -301,31 +375,50 @@ void on_update() {
         g_pending_yaw = g_pending_pitch = 0;
     }
     const uintptr_t at = g_write_at.load();
+    const bool jeep = drives_jeep(at);
+    g_driving_jeep.store(jeep, std::memory_order_relaxed);
+    if (jeep) return;  // a turn queued before it knew is dropped
     float a[2];
     if ((yaw == 0 && pitch == 0) || !at || !mem::guarded_copy(a, at, sizeof a) || !valid_angles(a)) return;
     const float b[2] = {float(std::remainder(a[0] + yaw, 2 * std::numbers::pi)),
                         float(std::clamp(a[1] + pitch, -kMaxPitch, kMaxPitch))};
-    mem::guarded_store(at, b, sizeof b);
+    if (mem::guarded_store(at, b, sizeof b)) g_applied = {at, {a[0], a[1]}, {b[0], b[1]}, yaw, pitch};
 }
 
-// push rcx/rdx/r8/r9, save xmm0-3, call on_update, restore them, jump to the trampoline.
-uint8_t* make_thunk() {
+// A space fighter's driver: it turns about the ship's own axes and pitches past the common limit, so what on_update wrote
+// to the angles is taken back and joins the stick's turn (the same senses, radians for this update).
+void on_ship_update(Args* args) {
+    const Applied a = g_applied;
+    g_applied = {};
+    float now[2];
+    if (!a.at || int32_t(args->rcx) != 0 || !mem::guarded_copy(now, a.at, sizeof now) || now[0] != a.after[0] ||
+        now[1] != a.after[1] || !mem::guarded_store(a.at, a.before, sizeof a.before))
+        return;
+    args->xmm[2][0] += float(a.yaw);
+    args->xmm[3][0] += float(a.pitch);
+}
+
+Hook g_update_hook{&on_update}, g_ship_hook{&on_ship_update};
+
+// push rcx/rdx/r8/r9, save xmm0-3, call the handler with their address, restore them, jump to the trampoline.
+uint8_t* make_thunk(void (*handler)(Args*)) {
     static const uint8_t code[] = {
         0x51, 0x52, 0x41, 0x50, 0x41, 0x51, 0x48, 0x83, 0xEC, 0x68,  // push rcx, rdx, r8, r9; sub rsp, 0x68
         0x0F, 0x11, 0x44, 0x24, 0x20, 0x0F, 0x11, 0x4C, 0x24, 0x30,  // movups [rsp+0x20], xmm0; [rsp+0x30], xmm1
         0x0F, 0x11, 0x54, 0x24, 0x40, 0x0F, 0x11, 0x5C, 0x24, 0x50,  // movups [rsp+0x40], xmm2; [rsp+0x50], xmm3
-        0xFF, 0x15, 0x2C, 0x00, 0x00, 0x00,                          // call [rip+0x2c] (0x24 -> 0x50)
+        0x48, 0x8D, 0x4C, 0x24, 0x20,                                // lea rcx, [rsp+0x20]
+        0xFF, 0x15, 0x27, 0x00, 0x00, 0x00,                          // call [rip+0x27] (0x29 -> 0x50)
         0x0F, 0x10, 0x44, 0x24, 0x20, 0x0F, 0x10, 0x4C, 0x24, 0x30,  // movups xmm0, [rsp+0x20]; xmm1, [rsp+0x30]
         0x0F, 0x10, 0x54, 0x24, 0x40, 0x0F, 0x10, 0x5C, 0x24, 0x50,  // movups xmm2, [rsp+0x40]; xmm3, [rsp+0x50]
         0x48, 0x83, 0xC4, 0x68, 0x41, 0x59, 0x41, 0x58, 0x5A, 0x59,  // add rsp, 0x68; pop r9, r8, rdx, rcx
-        0xFF, 0x25, 0x10, 0x00, 0x00, 0x00,                          // jmp [rip+0x10] (0x48 -> 0x58)
+        0xFF, 0x25, 0x0B, 0x00, 0x00, 0x00,                          // jmp [rip+0x0b] (0x4d -> 0x58)
     };
-    static_assert(sizeof code == 0x48);
+    static_assert(sizeof code == 0x4D);
+    static_assert(offsetof(Args, r9) == 0x48 && offsetof(Args, rcx) == 0x60);
     auto* t = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
     if (!t) return nullptr;
     std::memcpy(t, code, sizeof code);
-    void* call = reinterpret_cast<void*>(&on_update);
-    std::memcpy(t + 0x50, &call, 8);
+    std::memcpy(t + 0x50, &handler, 8);
     std::memset(t + 0x58, 0, 8);  // the trampoline, set when hooked
     return t;
 }
@@ -347,10 +440,12 @@ uintptr_t function_start(uintptr_t code) {
 }
 
 void unhook_update() {
-    if (!g_hooked) return;
-    const MH_STATUS status = MH_RemoveHook(g_hooked);
-    log("halo: player-control update hook removed: %s", MH_StatusToString(status));
-    g_hooked = nullptr;
+    for (Hook* hook : {&g_ship_hook, &g_update_hook}) {
+        if (!hook->at) continue;
+        const MH_STATUS status = MH_RemoveHook(hook->at);
+        log("halo: %s hook removed: %s", hook == &g_ship_hook ? "space fighter" : "player-control update", MH_StatusToString(status));
+        hook->at = nullptr;
+    }
 }
 
 // The game's DLL unloads (leaving the game in MCC's menu): unhook while its code is still mapped.
@@ -363,14 +458,14 @@ struct DllNotificationData {
 };
 VOID CALLBACK on_dll_notification(ULONG reason, const DllNotificationData* data, void*) {
     constexpr ULONG kUnloaded = 2;
-    if (reason != kUnloaded || !data || !g_hooked) return;
-    if (reinterpret_cast<uintptr_t>(g_hooked) - reinterpret_cast<uintptr_t>(data->base) < data->size) {
+    if (reason != kUnloaded || !data || !g_update_hook.at) return;
+    if (reinterpret_cast<uintptr_t>(g_update_hook.at) - reinterpret_cast<uintptr_t>(data->base) < data->size) {
         g_write_at = 0;
         unhook_update();
     }
 }
 
-bool hook_update(uintptr_t target) {
+bool hook_function(Hook& hook, uintptr_t target) {
     static const bool watching = [] {
         using Register = LONG(NTAPI*)(ULONG, decltype(&on_dll_notification), void*, void**);
         auto reg = reinterpret_cast<Register>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "LdrRegisterDllNotification"));
@@ -378,17 +473,16 @@ bool hook_update(uintptr_t target) {
         return reg && reg(0, &on_dll_notification, nullptr, &cookie) == 0;
     }();
     if (!watching) return false;  // it couldn't be unhooked before its DLL unloads
-    if (!g_thunk && !(g_thunk = make_thunk())) return false;
-    unhook_update();
+    if (!hook.thunk && !(hook.thunk = make_thunk(hook.handler))) return false;
     void* const at = reinterpret_cast<void*>(target);
-    void** const original = reinterpret_cast<void**>(g_thunk + 0x58);
-    bool ok = hooks::hook_function(at, g_thunk, original);
+    void** const original = reinterpret_cast<void**>(hook.thunk + 0x58);
+    bool ok = hooks::hook_function(at, hook.thunk, original);
     if (!ok) {  // left over from a DLL that unloaded unnoticed at the same address: its bytes are back, start again
         MH_DisableHook(at);
         MH_RemoveHook(at);
-        ok = hooks::hook_function(at, g_thunk, original);
+        ok = hooks::hook_function(at, hook.thunk, original);
     }
-    if (ok) g_hooked = at;
+    if (ok) hook.at = at;
     return ok;
 }
 
@@ -421,14 +515,26 @@ public:
         if (cursor_ != was) log("halo: mouse cursor %s", cursor_ ? "shown (menu)" : "hidden");
         f.cursor = cursor_;
         f.paused = shell_paused();
-        find_game();
-        if (!control_) {
+        const bool player = find_view();
+        if (!has_control()) {
             f.no_camera = true;
             f.in_game = true;
             f.view_id = 1;
             f.target = "no camera hook (gyro as right stick)";
             return f;
         }
+        if (!player) return f;
+        f.in_game = true;
+        f.view_id = 1;
+        f.target = std::format("{} player control", game_->name);
+        if (auto z = zoom_fov()) f.zoom_fov = *z;
+        return f;
+    }
+
+    // Once per frame: the loaded game's player control and its player. False: no player to turn (or has_control() is false).
+    bool find_view() {
+        find_game();
+        if (!control_) return false;
         const uintptr_t had = player_;
         player_ = find_player();
         if (player_ != had) log("halo: %s player control %s", game_->name, player_ ? "readable (in game)" : "gone (menu or loading)");
@@ -439,13 +545,14 @@ public:
                 log("halo: %s's player-control update runs on thread %lu: the gyro writes there", game_->name, thread);
             update_thread_ = thread;
         }
-        if (!player_) return f;
-        f.in_game = true;
-        f.view_id = 1;
-        f.target = std::format("{} player control", game_->name);
-        if (auto z = zoom_fov()) f.zoom_fov = *z;
-        return f;
+        return player_ != 0;
     }
+
+    // The player drives a jeep, as of the game's last update.
+    bool driving_jeep() const { return player_ && g_driving_jeep.load(std::memory_order_relaxed); }
+
+    // The loaded game's player control was found in its code.
+    bool has_control() const { return control_ != 0; }
 
     // Gyro senses (pitch up, yaw right, degrees). Halo's yaw grows to the left.
     // With the hook (Game::write_in_update): queued for the game's thread, which clamps and wraps it.
@@ -525,6 +632,8 @@ private:
         control_ = fov_ = first_ = zoom_scale_ = 0;
         third_person_ = hooked_ = false;
         g_write_at = 0;
+        g_unit_from_yaw = 0;
+        g_driving_jeep = false;
         unhook_update();  // normally gone already, with its DLL
         update_thread_ = 0;
         tls_index_ = -1;
@@ -549,11 +658,12 @@ private:
             const uintptr_t start = function_start(code);
             uint8_t head[8] = {};
             mem::guarded_copy(head, start, sizeof head);
-            hooked_ = start && hook_update(start);
+            hooked_ = start && hook_function(g_update_hook, start);
             log("halo: %s's player-control update starts at %s (%02x %02x %02x %02x %02x %02x %02x %02x): %s", game->name,
                 start ? mem::module_offset(start).c_str() : "not found", head[0], head[1], head[2], head[3], head[4], head[5],
                 head[6], head[7], hooked_ ? "hooked, the gyro writes on the game's thread" : "not hooked: the gyro goes to it as right stick");
             if (!hooked_) control_ = 0;
+            else find_vehicle_code();
         } else if (!control_)
             log("halo: %s's player control not found: the gyro goes to it as right stick", game->name);
         if (game->fov) {
@@ -583,6 +693,30 @@ private:
             }
             if (!first_) log("halo: %s's FOV settings not found: zoom compensation needs ZoomReferenceFOV=", game->name);
         }
+    }
+
+    // The vehicles that need more than a write to the angles (Game::ship, Game::seat). Without its code each only lacks its
+    // own part.
+    void find_vehicle_code() {
+        if (game_->ship) {
+            const uintptr_t code = find_code(module_, game_->ship, std::format("{}'s space fighter turn", game_->name).c_str());
+            const uintptr_t start = code ? function_start(code) : 0;
+            const bool ok = start && hook_function(g_ship_hook, start);
+            log("halo: %s's space fighter turn starts at %s: %s", game_->name, start ? mem::module_offset(start).c_str() : "not found",
+                ok ? "hooked, the gyro turns it as its stick" : "not hooked, the gyro turns it about the world's axes");
+        }
+        if (!game_->seat) return;
+        const uintptr_t code = find_code(module_, game_->seat, std::format("{}'s seat check", game_->name).c_str());
+        uintptr_t calls[std::size(kSeatCalls)] = {};
+        for (size_t i = 0; i < std::size(calls); ++i) {
+            int32_t disp = 0;
+            if (!code || !mem::rd(code + kSeatCalls[i] + 1, disp)) return;
+            calls[i] = code + kSeatCalls[i] + 5 + disp;
+        }
+        g_seat_calls = {reinterpret_cast<decltype(SeatCalls::seat_of)>(calls[0]), reinterpret_cast<decltype(SeatCalls::object_type)>(calls[1]),
+                        reinterpret_cast<decltype(SeatCalls::seat_flag)>(calls[2]),
+                        reinterpret_cast<decltype(SeatCalls::vehicle_type)>(calls[3])};
+        g_unit_from_yaw = int(game_->unit) - int(game_->yaw);
     }
 
     // The unzoomed FOV: [Gyro4All] ZoomReferenceFOV= (horizontal degrees, profile or Gyro4All.ini); 0 or implausible
@@ -724,10 +858,104 @@ private:
     double zoom_reference_fov_ = 0;  // [Gyro4All] ZoomReferenceFOV=, horizontal degrees; 0 = MCC's setting
 };
 
+// Halo: Campaign Evolved: the Unreal module for everything but the turn, which goes to the Blam! DLL's player control. Until
+// that is found (the DLL not loaded yet, or an update changed its code) it is the plain Unreal module, stick fallback
+// included.
+class EvolvedEngine final : public Engine {
+public:
+    const char* name() const override { return "Halo: Campaign Evolved"; }
+
+    bool detect(const std::wstring& exe_path) const override {
+        return exists(exe_path.substr(0, exe_path.find_last_of(L"\\/") + 1) + L"HaloSimulation_tag_release.dll");
+    }
+
+    std::wstring module_prefix(const std::wstring& exe_stem) const override { return shell_.module_prefix(exe_stem); }
+    std::vector<std::wstring> profile_aliases(const std::wstring& exe_stem) const override { return shell_.profile_aliases(exe_stem); }
+    const wchar_t* window_class() const override { return shell_.window_class(); }
+    const char* default_settings() const override { return shell_.default_settings(); }
+    void configure() override {
+        shell_.configure();
+        zoom_reference_fov_ = fov::reference_setting();
+    }
+    void settings_changed() override {
+        shell_.settings_changed();
+        zoom_reference_fov_ = fov::reference_setting();
+    }
+    std::vector<ViewInfo> views() const override { return shell_.views(); }
+    bool views_changed() override { return shell_.views_changed(); }
+    bool hold_gyro() const override { return shell_.hold_gyro(); }
+
+    EngineFrame read_frame() override {
+        EngineFrame f = shell_.read_frame();
+        const bool player = blam_.find_view();
+        // Menus and loading have no player to turn. Cutscenes do (it stands behind the scene), but the shell shows a camera
+        // of its own then (BP_dUniCineCam_Spherical_C).
+        const bool cutscene = f.target.find("CineCam") != std::string::npos;
+        const bool driving = blam_.driving_jeep();
+        if (driving) f.target = "driving a Warthog";
+        if (cutscene || driving || (blam_.has_control() && !player)) f.view_id = f.base_view_id = 0;
+        if (f.view_id && f.zoom_fov) use_fov_setting(*f.zoom_fov);
+        return f;
+    }
+
+    bool apply(double pitch, double yaw) override { return turner().apply(pitch, yaw); }
+    Recenter recenter_support(std::string& detail) override { return turner().recenter_support(detail); }
+    bool recenter(double fraction) override { return turner().recenter(fraction); }
+    bool view_angles(double& pitch, double& yaw, uintptr_t& camera) override { return turner().view_angles(pitch, yaw, camera); }
+
+    // The Unreal module's checks judge its own writes: none when the turn went to the player control.
+    void after_frame(double gyro_deg, double follow_share) override {
+        shell_.after_frame(blam_.has_control() ? 0 : gyro_deg, follow_share);
+    }
+
+    std::string status_scene() const override {
+        return shell_.status_scene() + (blam_.has_control() ? " | " + blam_.status_scene() : " | halo: player control not found");
+    }
+    void status_details() override { shell_.status_details(); }
+
+private:
+    // The unzoomed FOV: the game's own setting (horizontal degrees) for the camera in use, instead of the Unreal module's
+    // PlayerCameraManager.DefaultFOV, which stays at 90 whatever the setting. The third-person one while the camera is at
+    // it, else the first-person one; kept through a zoom, which is at neither. ZoomReferenceFOV= goes first.
+    void use_fov_setting(ZoomFov& zoom) {
+        if (zoom_reference_fov_ > 0) return;
+        const ue::Obj settings = ue::read_obj(unreal::game_engine(), "GameUserSettings");  // a UBlamGameUserSettings
+        double set[2] = {};
+        if (!ue::read_number(settings, "FieldOfView", set[0]) || !ue::read_number(settings, "FieldOfView3rdPerson", set[1]))
+            set[0] = set[1] = 0;
+        if (set[0] != fov_settings_[0] || set[1] != fov_settings_[1]) {
+            fov_settings_[0] = set[0], fov_settings_[1] = set[1];
+            log("halo: the game's FOV settings: first person %.0f, third person %.0f%s", set[0], set[1],
+                set[0] > 0 ? "" : " (not readable: the camera's DefaultFOV instead)");
+        }
+        double vertical[2] = {};
+        for (int i = 0; i < 2; ++i) {
+            double current = 0;
+            if (!fov::is_valid(set[i]) || !ue::camera_fov(unreal::current_scene().camera, set[i], current, vertical[i])) return;
+        }
+        const auto at = [&](int i) { return std::abs(zoom.current_vertical - vertical[i]) < 0.05; };
+        third_person_ = at(0) ? false : at(1) ? true : third_person_;
+        zoom.reference_vertical = vertical[third_person_ ? 1 : 0];
+    }
+
+    Engine& turner() { return blam_.has_control() ? static_cast<Engine&>(blam_) : shell_; }
+
+    Engine& shell_ = unreal::engine();
+    HaloEngine blam_;
+    double zoom_reference_fov_ = 0;  // [Gyro4All] ZoomReferenceFOV=, horizontal degrees; 0 = the game's setting
+    double fov_settings_[2] = {-1, -1};  // the game's first- and third-person FOV settings, as last logged
+    bool third_person_ = false;      // the camera was last at the third-person setting
+};
+
 }  // namespace
 
 Engine& engine() {
     static HaloEngine instance;
+    return instance;
+}
+
+Engine& evolved_engine() {
+    static EvolvedEngine instance;
     return instance;
 }
 

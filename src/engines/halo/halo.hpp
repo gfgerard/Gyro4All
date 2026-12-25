@@ -7,6 +7,7 @@
 namespace gyro4all {
 class Engine;
 namespace halo {
-Engine& engine();
+Engine& engine();          // The Master Chief Collection
+Engine& evolved_engine();  // Campaign Evolved
 }  // namespace halo
 }  // namespace gyro4all

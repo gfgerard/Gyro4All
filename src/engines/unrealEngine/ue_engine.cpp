@@ -755,6 +755,8 @@ bool look_input() { return right_stick_moving() || host::mouse_moving(); }
 void profile_changed() { g_profile_time = {}; }
 
 const View* current_base_view() { return g_base; }
+const Scene& current_scene() { return g_scene; }
+ue::Obj game_engine() { return g_engine; }
 
 View test_view_for(const std::string& object, const std::string& property, const std::vector<int32_t>& offsets, int size,
                    bool world) {
