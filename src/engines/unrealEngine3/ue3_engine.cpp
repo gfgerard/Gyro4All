@@ -111,6 +111,10 @@ struct Offsets {
     // When CameraCache's FOV isn't set (BioShock Infinite: always 0): Camera.FrameDelayedFOV, the displayed FOV (75, 82.5
     // sprinting, 55 aiming), against Camera.DefaultFOV (75; PlayerController.DefaultFOV reads 50 there).
     uint32_t camera_frame_fov = 0, camera_default_fov = 0;
+    // No Camera object (Borderlands 2: PlayerController.PlayerCamera stays null): the controller's
+    // WillowPlayerController.CachedFOVAngle (58.7 unzoomed, ~37 aiming; FOVAngle doesn't move there), against
+    // PlayerController.DefaultFOV.
+    uint32_t controller_fov = 0;
 } g_off;
 // UBoolProperty's bitmask field (Mass Effect LE +0xD0, Dishonored +0xA4); a WorldInfo bool: offset and mask (0 = not
 // found).
@@ -352,7 +356,8 @@ bool find_members() {
                  {"TPOV", "FOV", &g_off.tpov_fov, false},
                  {"PlayerController", "DefaultFOV", &g_off.default_fov, false},
                  {"Camera", "FrameDelayedFOV", &g_off.camera_frame_fov, false},
-                 {"Camera", "DefaultFOV", &g_off.camera_default_fov, false}};
+                 {"Camera", "DefaultFOV", &g_off.camera_default_fov, false},
+                 {"WillowPlayerController", "CachedFOVAngle", &g_off.controller_fov, false}};
     uintptr_t planes[4] = {};  // Core.Object.Matrix.XPlane..WPlane
     std::vector<std::pair<uintptr_t, uint32_t*>> props;
     uintptr_t players_only = 0, players_only_pending = 0, menu_level = 0, paused = 0, player_controller = 0;
@@ -620,12 +625,14 @@ private:
                 g_paused.offset, g_paused.mask, g_players_only.offset, g_players_only.mask, g_menu_level.offset,
                 g_menu_level.mask, mem::module_offset(g_engine).c_str());
             log("ue3: zoom compensation %s: PlayerCamera +0x%x, CameraCache +0x%x, TPOV.FOV +0x%x, DefaultFOV +0x%x; while "
-                "CameraCache.FOV is unset: Camera.FrameDelayedFOV +0x%x against Camera.DefaultFOV +0x%x",
-                g_off.player_camera && ((g_off.camera_cache && g_off.tpov_fov) || g_off.camera_frame_fov)
+                "CameraCache.FOV is unset: Camera.FrameDelayedFOV +0x%x against Camera.DefaultFOV +0x%x; with no Camera: "
+                "WillowPlayerController.CachedFOVAngle +0x%x",
+                (g_off.player_camera && ((g_off.camera_cache && g_off.tpov_fov) || g_off.camera_frame_fov)) ||
+                        (g_off.controller_fov && g_off.default_fov)
                     ? "available"
                     : "not available (no Camera.CameraCache.FOV or FrameDelayedFOV)",
                 g_off.player_camera, g_off.camera_cache, g_off.tpov_fov, g_off.default_fov, g_off.camera_frame_fov,
-                g_off.camera_default_fov);
+                g_off.camera_default_fov, g_off.controller_fov);
         } else if (now - first_try_ > kGiveUpMs) {
             stage_ = Stage::Failed;
             log("ue3: engine not found (GObjects %s, names %s, property offset field %s): %s", g_objects ? "found" : "missing",
@@ -635,13 +642,17 @@ private:
         }
     }
 
-    // The displayed FOV (Camera.CameraCache's TPOV.FOV, else Camera.FrameDelayedFOV) and the unzoomed reference, both
-    // vertical degrees for GyroLib.
+    // The displayed FOV (Camera.CameraCache's TPOV.FOV, else Camera.FrameDelayedFOV; with no Camera object, the
+    // controller's CachedFOVAngle) and the unzoomed reference, both vertical degrees for GyroLib.
     // False: the properties weren't found in this game or the values aren't plausible (bypasses this update).
     bool zoom_fov(uintptr_t pc, double& current_vertical, double& reference_vertical) {
         const uintptr_t camera = g_off.player_camera ? mem::rdp(pc + g_off.player_camera) : 0;
-        if (!camera) return false;
         float current = 0, reference = float(zoom_reference_fov_);
+        if (!camera) {
+            if (!g_off.controller_fov || !mem::rd(pc + g_off.controller_fov, current)) return false;
+            if (!fov::is_valid(reference) && (!g_off.default_fov || !mem::rd(pc + g_off.default_fov, reference))) return false;
+            return to_vertical(current, reference, current_vertical, reference_vertical);
+        }
         // CameraCache's FOV from 5 degrees up: BioShock Infinite leaves 0 or a tiny value there now and then, which
         // against the reference scaled the gyro to almost nothing (the cuts, MODLOG 2026-11-28).
         constexpr float kMinCacheFov = 5;
@@ -654,6 +665,11 @@ private:
                 (!g_off.camera_default_fov || !mem::rd(camera + g_off.camera_default_fov, reference)))
                 return false;
         }
+        return to_vertical(current, reference, current_vertical, reference_vertical);
+    }
+
+    static bool to_vertical(float current, float reference, double& current_vertical, double& reference_vertical) {
+        if (!fov::is_valid(current) || !fov::is_valid(reference)) return false;
         const double aspect = fov::game_window_aspect();
         current_vertical = fov::vertical_from_horizontal(current, aspect);
         reference_vertical = fov::vertical_from_horizontal(reference, aspect);

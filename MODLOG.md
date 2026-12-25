@@ -13,6 +13,20 @@ or gyro to stick.
   TPOV.FOV +0x18, DefaultFOV +0x6b8. Controller `WillowPlayerController`, pawn `WillowPlayerPawn`.
 - From the log of a session with 1.19.0 and a DualSense not under Steam Input: the turns are applied in play, the gyro goes off in the
   pause and in menu levels, and the pitch stop is learnt at 90 degrees up. Not checked: vehicles, zoom compensation.
+- Panel (D3D9): in the first start the device was never captured (`System32 d3d9.dll's device creation hooked`, then no
+  `panel: captured D3D9 device`, `perf ... present: -`), so F10 showed nothing; a system dialog (`PickerHost.exe`) had the focus at
+  start. In the next start it was captured through CreateDevice (the device's vtable a heap copy: `a private copy with our hooks`)
+  and the panel drew and opened. A read-only look at that process: Windows' compatibility shims (`AcLayers.DLL`, `apphelp.dll`)
+  wrap d3d9's `Direct3DCreate9`, `IDirect3D9::CreateDevice(Ex)` and the device's `Reset`; RivaTuner's `RTSSHooks.dll` is loaded;
+  our hooks were in the `IDirect3D9` slots 16/20 and the swapchain's Present slot. Why the first start missed the device is not
+  known; no change made.
+- Zoom compensation never ran: `PlayerController.PlayerCamera` (+0x670) is null in play (+0x674 holds the class
+  `WillowPlayerCamera`) and no live `Camera` object exists (only `Default__Camera`, `Default__WillowPlayerCamera`).
+  Read-only reads while aiming: `WillowPlayerController.CachedFOVAngle` (+0xd90) goes 58.7 -> ~36.8; `PlayerController.FOVAngle`
+  (+0x6a0), `DesiredFOV` (+0x6a4) and `DefaultFOV` (+0x6b8, 58.7) don't move. Change (`Unreal3`): with no Camera object,
+  `zoom_fov` reads `WillowPlayerController.CachedFOVAngle` against `PlayerController.DefaultFOV` (or `ZoomReferenceFOV=`).
+  Log in game: `field of view 21.2, unzoomed 35.1 (vertical degrees), gyro x0.592` aiming; `48.0`, `gyro x1.408` at another
+  moment (a wider FOV than the default, which one not identified).
 - The manager called every unlisted UE3 game unsupported and hid its install: it only knew Unity and UE4/UE5 (`Content\Paks`).
   `ExeFinder.EngineOf` (was `ProbeEngine`) now also knows `Binaries\<platform>\<exe>` with `<root>\<Game>\CookedPC*`, as `find_cooked`
   does. Those games are "Probably supported", without the camera probe's help, which UE3 doesn't have (`Game.HasProbe`).
