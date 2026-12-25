@@ -38,14 +38,19 @@ double setting(gl_context* ctx, const std::string& key) {
     return gl_setting_get(ctx, key.c_str(), &v) == GL_OK ? v : 0;
 }
 
-// The active view's activation button (1..32 -> SDL ordinal + 1, 0 = none or a pair) and whether GyroLib can defer
-// its press: Hold or Hold to disable with Block long press on.
-uint32_t activation_button(gl_context* ctx, bool& blocking) {
+// The active view's activation buttons as SDL button bits (bit n = ordinal n) and whether GyroLib can defer their
+// presses: Hold or Hold to disable with Block long press on. activation.button is one button (1..32 -> ordinal + 1;
+// 0 = none, above 32 a legacy pair, left out); activation.extra_buttons is a mask of more buttons that control the gyro
+// the same way (a GyroLib without it answers GL_INVALID, read as 0).
+uint32_t activation_buttons(gl_context* ctx, bool& blocking) {
     const std::string view = "context." + std::to_string(gl_get_active_gameplay_context(ctx)) + ".";
     const double button = setting(ctx, view + "activation.button");
+    const double extra = setting(ctx, view + "activation.extra_buttons");
     const int mode = int(setting(ctx, view + "gyro.activation"));
     blocking = (mode == GL_HOLD || mode == GL_HOLD_DISABLE) && setting(ctx, view + "activation.block_long_press") != 0;
-    return button >= 1 && button <= 32 ? uint32_t(button) : 0;
+    uint32_t bits = extra >= 0 && extra <= 4294967295.0 ? uint32_t(extra) : 0;
+    if (button >= 1 && button <= 32) bits |= 1u << (uint32_t(button) - 1);
+    return bits;
 }
 
 }  // namespace
@@ -65,17 +70,17 @@ Mask frame(gl_context* ctx, SDL_Gamepad* pad, uint64_t now_ns, bool active, bool
         return {};
     }
     bool blocking = false;
-    const uint32_t binding = activation_button(ctx, blocking);
-    // The activation button is held back from its first report on, before this frame sees the press: the game reads
+    const uint32_t bindings = activation_buttons(ctx, blocking);
+    // The activation buttons are held back from their first report on, before this frame sees the press: the game reads
     // the controller on its own threads, and a press it saw for a moment would already be its action.
-    const uint32_t armed = declared && blocking && binding ? 1u << (binding - 1) : 0;
+    const uint32_t armed = declared && blocking ? bindings : 0;
     Mask mask;
     for (unsigned n = 0; n < 32; ++n) {
         const uint32_t bit = 1u << n;
         const bool down = (buttons & bit) != 0, was_down = (g_held & bit) != 0;
         if (down || was_down) {
             const uint32_t event = down ? (was_down ? GL_REPEAT : GL_PRESS) : GL_RELEASE;
-            const int32_t r = gl_filter_event(ctx, n, event, now_ns, binding == n + 1, 0);
+            const int32_t r = gl_filter_event(ctx, n, event, now_ns, (bindings & bit) != 0, 0);
             if (event == GL_PRESS) {
                 if (r == GL_FORWARD) g_forwarded |= bit;
                 else g_suppressed |= bit;
