@@ -1719,12 +1719,16 @@ bool camera_pov_location(Obj camera, double location[3]) {
 bool camera_fov(Obj camera, double reference_horizontal, double& current_vertical, double& reference_vertical) {
     if (!g_ready || !camera) return false;
     static Obj cached_class = 0;
-    static int32_t fov_offset = -1, aspect_offset = -1, projection_offset = -1;
+    static int32_t fov_offset = -1, aspect_offset = -1, projection_offset = -1, locked_offset = -1;
     static int32_t fov_size = 0, aspect_size = 0;
     const Obj cls = class_of(camera);
     if (cls != cached_class) {
         cached_class = cls;
-        fov_offset = aspect_offset = projection_offset = -1;
+        fov_offset = aspect_offset = projection_offset = locked_offset = -1;
+        // LockedFOV (SetFOV) isn't reflected: the one float between the reflected DefaultFOV and DefaultOrthoWidth.
+        const Prop default_fov = find_prop(cls, "DefaultFOV"), ortho = find_prop(cls, "DefaultOrthoWidth");
+        if (default_fov && ortho && default_fov.element_size == 4 && ortho.offset == default_fov.offset + 8)
+            locked_offset = default_fov.offset + 4;
         for (const char* cache : {"CameraCachePrivate", "CameraCache"}) {
             const Prop c = find_prop(cls, cache);
             const Prop pov = c ? find_prop(struct_type(c), "POV") : Prop{};
@@ -1758,6 +1762,9 @@ bool camera_fov(Obj camera, double reference_horizontal, double& current_vertica
         !read_number(aspect_offset, aspect_size, aspect_ratio) || !rd(camera + projection_offset, projection) ||
         projection != 0)
         return false;
+    // As APlayerCameraManager::GetFOVAngle does: a locked FOV is the one shown (High On Life aims with it).
+    double locked = 0;
+    if (locked_offset >= 0 && read_number(locked_offset, 4, locked) && locked > 0 && locked < 180) current_horizontal = locked;
     if (reference_horizontal == 0) {
         const Prop reference = prop_of(camera, "DefaultFOV");
         if (!reference || (reference.element_size != 4 && reference.element_size != 8) ||

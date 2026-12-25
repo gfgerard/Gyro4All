@@ -1061,6 +1061,39 @@ cameras, cutscenes, DLC, other stores.
 
 ## Findings
 
+- 2026-12-24 **High On Life: works with no profile; its aim zoom needed `LockedFOV` (all Unreal games).** In game (Steam,
+  DX12, a cave save, Kenny in hand), with a test-only virtual SDL pad sending motion through GyroLib (not committed);
+  and on 2026-12-25 with a real controller (last point).
+  - The gyro turns `ControlRotation` both ways on both axes at the asked rate (25.0 deg/s for 10 deg/s at 2.5x), no drift
+    at rest, also while strafing and after shooting. Off in the pause menu (mouse: cursor; pad: the world's pauser), on
+    again after. The `F10` panel works.
+  - **Zoom:** aiming magnifies the view 1.19 times (measured on screenshots), but `CameraCachePrivate.POV.FOV` stayed 90. The game
+    calls `APlayerCameraManager::SetFOV`, which writes `LockedFOV` (`+0x23c`): 90 -> 80. `GetFOVAngle`
+    (`exe+0x362f5f0`), what is drawn, returns `LockedFOV` when it is above 0, else the cached POV's. `ue::camera_fov` now
+    does the same. It isn't reflected: it is the one float between the reflected `DefaultFOV` and `DefaultOrthoWidth`,
+    and is ignored when that gap isn't exactly one float. After: `gyro x0.839` while aiming with LT, 20.9 deg/s.
+  - The unzoomed reference stays `DefaultFOV` (90): with the game's FOV slider elsewhere the hip-fire scale isn't 1 (not
+    tried). The same now holds in any Unreal game whose FOV setting goes through `SetFOV`.
+  - The game registers Raw Input for game controllers, so `XInput=1` doesn't show it a pad it can't read; with `XInput=2` the
+    virtual pad worked (sticks, LT, RT, Start). Whether it reads a DualSense itself isn't known.
+  - 2026-12-25, a 13-minute session with a Steam Controller (2026), USB, Steam Input on: the gyro works correctly as judged
+    by the player; the log shows x0.839 while aiming (50.5 of 58.7 degrees), off when paused, on again after.
+  - Not checked one by one: other weapons, scripted scenes, the knife's tether, the chainsaw pawn, aim assist against the
+    gyro. Not tested: Steam Input off, other controllers.
+- 2026-12-12 **High On Life (Steam app 1583230): static triage, game closed; not run with Gyro4All yet.**
+  `Oregon\Binaries\Win64\Oregon-Win64-Shipping.exe`, x64, Unreal Engine 4 (WindowsNoEditor pak, PhysX3; the PDB has
+  the string `4.29.3`, likely a studio build number). No packer: `.text` entropy 6.68, no Denuvo, no EasyAntiCheat
+  (`EOSSDK-Win64-Shipping.dll` only). Imports XInput; no `ISteamInput` use. **The game ships its full PDB**
+  (`Oregon-Win64-Shipping.pdb`), so dbghelp names every function. Game classes start with `OR`.
+  - `AORPlayerController::UpdateRotation` (`exe+0x17ee950`) sets `ControlRotation` from its own view quaternion
+    (`+0x5b0`) only when the pawn is an `AORChainsawPawn`; otherwise it tail-calls `APlayerController::UpdateRotation`
+    (`exe+0x36456a0`). So the generic `ControlRotation` path should turn the on-foot view with no profile.
+    `UpdateViewQuat` builds the view from `GetBaseViewQuatRotation` and `AORPlayerCharacter::ModifyCameraQuat`.
+  - `AORPlayerCameraManager::GetFOVAngle` (`exe+0x17d1150`) returns the camera's POV FOV (vtable `+0x678`, FOV at
+    `+0x18`) outside possession blends, so the generic `CameraCachePrivate.POV.FOV` zoom source should apply. **Wrong:** it returns
+    `LockedFOV` first, see 2026-12-24.
+  - Gamepad aim assist exists (`UORRadialAimAssistHandler`: adhesion, friction) and per-item aim sensitivity
+    (`UORRadialAimSensitivityHandler`, `FItemAimModifiers`); ADS is `UORFireLoop_ADS` (hold or toggle).
 - 2026-12-16 **Mafia II: Definitive Edition: a "Weapon in hand" view.** View 2 inherits the default view, so nothing
   changes until it is set up in the F10 panel (e.g. the gyro off in Default, on with a weapon). On foot and in cover.
   The weapon, found by reading the exe from its Lua bindings (a table of name, function pairs):
