@@ -8,10 +8,15 @@
 // camera.TwirlerCameraControllerRoot, which keeps the stick-driven angles as two floats, <Pitch> and <Yaw> (radians),
 // and turns them into the camera every frame. The gyro adds to them, so the game's own pitch limits apply. Found with
 // the runtime TdbDump (MODLOG 2026-10-17): the Xbox/Microsoft Store exe can't be read from disk.
+// FOV (zoom compensation): CameraSystem.<Camera> (via.Camera); unzoomed is the one it stays at the longest.
 #include "re_camera.hpp"
+#include "re_zoom.hpp"
 
 #include "log.hpp"
 #include "mem.hpp"
+#include "unzoomed_fov.hpp"
+
+#include <windows.h>
 
 #include <cmath>
 #include <format>
@@ -48,6 +53,8 @@ public:
         t_.yaw = field_offset(tdb, t_.twirler, "<Yaw>k__BackingField");
         t_.rotation = field_offset(tdb, t_.root, "<CameraRotation>k__BackingField");
         t_.open_pause = field_offset(tdb, t_.player, "<IsOpenPause>k__BackingField");
+        t_.camera = field_offset(tdb, t_.camera_system, "<Camera>k__BackingField");
+        log("re: FOV: CameraSystem Camera +0x%x", t_.camera);
         t_.yaw_min = field_offset(tdb, t_.twirler, "<YawMin>k__BackingField");
         t_.yaw_max = field_offset(tdb, t_.twirler, "<YawMax>k__BackingField");
         t_.pitch_min = field_offset(tdb, t_.twirler, "<PitchMin>k__BackingField");
@@ -68,6 +75,8 @@ public:
         return true;
     }
 
+    bool reports_fov() const override { return t_.camera >= 0; }
+
     // One view: the player's free look and aim (both twirler cameras of the player). Fixed, gimmick, event, inventory
     // and other cameras are left to the game.
     CameraFrame read() override {
@@ -76,6 +85,11 @@ public:
         f.in_game = s_.controller != 0;
         f.paused = s_.paused;
         f.free_look = s_.free_look();
+        if (s_.paused) unzoomed_.menu();
+        else if (f.free_look) unzoomed_.observe(s_.fov, GetTickCount64());
+        fov_reference_ = unzoomed_.value();
+        f.fov = without_widening(s_.fov, fov_reference_);
+        f.fov_reference = fov_reference_;
         f.target = s_.controller ? short_name(s_.controller) : "no camera";
         f.object = s_.object;
         f.system = mem::rdp(camera_system_slot_);
@@ -115,9 +129,10 @@ public:
     std::string status() const override {
         if (!s_.controller) return camera_system_slot_ ? "no camera" : "no CameraSystem";
         return std::format("camera={} ctl={} pause={} Pitch={:.3f} Yaw={:.3f} rot=({:.1f}, {:.1f}) limits pitch "
-                           "{:.3f}..{:.3f} yaw {:.3f}..{:.3f}",
+                           "{:.3f}..{:.3f} yaw {:.3f}..{:.3f} fov={:.1f}/{:.1f}",
                            short_name(s_.controller), int(s_.controllable), int(s_.paused), s_.raw_pitch, s_.raw_yaw,
-                           s_.rot_pitch, s_.rot_yaw, s_.pitch_min, s_.pitch_max, s_.yaw_min, s_.yaw_max);
+                           s_.rot_pitch, s_.rot_yaw, s_.pitch_min, s_.pitch_max, s_.yaw_min, s_.yaw_max,
+                           s_.fov, fov_reference_);
     }
 
 private:
@@ -128,6 +143,7 @@ private:
     struct Types {
         uint32_t camera_system = 0, twirler = 0, player = 0, sight = 0, root = 0;
         int32_t busy = -1;                                 // CameraSystem.<BusyCameraController>
+        int32_t camera = -1;                               // CameraSystem.<Camera>
         int32_t controllable = -1, pitch = -1, yaw = -1;   // TwirlerCameraControllerRoot
         int32_t rotation = -1;                             // CameraControllerRoot.<CameraRotation>, for the status line
         int32_t open_pause = -1;                           // PlayerCameraController.<IsOpenPause>, a ValueTrigger`1<bool>
@@ -144,6 +160,7 @@ private:
         float raw_pitch = 0, raw_yaw = 0;
         float yaw_min = 0, yaw_max = 0, pitch_min = 0, pitch_max = 0;  // the game's limits (pitch: DampingFloat.<Current>)
         double rot_yaw = 0, rot_pitch = 0;
+        double fov = 0;  // the rendered camera's (vertical, 0 = unknown)
         bool free_look() const { return player && controllable && !paused && fields; }
     };
 
@@ -157,6 +174,7 @@ private:
         s.controller = object_type(*tdb_, controller);
         if (!s.controller || base < 0) return s;
         s.object = controller;
+        if (t_.camera >= 0) s.fov = camera_fov(mem::rdp(system + system_base + t_.camera));
         s.fields = controller + base;
         s.player = is_a(*tdb_, s.controller, t_.player) || (t_.sight && is_a(*tdb_, s.controller, t_.sight));
         uint8_t flag = 0;
@@ -201,6 +219,8 @@ private:
     int32_t value_offset_ = -1;
     bool value_logged_ = false;
     Scene s_;
+    fov::UnzoomedFov unzoomed_;
+    double fov_reference_ = 0;  // the unzoomed FOV (0 = not seen yet)
 };
 
 }  // namespace

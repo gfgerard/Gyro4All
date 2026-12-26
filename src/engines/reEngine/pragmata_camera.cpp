@@ -9,10 +9,16 @@
 // tools/reEngine/camera_finder.lua: a write there turns the camera and stays). Pitch limits: _CameraAngleLimit's
 // _DefaultPitchLimit, a via.Range (start, size). Pause: app.PauseManager's _CurrentPauseTypes. Pitch the other way round
 // from RE7's, like RE Requiem's (user-verified: inverted with RE7's sign); yaw the same.
+// FOV (zoom compensation): the controller's _Camera (via.Camera, inherited from app.CameraControllerRoot); unzoomed is the one
+// it stays at the longest.
 #include "re_camera.hpp"
+#include "re_zoom.hpp"
 
 #include "log.hpp"
 #include "mem.hpp"
+#include "unzoomed_fov.hpp"
+
+#include <windows.h>
 
 #include <format>
 
@@ -40,6 +46,10 @@ public:
         t_.blenders = field_offset(tdb, t_.camera_system, "_CameraBlenders");
         t_.role = field_offset(tdb, blender, "_Role");
         t_.rotation = field_offset(tdb, root, "<CameraObjectRotation>k__BackingField");
+        t_.camera = field_offset(tdb, root, "_Camera");
+        t_.field_of_view = field_offset(tdb, t_.player, "FieldOfView");
+        log("re: FOV: CameraControllerRoot _Camera +0x%x, PlayerCameraController FieldOfView +0x%x", t_.camera,
+            t_.field_of_view);
         t_.angle_limit = field_offset(tdb, t_.player, "_CameraAngleLimit");
         t_.pitch_limit = angle_limit ? field_offset(tdb, angle_limit, "_DefaultPitchLimit") : -1;
         t_.pause_types = field_offset(tdb, t_.pause_manager, "_CurrentPauseTypes");
@@ -65,6 +75,8 @@ public:
         return true;
     }
 
+    bool reports_fov() const override { return t_.camera >= 0; }
+
     // One view: the player's own camera. Every other controller (events, gimmicks, fixed cameras, partner talks) is
     // left to the game.
     CameraFrame read() override {
@@ -73,6 +85,11 @@ public:
         f.in_game = s_.controller != 0;
         f.paused = s_.pause_types != 0;
         f.free_look = s_.rotation != 0;
+        if (f.paused) unzoomed_.menu();
+        else if (f.free_look) unzoomed_.observe(s_.fov, GetTickCount64());
+        fov_reference_ = unzoomed_.value();
+        f.fov = without_widening(s_.fov, fov_reference_);
+        f.fov_reference = fov_reference_;
         f.target = s_.controller ? short_name(s_.controller) : "no camera";
         f.view = s_.pause_types ? std::format("{} (paused, types 0x{:x})", f.target, s_.pause_types) : f.target;
         return f;
@@ -100,10 +117,12 @@ public:
         if (!s_.controller) return "no camera";
         double yaw = 0, pitch = 0;
         const bool known = s_.rotation && read_rotation(s_.rotation, yaw, pitch, kPitchSign);
-        return std::format("camera={} pause=0x{:x}{}", short_name(s_.controller), s_.pause_types,
+        return std::format("camera={} pause=0x{:x}{} fov={:.1f}/{:.1f} FieldOfView={:.1f}", short_name(s_.controller),
+                           s_.pause_types,
                            known ? std::format(" yaw={:.1f} pitch={:.1f} range={:.0f}..{:.0f}", yaw, pitch,
                                                s_.pitch_lower, s_.pitch_upper)
-                                 : std::string{});
+                                 : std::string{},
+                           s_.fov, fov_reference_, s_.game_fov);
     }
 
 private:
@@ -111,6 +130,7 @@ private:
         uint32_t camera_system = 0, pause_manager = 0, player = 0;
         int32_t blenders = -1, role = -1, busy = -1;  // CameraSystem, CameraBlender
         int32_t rotation = -1;                        // CameraControllerRoot
+        int32_t camera = -1, field_of_view = -1;      // CameraControllerRoot, PlayerCameraController
         int32_t angle_limit = -1, pitch_limit = -1;   // PlayerCameraController, its CameraAngleLimit
         int32_t pause_types = -1;                     // PauseManager
     };
@@ -120,6 +140,8 @@ private:
         uintptr_t rotation = 0;   // the player camera's <CameraObjectRotation> (0: not the player's own camera)
         double pitch_lower = -60, pitch_upper = 60;
         uint32_t pause_types = 0;
+        double fov = 0;      // the player camera's (vertical, 0 = unknown or not the player's own camera)
+        float game_fov = 0;  // FieldOfView, for the status line
     };
 
     // Field address of a managed object (its field base plus offset), 0 if unreadable.
@@ -146,6 +168,8 @@ private:
         s.controller = object_type(*tdb_, controller);
         if (!is_a(*tdb_, s.controller, t_.player)) return s;
         s.rotation = field(controller, t_.rotation);
+        s.fov = camera_fov(mem::rdp(field(controller, t_.camera)));
+        mem::rd(field(controller, t_.field_of_view), s.game_fov);
         const uintptr_t limit = mem::rdp(field(controller, t_.angle_limit));
         float range[2];  // via.Range: start, size
         if (limit && mem::rd(field(limit, t_.pitch_limit), range) && range[1] > 0) {
@@ -165,6 +189,8 @@ private:
     Types t_;
     uintptr_t camera_system_slot_ = 0, pause_manager_slot_ = 0;
     Scene s_;
+    fov::UnzoomedFov unzoomed_;
+    double fov_reference_ = 0;  // the unzoomed FOV (0 = not seen yet)
 };
 
 }  // namespace

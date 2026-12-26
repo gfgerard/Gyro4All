@@ -25,6 +25,7 @@
 #include <cctype>
 #include <cstdio>
 #include <format>
+#include <utility>
 
 namespace gyro4all::re {
 
@@ -284,7 +285,7 @@ public:
     void settings_changed() override { load_zoom_reference(); }
 
     // The unzoomed FOV for zoom compensation: [Gyro4All] ZoomReferenceFOV= (horizontal degrees) when set, else the
-    // camera model's own (RE Requiem; models without one report no FOV and compensation stays off).
+    // camera model's own (without its FOV fields it reports none and compensation stays off).
     void load_zoom_reference() {
         const double fov = fov::reference_setting();
         if (fov != zoom_reference_fov_)
@@ -293,8 +294,15 @@ public:
         zoom_reference_fov_ = fov;
     }
 
-    // Zoom compensation is offered for every RE game; it works where the camera model reports FOV (RE Requiem).
-    std::vector<ViewInfo> views() const override { return {{1, "Default", 0, true}}; }
+    // Zoom compensation is offered once the camera model is found, if it reports the FOV (Camera::reports_fov).
+    std::vector<ViewInfo> views() const override {
+        const Camera* camera = g_camera.load(std::memory_order_acquire);
+        return {{1, "Default", 0, camera && camera->reports_fov()}};
+    }
+    bool views_changed() override {
+        const Camera* camera = g_camera.load(std::memory_order_acquire);
+        return camera && camera->reports_fov() && !std::exchange(zoom_view_sent_, true);
+    }
 
     bool frame_source(FrameFn frame) override {
         g_frame = frame;
@@ -384,6 +392,7 @@ public:
 
 private:
     double zoom_reference_fov_ = 0, last_reference_ = 0;
+    bool zoom_view_sent_ = false;  // views_changed reported the zoom-capable view
 };
 
 }  // namespace

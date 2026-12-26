@@ -118,6 +118,7 @@ Key rules:
   - `host.cpp`: the per-frame logic: GyroLib, the gyro gate (focus, pause, cursor, view), XInput/native pad,
     zoom-compensation FOV reports, status line; calls the engine to read the scene and turn the view.
   - `fov.hpp`: the engine modules' shared vertical-FOV validation and horizontal-to-vertical conversion.
+  - `unzoomed_fov.hpp`: the unzoomed FOV learnt from play, for cameras that don't tell it; header-only, unit-tested.
   - `settings.cpp`: `Gyro4All.ini` (created with the defaults) and the profile's `[Gyro4All]` overrides.
   - `hooks.cpp`: import-table hooks (regular and delay-load) on the game modules (exe plus the game's own
     DLLs of modular builds, prefix from the engine); inline MinHook hooks for protected exes.

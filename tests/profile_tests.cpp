@@ -18,12 +18,13 @@
 #include "illusion_camera.hpp"
 #include "menu_chord.hpp"
 #include "menu_chord_filter.hpp"
+#include "re_zoom.hpp"
 #include "sensor_pacer.hpp"
 #include "stick_camera.hpp"
 #include "stick_fallback.hpp"
 #include "ue_profile.hpp"
 #include "ue_surface_turn.hpp"
-#include "ue_unzoomed_fov.hpp"
+#include "unzoomed_fov.hpp"
 #include "ue_process_event_match.hpp"
 #include "ue_update_rotation_match.hpp"
 #include "unity_aim.hpp"
@@ -2467,13 +2468,13 @@ void test_pacer_fixed_delay() {
 void test_unreal_unzoomed_fov() {
     std::puts("unreal: the unzoomed FOV is the one play stays at the longest");
     uint64_t now = 1000;
-    const auto hold = [&now](UnzoomedFov& u, double fov, uint64_t ms) {
+    const auto hold = [&now](fov::UnzoomedFov& u, double fov, uint64_t ms) {
         for (const uint64_t end = now + ms; now < end; now += 10) u.observe(fov, now);
     };
-    const auto blend = [&now](UnzoomedFov& u, double from, double to) {
+    const auto blend = [&now](fov::UnzoomedFov& u, double from, double to) {
         for (int i = 0; i <= 20; ++i, now += 10) u.observe(from + (to - from) * i / 20, now);
     };
-    UnzoomedFov u;
+    fov::UnzoomedFov u;
     hold(u, 90, 1000);
     CHECK(u.value() == 0);  // not yet
     hold(u, 90, 500);
@@ -2523,13 +2524,13 @@ void test_unreal_unzoomed_fov() {
     hold(u, 105, 300000);
     CHECK(u.value() == 105);
     // Started while aiming: the unzoomed one takes over soon.
-    UnzoomedFov aiming;
+    fov::UnzoomedFov aiming;
     hold(aiming, 60, 3000);
     CHECK(aiming.value() == 60);
     hold(aiming, 90, 12000);
     CHECK(aiming.value() == 90);
     // Never settled or not a FOV: nothing.
-    UnzoomedFov none;
+    fov::UnzoomedFov none;
     none.menu();
     for (int i = 0; i < 1000; ++i, now += 10) none.observe(60 + i % 40, now);
     hold(none, 0, 5000);
@@ -3393,7 +3394,25 @@ void run_trigger_trace_tests(int& checks, int& failed);
 void run_update_rotation_x86_tests(int& checks, int& failed);  // update_rotation_x86_tests.cpp
 void run_hooks_tests(int& checks, int& failed);  // hooks_tests.cpp
 
+// RE Engine zoom compensation (re_zoom.hpp).
+void test_re_zoom() {
+    using namespace gyro4all::re;
+    SettledFov settled;
+    CHECK(settled.update(68, 0, 250) == 0 && settled.update(68, 249, 250) == 0);  // not settled yet
+    CHECK(settled.update(68.005, 250, 250) == 68);  // settled after the hold
+    CHECK(settled.update(60, 260, 250) == 0 && settled.update(60, 500, 250) == 0);  // a change starts it again
+    CHECK(settled.update(0, 900, 250) == 0 && settled.update(60, 901, 250) == 0);  // another camera starts it again
+
+    // A wider view counts as unzoomed.
+    // A lens: RE4's scope at 41 degrees looks like 30, and an unreadable FOV stays unreadable.
+    CHECK(std::abs(through_lens(41, 1.39) - 30.1) < 0.1 && std::abs(through_lens(41, 1) - 41) < 1e-9);
+    CHECK(through_lens(0, 1.39) == 0);
+
+    CHECK(without_widening(70, 60) == 60 && without_widening(30, 60) == 30 && without_widening(70, 0) == 70);
+}
+
 int main() {
+    test_re_zoom();
     test_godot_match();
     test_make_utf16();
     test_menu_chord();

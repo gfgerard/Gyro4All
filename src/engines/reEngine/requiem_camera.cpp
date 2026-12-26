@@ -90,6 +90,8 @@ public:
         return true;
     }
 
+    bool reports_fov() const override { return true; }
+
     // One view: the player's own third- or first-person camera, and aiming (ADSCameraController). Every other
     // controller (events, gimmicks, fixed and detail-search cameras, photo mode) is left to the game.
     CameraFrame read() override {
@@ -178,9 +180,8 @@ private:
         const uintptr_t controller = main ? mem::rdp(field(main, t_.busy)) : 0;
         s.controller = object_type(*tdb_, controller);
         const bool tps = is_a(*tdb_, s.controller, t_.tps), fps = !tps && is_a(*tdb_, s.controller, t_.fps);
-        float fov = 0, request = 0;
-        const uintptr_t camera = main && t_.blender_camera >= 0 ? mem::rdp(field(main, t_.blender_camera)) : 0;
-        if (camera && mem::rd(camera + kCameraFov, fov) && fov > 1 && fov < 170) s.fov = fov;
+        float request = 0;
+        if (main && t_.blender_camera >= 0) s.fov = camera_fov(mem::rdp(field(main, t_.blender_camera)));
         // The unzoomed FOV of each player camera (third, first person): the widest _RequestFOV the camera has settled
         // at. _RequestFOV alone follows the zoom at times (25 for a few frames after the scope, 43 aiming); a loading
         // screen forgets it (a changed FOV option). Aiming (ADS) uses the player camera it came from.

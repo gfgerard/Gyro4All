@@ -27,10 +27,17 @@
 // _MiniComponent.DegLimit (app.mcCam_DynamicDegLimit) ._StaticPitchLimit (-70..45 in the demo). The gyro leaves the camera
 // to the game unless _CameraMode is NORMAL, <IsActiveLayer> is set and the lock-on camera (_MiniComponent.LockOn,
 // app.mcCam_CameraLockOn) isn't _IsActive: lock-on aims at the target and rewrites the turn.
+// FOV (zoom compensation), both games: the controller's CurrentParam.FOV (the camera after every addition). Unzoomed: in
+// MH Wilds the base FOV the game compares it with to slow its own stick (_Operator._Calculator._BaseFov), once the camera
+// has stood still at it; else, and in Onimusha, the one it stays at the longest.
 #include "re_camera.hpp"
+#include "re_zoom.hpp"
 
 #include "log.hpp"
 #include "mem.hpp"
+#include "unzoomed_fov.hpp"
+
+#include <windows.h>
 
 #include <algorithm>
 #include <cmath>
@@ -74,6 +81,13 @@ public:
         t_.attach_param = setting ? field_offset(tdb, setting, "<AttachParam>k__BackingField") : -1;
         t_.attach_deg = attach ? field_offset(tdb, attach, "_AttachDeg") : -1;
         t_.pitch_range = basic ? field_offset(tdb, basic, "_PitchDegreeRange") : -1;
+        t_.current_param = field_offset(tdb, t_.player, "CurrentParam");
+        t_.fov = field_offset(tdb, param, "FOV");
+        t_.player_operator = field_offset(tdb, t_.player, "_Operator");
+        t_.calculator = field_offset(tdb, find_type(tdb, "app", "cPlayerCameraOperator"), "_Calculator");
+        t_.base_fov = field_offset(tdb, find_type(tdb, "app", "cCameraOperateCalculator"), "_BaseFov");
+        log("re: FOV: CurrentParam +0x%x, cCameraParam FOV +0x%x; _Operator +0x%x, _Calculator +0x%x, _BaseFov +0x%x",
+            t_.current_param, t_.fov, t_.player_operator, t_.calculator, t_.base_fov);
         t_.pause_manager = find_type(tdb, "app", "PauseManager");
         t_.active_pause = t_.pause_manager ? field_offset(tdb, t_.pause_manager, "_ActivePause") : -1;
         const uint32_t bitset = find_type(tdb, "ace", "Bitset");
@@ -103,6 +117,8 @@ public:
         return true;
     }
 
+    bool reports_fov() const override { return t_.current_param >= 0 && t_.fov >= 0; }
+
     // One view: the player camera's free look, whatever its argument (on foot, mounted, climbing...). Event cameras
     // are left to the game.
     CameraFrame read() override {
@@ -111,6 +127,16 @@ public:
         f.in_game = s_.controller != 0;
         f.paused = s_.pause != 0;
         f.free_look = s_.rotation != 0 && !s_.event && (!onimusha() || player_camera());
+        if (f.paused) {
+            unzoomed_.menu();
+        } else if (f.free_look) {
+            const uint64_t now = GetTickCount64();
+            unzoomed_.observe(s_.fov, now);
+            if (s_.base_fov > 0 && std::abs(settled_.update(s_.fov, now, 250) - s_.base_fov) < 0.5) base_fov_seen_ = true;
+        }
+        fov_reference_ = base_fov_seen_ && s_.base_fov > 0 ? s_.base_fov : unzoomed_.value();
+        f.fov = without_widening(s_.fov, fov_reference_);
+        f.fov_reference = fov_reference_;
         f.target = s_.controller ? short_name(s_.argument_type) : "no camera";
         f.view = std::format("{}{}{}{}", f.target, s_.event ? " (event camera)" : "",
                              s_.pause ? std::format(" (paused, 0x{:x})", s_.pause) : std::string{},
@@ -172,6 +198,7 @@ public:
             out += std::format(" mode={} layer={} locked_on={}", s_.mode, s_.active_layer ? 1 : 0, s_.locked_on ? 1 : 0);
         if (s_.rotation)
             out += std::format(" rot=({:.1f}, {:.1f}) range={:.0f}..{:.0f}", s_.x, s_.y, s_.pitch_lower, s_.pitch_upper);
+        out += std::format(" fov={:.1f}/{:.1f} base={:.1f}", s_.fov, fov_reference_, s_.base_fov);
         return out;
     }
 
@@ -183,6 +210,9 @@ private:
         int32_t argument = -1, eye = -1, look = -1;  // cCameraParam
         int32_t attach_param = -1, attach_deg = -1;  // cAttachSetting, cAttachParam
         int32_t pitch_range = -1;                    // PlayerCameraBasicParam
+        int32_t current_param = -1, fov = -1;        // the controller's CurrentParam, cCameraParam
+        // PlayerCameraController, cPlayerCameraOperator, cCameraOperateCalculator (MH Wilds)
+        int32_t player_operator = -1, calculator = -1, base_fov = -1;
         int32_t active_pause = -1, bits = -1;        // PauseManager, ace.Bitset
         // Onimusha: CameraManager._InGameCameraOperator, cInGameCameraOperator._GameCamera; GameCameraController's
         // _CameraMode, <IsActiveLayer>, _BaseParamWorker (cCameraParamWorker._CurrentParam) and _MiniComponent (an
@@ -206,6 +236,7 @@ private:
         uintptr_t look_rotation = 0;  // the look-at attach setting's
         double x = 0, y = 0;          // pitch and yaw
         double pitch_lower = -80, pitch_upper = 80;
+        double fov = 0, base_fov = 0;  // CurrentParam.FOV, the calculator's _BaseFov (0 = unknown)
         bool event = false;
         uint32_t pause = 0;  // the first word of the active pause bits
         int32_t mode = -1;          // Onimusha: GameCameraController._CameraMode
@@ -304,6 +335,11 @@ private:
         return obj && base >= 0 && offset >= 0 ? obj + base + offset : 0;
     }
 
+    static double read_fov(uintptr_t address) {
+        float fov = 0;
+        return address && mem::rd(address, fov) && fov > 1 && fov < 170 ? fov : 0;
+    }
+
     // param.<attach setting>.<AttachParam>._AttachDeg.
     uintptr_t attach_deg(uintptr_t param, int32_t setting_offset) const {
         const uintptr_t setting = mem::rdp(field(param, setting_offset));
@@ -329,6 +365,9 @@ private:
             controller = mem::rdp(field(op, t_.game_camera));
         if (!is_a(*tdb_, object_type(*tdb_, controller), t_.player)) return s;
         s.controller = controller;
+        s.fov = read_fov(field(mem::rdp(field(controller, t_.current_param)), t_.fov));
+        s.base_fov = read_fov(
+            field(mem::rdp(field(mem::rdp(field(controller, t_.player_operator)), t_.calculator)), t_.base_fov));
         uintptr_t param = mem::rdp(field(controller, t_.base_param));
         if (onimusha()) {
             uint8_t flag = 0;
@@ -382,6 +421,10 @@ private:
     uintptr_t manager_slot_ = 0, pause_manager_slot_ = 0;
     Scene s_;
     double logged_lower_ = 0, logged_upper_ = 0;  // Onimusha: the pitch limit last logged
+    fov::UnzoomedFov unzoomed_;
+    SettledFov settled_;
+    bool base_fov_seen_ = false;  // MH Wilds: the camera has stood still at _BaseFov
+    double fov_reference_ = 0;    // the unzoomed FOV (0 = not seen yet)
 };
 
 }  // namespace

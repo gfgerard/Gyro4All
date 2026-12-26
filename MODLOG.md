@@ -80,7 +80,7 @@ or gyro to stick.
 
 - `re4_camera.cpp` reported no FOV, so *Adapt to Zoom* did nothing, yet the RE Engine module offered it for every game. It is now
   offered only where the camera model reports the FOV (`Camera::reports_fov`: RE4, RE Requiem), once the model is found.
-- **Aiming:** `MainCameraController._Camera` (`via.Camera`, vertical FOV at +0x38, as in RE Requiem). 68.03 on foot; `_FOV` (+0xB0) is equal.
+- **Aiming:** `MainCameraController._Camera` (`via.Camera`, FOV at +0x38, horizontal: see the correction below). 68.03 on foot; `_FOV` (+0xB0) is equal.
 - **Scope:** drawn by a second camera into a texture. `ScopeController.updateFov` (`exe+0x2064f90`) writes
   `_FOVMin + (_FOVMax - _FOVMin) * (1 - _ZoomRate)` to `_CameraRef` (+0xC0) +0x38. Weapon 4202: 25 to 41 degrees. The main camera's
   FOV says nothing about that zoom.
@@ -94,9 +94,18 @@ or gyro to stick.
 - The game slows its own stick in a scope (`getScopeSpeedCoefficient`, a table by weapon and `_CurrentZoomIndex`); the gyro writes
   `_Yaw`/`_Pitch` after that, so it never got it. The weapon sway (`WeaponHandShakeParam`, `updateHandShake`) is the game's own and is
   not changed.
-- The scale assumes that the scope's picture fills the screen's height; a smaller lens would need a lower `ZoomStrength`.
-- **In game** (DualSense, no Steam Input, log of a session): states 8 and 10 with the scope's camera at 41, 40 and 30 degrees against
+- **Correction 1:** the main camera's FOV is horizontal (`VerticalEnable` +0x40 off, aspect 1.778: 68.0 is 41.6 vertical); the active scope
+  camera's picture is square (aspect 1.0: 41 both ways). They were compared unconverted: too slow in a scope (x0.55, x0.33). An inactive scope
+  camera reads 90 degrees and aspect 1.778.
+- **Correction 2:** converted, the scope came out too fast (x0.985 at zoom 1, 41 degrees; x0.584 at zoom 2, 25 degrees), because the lens (1.04
+  screen heights across) bends the picture: r = m rho (1 - k rho^2), rho = tan(angle) / tan(FOV / 2), in lens radii. Fitted to 17 points marked by
+  hand in five captures (a far tower and a pole; one without aiming, two per zoom) with the camera poses read from memory (`via.GameObject` +0x20,
+  matrix +0x80): m 1.34 +- 0.05, k 0.19, 2.5 px of 2160 left over. At the crosshair the scope enlarges 1.39 times more than a picture filling
+  the screen's height (`kScopeLens`): x0.71 at zoom 1, x0.42 at zoom 2. An aim with the pistol is x0.65.
+- Only weapon 4202's scope was measured; another scope's lens may differ. SIFT matching doesn't work here (it locks onto the lens's fixed noise).
+- **In game, before the correction** (DualSense, no Steam Input, log of a session): states 8 and 10 with the scope's camera at 41, 40 and 30 degrees against
   68, gyro x0.554, x0.539 and x0.397; an aim without a scope (state 6) at 47.5 degrees, x0.652. Jogging keeps 68 and x1.000.
+- **In game, after both corrections** (log of a session): the scope at 40 degrees counts as 29.3 against 41.6, gyro x0.690.
 
 ## 2026-12-25: Witchfire (UE 4.27 fork): zoom compensation stayed at x1.000
 

@@ -3,7 +3,8 @@
 // Additional permissions under GNU GPL version 3 section 7: see COPYING.md
 
 #pragma once
-// The unzoomed FOV learnt from play, for games that set the camera's FOV themselves (LockedFOV): DefaultFOV then says
+// The unzoomed FOV learnt from play, for games whose camera doesn't tell it (RE Engine models without an aiming flag) or
+// that set the camera's FOV themselves (Unreal's LockedFOV): DefaultFOV then says
 // nothing about their FOV option (Witchfire: 120 for an option of 90). It is the FOV the view stays at the longest: aiming
 // narrows it and sprinting widens it, both for a while. The option changes in a menu, and the old FOV then never comes back,
 // as it does after aiming or sprinting: when play after a menu settles on another FOV and never on the old one, that one
@@ -17,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-namespace gyro4all::unreal {
+namespace gyro4all::fov {
 
 class UnzoomedFov {
 public:
@@ -30,7 +31,7 @@ public:
     static constexpr double kMenuMs = 12000;       // after a menu: another FOV held this long, the old one not seen
     static constexpr double kKeepMs = 30000;       // the old one can still come back until the new one was held this long
 
-    // One frame of play (not paused, no menu, the camera on the player's pawn): the horizontal FOV on screen. Frames in
+    // One frame of play (not paused, no menu, the camera on the player's pawn): the FOV on screen (vertical or horizontal, always the same). Frames in
     // between that aren't play are simply not reported.
     void observe(double fov, uint64_t now_ms) {
         const uint64_t elapsed = now_ms - last_ms_;
@@ -68,7 +69,7 @@ public:
         since_menu_.clear();
     }
 
-    double value() const { return value_; }  // horizontal degrees, 0 = not known yet
+    double value() const { return value_; }  // degrees, 0 = not known yet
 
 private:
     static constexpr uint64_t kGapMs = 250;  // a longer gap between frames: a menu, a loading screen, a hitch
@@ -115,4 +116,4 @@ private:
     uint64_t since_ms_ = 0, last_ms_ = 0;
 };
 
-}  // namespace gyro4all::unreal
+}  // namespace gyro4all::fov

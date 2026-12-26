@@ -304,6 +304,27 @@ int32_t field_base(uintptr_t obj) {
     return info && mem::rd(info - 8, base) && base >= 0 && base < 0x10000 ? base : -1;
 }
 
+uintptr_t static_fields(const Tdb& tdb, uint32_t index) {
+    if (tdb.version != 71 || !index) return 0;
+    // The exe's data keeps a 0x38-byte record per type: a slot for its REType, the type index (+0x08), two vtables
+    // (+0x18, +0x20), its static fields (+0x28) and their size (+0x30).
+    constexpr uint8_t mask[4] = {0xFF, 0xFF, 0xFF, 0xFF};
+    uintptr_t found = 0;
+    for (const uintptr_t at : mem::find_pattern(mem::writable_sections(), reinterpret_cast<const uint8_t*>(&index), mask,
+                                                sizeof(index))) {
+        const uintptr_t record = at - 8;
+        uint32_t size = 0;
+        if (record % 8 || !mem::in_module(mem::rdp(record)) || !mem::in_module(mem::rdp(record + 0x18)) ||
+            !mem::in_module(mem::rdp(record + 0x20)) || !mem::rd(record + 0x30, size) || !size)
+            continue;
+        const uintptr_t fields = mem::rdp(record + 0x28, 1);
+        if (!mem::in_module(fields)) continue;
+        if (found && found != fields) return 0;  // ambiguous
+        found = fields;
+    }
+    return found;
+}
+
 std::vector<uintptr_t> singleton_slots() {
     std::vector<uintptr_t> out;
     const auto exe = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));

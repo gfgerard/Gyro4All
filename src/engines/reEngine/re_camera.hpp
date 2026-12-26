@@ -40,6 +40,8 @@ public:
     // Attach thread, after resolve: its singletons, from the exe's static singleton slots (they are filled during the
     // game's startup: may be called again until it returns true).
     virtual bool find_singletons(const std::vector<uintptr_t>& slots) = 0;
+    // Whether read() fills CameraFrame's FOVs: Adapt to Zoom is offered only then.
+    virtual bool reports_fov() const { return false; }
     // Game thread, once per frame.
     virtual CameraFrame read() = 0;
     // Game thread, before turn: trims the turn to what the camera can still take (its pitch limit), Engine::limit_turn.
@@ -69,10 +71,15 @@ constexpr uintptr_t kGameObjectTransform = 0x18;  // via.GameObject -> its via.T
 constexpr uintptr_t kComponentOwner = 0x10;       // via.Component -> its via.GameObject
 constexpr uintptr_t kComponentNext = 0x18;        // via.Component -> the GameObject's next component
 constexpr uintptr_t kTransformRotation = 0x40;    // via.Transform -> its local rotation (via.Quaternion; RE Requiem)
-constexpr uintptr_t kCameraFov = 0x38;            // via.Camera -> its FOV (float degrees, vertical; RE Requiem)
+constexpr uintptr_t kCameraFov = 0x38;            // via.Camera -> its FOV (float degrees; checked live in RE Requiem
+                                                  // and RE4, the same in REFramework's headers of the others)
+constexpr uintptr_t kCameraVertical = 0x40;       // via.Camera -> its FOV is vertical (bool), else horizontal (REFramework)
+constexpr uintptr_t kCameraAspect = 0x44;         // via.Camera -> its aspect ratio (float; REFramework)
 constexpr uintptr_t kArrayCount = 0x1C;           // managed array: element count, elements from 0x20
 constexpr uintptr_t kArrayItems = 0x20;
 
+// A via.Camera's vertical FOV in degrees, 0 if unreadable.
+double camera_fov(uintptr_t camera);
 // The first component of the GameObject that is (or derives from) type, 0 if none.
 uintptr_t find_component(const Tdb& tdb, uintptr_t game_object, uint32_t type);
 // The type of one of the TDB's nested classes by full name (e.g. "app.PlayerCamera.MaximumOperatable"), 0 if absent.

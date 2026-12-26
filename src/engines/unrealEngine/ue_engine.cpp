@@ -7,7 +7,7 @@
 #include "camera_match.hpp"
 #include "engine.hpp"
 #include "fov.hpp"
-#include "ue_unzoomed_fov.hpp"
+#include "unzoomed_fov.hpp"
 #include "host.hpp"
 #include "log.hpp"
 #include "notice_text.hpp"
@@ -997,7 +997,7 @@ private:
     }
 
     double zoom_reference_fov_ = 0;
-    UnzoomedFov unzoomed_;
+    fov::UnzoomedFov unzoomed_;
     bool sets_fov_ = false;  // the game has set LockedFOV
     double told_unzoomed_ = 0;
 };

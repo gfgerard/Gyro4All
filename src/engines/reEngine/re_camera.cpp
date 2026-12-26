@@ -4,6 +4,7 @@
 
 #include "re_camera.hpp"
 
+#include "fov.hpp"
 #include "log.hpp"
 #include "mem.hpp"
 
@@ -33,6 +34,17 @@ Quat axis_angle(double x, double y, double z, double degrees) {
 }
 
 }  // namespace
+
+double camera_fov(uintptr_t camera) {
+    float fov = 0;
+    if (!camera || !mem::rd(camera + kCameraFov, fov) || !(fov > 1 && fov < 170)) return 0;
+    uint8_t vertical = 1;
+    float aspect = 0;
+    if (mem::rd(camera + kCameraVertical, vertical) && !vertical && mem::rd(camera + kCameraAspect, aspect) &&
+        aspect > 0.5f && aspect < 8)
+        return fov::vertical_from_horizontal(fov, aspect);
+    return fov;
+}
 
 uintptr_t find_component(const Tdb& tdb, uintptr_t game_object, uint32_t type) {
     const uintptr_t transform = game_object ? mem::rdp(game_object + kGameObjectTransform) : 0;

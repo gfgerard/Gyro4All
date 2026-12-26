@@ -61,6 +61,10 @@ uint32_t object_type(const Tdb& tdb, uintptr_t obj);
 // in RE7). -1 if unreadable.
 int32_t field_base(uintptr_t obj);
 
+// Where a type's static fields start (add their FieldDesc::offset), 0 if not found. Layout checked in TDB 71 only (RE4
+// remake). Attach thread: searches the exe's data.
+uintptr_t static_fields(const Tdb& tdb, uint32_t index);
+
 // The game's static singleton slots: the exe's code loads each with "lea reg, [slot]; mov rax, 1<<63" (REFramework
 // REGlobals). Each slot holds a pointer to a managed singleton (app.ObjectManager, app.GameManager...).
 std::vector<uintptr_t> singleton_slots();
