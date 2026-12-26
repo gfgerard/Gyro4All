@@ -1378,8 +1378,14 @@ bool has_accessor(HMODULE steam) {
 
 std::atomic<bool> g_faulted{false};  // an access violation in the game's Steam DLL: the reader reports nothing more
 
+// SteamAPI_Shutdown frees steamclient's DLL, and with it the object behind g_input, while the game's window can still pump
+// messages, so Gyro4All's frames still run. It sets the user to 0: checked right before every call. The __try isn't enough,
+// a game with its own vectored handler takes the access violation as a crash (Cyberpunk 2077, on closing).
+Handle_t g_user = nullptr;  // SteamAPI_GetHSteamUser: only reads a variable of the game's Steam DLL
+bool steam_up() { return !g_user || g_user() != 0; }
+
 int connected(uint64_t* all) {
-    if (g_faulted) return 0;
+    if (g_faulted || !steam_up()) return 0;
     __try {
         return g_connected(g_input, all);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -1389,7 +1395,7 @@ int connected(uint64_t* all) {
 }
 
 bool read_motion(uint64_t handle, MotionData* m) {
-    if (g_faulted) return false;
+    if (g_faulted || !steam_up()) return false;
     __try {
         *m = g_motion(g_input, handle);
         return true;
@@ -1661,7 +1667,7 @@ void hook_game_reads(ActionApi api, void* object, void* digital_flat, void* anal
 // One guarded call into the game's Steam DLL: an access violation turns the reader off instead of closing the game.
 template <class F>
 bool guarded(F&& call) {
-    if (g_faulted) return false;
+    if (g_faulted || !steam_up()) return false;
     t_ours = true;
     __try {
         call();
@@ -1839,6 +1845,8 @@ void bind_accessor(HMODULE steam) {
     const ULONGLONG now = GetTickCount64();
     if (now < next) return;
     next = now + 1000;
+    g_user = reinterpret_cast<Handle_t>(GetProcAddress(steam, "SteamAPI_GetHSteamUser"));
+    if (!steam_up()) return;
     g_connected = reinterpret_cast<Connected_t>(GetProcAddress(steam, "SteamAPI_ISteamInput_GetConnectedControllers"));
     g_motion = reinterpret_cast<Motion_t>(GetProcAddress(steam, "SteamAPI_ISteamInput_GetMotionData"));
     if (!g_connected || !g_motion) {
@@ -1970,6 +1978,14 @@ void* query_input(Handle_t user, FindInterface_t find) {
     }
 }
 
+// The game shut Steam down (it does on closing): the interface is gone. GyroLib's reader checks this itself.
+void drop_after_shutdown() {
+    if (!g_input || steam_up()) return;
+    g_input = nullptr;
+    g_pads_connected = 0;
+    log("gyro: the game shut Steam down: its Steam Input is no longer read");
+}
+
 // Null when the DLL has an accessor (GyroLib's own reader then) or lacks the old route.
 gl_steam* create(HMODULE steam) {
     if (has_accessor(steam)) return nullptr;
@@ -1978,6 +1994,7 @@ gl_steam* create(HMODULE steam) {
     g_connected = reinterpret_cast<Connected_t>(GetProcAddress(steam, "SteamAPI_ISteamInput_GetConnectedControllers"));
     g_motion = reinterpret_cast<Motion_t>(GetProcAddress(steam, "SteamAPI_ISteamInput_GetMotionData"));
     if (!user || !find || !g_connected || !g_motion) return nullptr;
+    g_user = user;
     log("gyro: the game's " G4A_STEAM_API " predates SDK 1.48; asking it for SteamInput001");
     g_input = query_input(user, find);
     log("gyro: SteamInput001 %s", g_input ? "found" : "not available");
@@ -2065,6 +2082,8 @@ void poll_steam(uint64_t now_ns) {
     // times between two (Horizon Zero Dawn: about 660 polls a second at 145 fps): every poll was a new sample to
     // GyroLib, and the turn came out ~4.7 times too large. Polled only when the first controller's data changed. GyroLib's
     // own reader (newer DLLs) too: DOOM: The Dark Ages turned ~4 times too far under Steam Input (~1040 polls a second).
+    legacy_steam::drop_after_shutdown();
+    if (legacy_steam::g_reader && !legacy_steam::g_input) return;
     if (g_steam) legacy_steam::bind_accessor(GetModuleHandleW(L"" G4A_STEAM_API));
     if ((legacy_steam::g_reader || g_steam) && !legacy_steam::new_steam_frame()) return;
     legacy_steam::g_now_ns = now_ns;

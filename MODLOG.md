@@ -3,6 +3,101 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-26: Calls into Steam Input after the game shut Steam down (Cyberpunk 2077 crash on closing)
+
+- `SteamAPI_Shutdown` (disassembled in a `steam_api64.dll` with `SteamAPI_SteamInput_v006`/`v007`) sets the HSteamUser to 0 and frees
+  steamclient's DLL. The flat functions (`SteamAPI_ISteamInput_GetConnectedControllers`: `mov rax,[rcx]; jmp [rax+30h]`) then read the vtable
+  of an interface that is gone. The game's window still pumps messages at that point, so Gyro4All's frames still run.
+- GyroLib's reader asks for the user and the interface again at each poll. Gyro4All's own `legacy_steam::g_input` (`new_steam_frame`, the old
+  Steamworks reader) was kept from the start. Its `__try` hides the access violation in most games, but Cyberpunk 2077's vectored
+  handler sees it first and takes it as a crash.
+- Fix (`host.cpp`): `SteamAPI_GetHSteamUser` is checked right before each of those calls (`steam_up`), and the interface is dropped once it is 0.
+  Log: `gyro: the game shut Steam down: its Steam Input is no longer read`.
+- Only copies that load `steam_api64.dll` are affected: the GOG one doesn't, and closes normally.
+- Likely but not proven: the slow mouse while the process hangs, from the game's own low-level mouse hook (`WH_MOUSE_LL`), whose thread
+  no longer answers during the crash report.
+- **In game, GTA IV** (x86, `SteamInput001`, logs of two sessions): before, `access violation in the game's steam_api.dll; reader off` 1.3 s
+  after the game closed its controllers on exit; now the new line instead, no access violation, and the process ends.
+- **Not tested in game:** the accessor route (`SteamAPI_SteamInput_v00N`) and Cyberpunk 2077 on Steam.
+
+## 2026-12-26: Resident Evil 7: the gyro turned the view with the inventory open
+
+- Cause: the inventory doesn't pause RE7 (`PlayerCamera.IsPause` stays 0) and the camera stays `MaximumOperatable`, so the model saw free look.
+- Fix (`re7_camera.cpp`, RE7 only): the frame counts as paused while `app.MenuManager` has a menu on `_MenuStack` (+0x40, `Stack`1._size`
+  +0x8), or `_CameraOperatableFlag` (+0x160, `app.MultiBoolFlag`) has entries in `_FalseIds` (+0x0, `Dictionary`2` `_count` +0x10 minus
+  `_freeCount` +0x18). The slot of `app.MenuManager` is looked for once a second until it exists. TDB 70's method pointers are empty in the
+  exe on disk, so what the game's `isOpenInventoryMenu` reads wasn't checked.
+- Log: `re: camera MaximumOperatable (type 0) (menus 1, camera blocks 1)`; the status line shows the same counts.
+- The others need no change, by their logs: RE2 `InventoryCameraController`, RE4 `InventoryCameraController` and pause bits, Requiem pause bits
+  0x2 and 0x20. RE3 shares RE2's model; Village uses the partial pause (entry of 2026-10-17).
+- **Verified in game** (log of a session): `app.MenuManager` slot `re7.exe+0x8FB16E0`; with a menu open 1 to 4 menus on the stack, camera blocks
+  1 or 0 depending on the menu; both 0 again on closing (the stack about 70 ms before the camera flag), and the gyro back on at once. A load
+  leaves 3 menus on the stack for 1 to 2 s after the player appears, so the gyro starts when they go.
+
+## 2026-12-26: RE Engine: zoom compensation in Resident Evil 2, 3, 7, Village, Pragmata, Monster Hunter Wilds and Onimusha
+
+- These models reported no FOV, so *Adapt to Zoom* did nothing in them. Class and field names from the type dumps of the camera work
+  (2026-10-15 to 11-10); the native FOV offset (`via.Camera` +0x38, vertical) is the same in REFramework's headers of TDB 70, 71, 81 and 83.
+- **RE7, RE8** (`app.PlayerCamera`): `Camera` (`via.Camera`; +0xa8 in RE7, +0x208 in RE8). Unzoomed: the FOV that stands still for 250 ms
+  in free look with `IsGunAim` / `<isGunAim>` off. The status line also shows `<CameraFov>` (+0x40), the game's own copy.
+- **RE2, RE3:** `CameraSystem.<Camera>` (+0x70 in RE2; RE3's by name, not seen in a dump). `PlayerCameraController.<NowKindType>` may tell an
+  aim (REFramework's note: 3 with a weapon up), its other values are unknown: not used.
+- **Pragmata:** the controller's `_Camera` (+0x40, from `CameraControllerRoot`). The status line also shows its `FieldOfView` (+0x1a4).
+- **MH Wilds, Onimusha:** the controller's `CurrentParam` (+0x28, `ace.cCameraParam`) `.FOV` (+0x4c). MH Wilds has the unzoomed one too, for its
+  own stick: `_Operator` (+0x1c0) -> `_Calculator` (+0x50) -> `_BaseFov` (+0x1c); used once the camera has stood still at it.
+- **Unzoomed FOV without an aiming flag** (RE2, RE3, Pragmata, Onimusha): the one held the longest, with the class Unreal already used for
+  `LockedFOV` games, moved to the core (`core/unzoomed_fov.hpp`, `fov::UnzoomedFov`). A view wider than the reference counts as unzoomed.
+- RE4's and RE7's "stands still" rule is now shared (`re_zoom.hpp`). `ZoomReferenceFOV` still overrides every reference.
+- **In game, RE7** (DualSense, no Steam Input, log of a session): 90.0 not aiming, 72.4 aiming with `IsGunAim` set, gyro x0.731; `<CameraFov>` is
+  equal to the camera's. After a load the FOV is 80 or 81 for 1 to 3 s, taken as the reference until it goes to 90; no effect on the gyro.
+- `via.Camera`'s FOV may be horizontal (`VerticalEnable` +0x40 off, aspect +0x44): `camera_fov` then converts it. The ratio, so the gyro's
+  scale, is the same either way; it matters for `ZoomReferenceFOV`. RE7's is horizontal, confirmed in game: `CameraFov` 90.0 with `fov=`
+  58.7, 80.0 with 50.5 (16:9).
+- **Not tested in game:** the other six. Each logs its fields at start (`re: FOV: ...`) and `fov=now/unzoomed` in the status line; an
+  offset of -1 means the game has no such field, and then the option isn't offered.
+
+## 2026-12-26: Resident Evil 4 remake: slow turns in a telescopic scope moved in jumps
+
+- **Symptom:** in a telescopic scope a slow, steady gyro turn moved the view in small jumps; an aim without a scope was smooth.
+- **Measured** (DualSense, no Steam Input, about 135 FPS; world matrices, `via.Transform` +0x80): the main camera and the body turned on
+  every frame, evenly (jitter 9-10 % of a step). The gun, which carries the scope's camera, was updated on 32-58 % of the frames: held
+  until the camera was about 0.2 degrees away, a jump, exactly 10 frames of following, held again. With the stick: 93-100 %.
+- **Cause:** `PlayerBehaviorTreeAction_MFSM_Wheel.updateWeaponPosition` (`exe+0x39c6320`). In a scope the gun is detached from the hands
+  (its parent transform is cleared) and put at a cached place, so that the idle animation doesn't shake the view. The place is
+  refreshed for `_ScopeActiveFrameThreshold` (10) frames when the hands' squared move passes `_ScopeMoveThreshold` (1e-6, 1 mm), the
+  squared stick input or `getGyroMagnitude` (the game's own gyro) reaches `_ScopeInputThreshold` (1e-4), or the aim assist acts. The
+  gyro writes `_Yaw`/`_Pitch`, which is none of these, so only the 1 mm counted.
+- **Fix** (`re4_camera.cpp`): `_ScopeInputThreshold` is 0 on the frames when the gyro turns in a scope, so the gun follows as with the
+  stick; its own value again after the first frame without a turn.
+- Static fields in TDB 71 (`static_fields`, `re_tdb.cpp`): the exe's `.data` has a 0x38-byte record per type: REType slot, type index
+  (+0x08), vtables (+0x18, +0x20), static fields (+0x28), their size (+0x30). One match for this type; block at `exe+0xd68fd28`.
+- **Dead ends:** Gyro4All's sensor pacing (even turns in a simulation down to 0.1 degrees/s), GyroLib's filters (all at 0),
+  `ScopeController._NullOffSetDamping` (a near-constant local offset), `updatePlayerYawPitchFollow` (jogging only), `_IsInputControl`
+  (read by the reticle, lights and AI, not by the gun), `WeaponHoldStanceAdjusterUnit._ControlRadThreshold` (the arms' pose).
+- **In game:** the threshold is found (`re4.exe+0xD68FD2C`) and slow turns through a scope no longer jump.
+
+## 2026-12-26: Resident Evil 4 remake: zoom compensation, telescopic scopes included
+
+- `re4_camera.cpp` reported no FOV, so *Adapt to Zoom* did nothing, yet the RE Engine module offered it for every game. It is now
+  offered only where the camera model reports the FOV (`Camera::reports_fov`: RE4, RE Requiem), once the model is found.
+- **Aiming:** `MainCameraController._Camera` (`via.Camera`, vertical FOV at +0x38, as in RE Requiem). 68.03 on foot; `_FOV` (+0xB0) is equal.
+- **Scope:** drawn by a second camera into a texture. `ScopeController.updateFov` (`exe+0x2064f90`) writes
+  `_FOVMin + (_FOVMax - _FOVMin) * (1 - _ZoomRate)` to `_CameraRef` (+0xC0) +0x38. Weapon 4202: 25 to 41 degrees. The main camera's
+  FOV says nothing about that zoom.
+- **Path to the scope:** `MainCameraController._TargetContext` -> `CharacterContext._HeadUpdater` (a `PlayerHeadUpdater`) ->
+  `<Equipment>` -> `Equipment.WeaponList` (`Dictionary<WeaponID, Arms>`: entries array at +0x18, count at +0x20, 24-byte entries: hash,
+  next, key, value) at `_EquipWeaponID` -> `Gun.<ScopeController>`. Used while `PlayerCameraController._IsViaScope` and
+  `ScopeController._IsActive` are both set.
+- **Unzoomed FOV:** the main camera's in the states Normal and BattleNormal (`_CurrentStateParam.State` 0 and 1) once it has stood
+  still for 250 ms. Not Jog (2): it widens the view to 75.6 degrees, which made the next aim slower (x0.47 instead of x0.54); wider
+  than the reference now counts as unzoomed. `CameraControllerRoot._DefaultCameraParam` is no use: 40 degrees whatever the view.
+- The game slows its own stick in a scope (`getScopeSpeedCoefficient`, a table by weapon and `_CurrentZoomIndex`); the gyro writes
+  `_Yaw`/`_Pitch` after that, so it never got it. The weapon sway (`WeaponHandShakeParam`, `updateHandShake`) is the game's own and is
+  not changed.
+- The scale assumes that the scope's picture fills the screen's height; a smaller lens would need a lower `ZoomStrength`.
+- **In game** (DualSense, no Steam Input, log of a session): states 8 and 10 with the scope's camera at 41, 40 and 30 degrees against
+  68, gyro x0.554, x0.539 and x0.397; an aim without a scope (state 6) at 47.5 degrees, x0.652. Jogging keeps 68 and x1.000.
+
 ## 2026-12-25: Witchfire (UE 4.27 fork): zoom compensation stayed at x1.000
 
 - Log in play: `field of view 88.5, unzoomed 88.5 (vertical degrees), gyro x1.000` in every status line: 120 horizontal, the
