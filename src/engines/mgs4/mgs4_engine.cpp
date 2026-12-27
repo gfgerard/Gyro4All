@@ -19,10 +19,16 @@
 // Each hook adds the gyro's turn to its camera's angles right before the game reads them. A camera whose function hasn't
 // run for kIdleMs isn't the view (not aiming, paused, a cutscene): the gyro waits. An aiming camera wins over the free one,
 // whose update keeps running under it.
+//
+// The game reads the pad's motion itself while a puppet doll holds someone: the player shakes the controller, and the gyro
+// must not shake the view with it (issue #219). Two functions run then: NPC_HUMAN_TLAProc_DamagePuppet's update (vtable
+// slot 2, living or dead targets, both dolls; its phase +0x20: 0 = caught, 1 = shaken, 2 and up = let go) and Screaming
+// Mantis's own shake reader, called only while she is held. hold_gyro() stops the gyro as long as one of them runs.
 #include "mgs4.hpp"
 
 #include "engine.hpp"
 #include "fov.hpp"
+#include "hooks.hpp"
 #include "log.hpp"
 #include "mem.hpp"
 #include "rtti.hpp"
@@ -79,6 +85,15 @@ Camera g_free{"free", ".?AVKSphericalCamera@@", 1,
 Engine::FrameFn g_frame = nullptr;                // the core's gyro frame (Engine::extra_frames)
 std::atomic<double> g_yaw{0}, g_pitch{0};         // the gyro's turn so far (radians: yaw left, pitch looking down)
 std::atomic<uintptr_t> g_pause{0};  // the game's pause flags (int; bits 2 and 4 stop the free camera's update), 0 = unknown
+
+// cmp dword [rdi+20h],2; jge; test byte [r13+74h],4: the update's own check of its phase
+constexpr const char* kPuppetCode = "83 7F 20 02 0F 8D ?? ?? ?? ?? 41 F6 45 74 04";
+constexpr uintptr_t kPuppetPhase = 0x20;
+// The start of Screaming Mantis's shake reader, up to its test of +0x5e14
+constexpr const char* kMantisCode =
+    "48 8B C4 55 41 56 48 8D 68 A1 48 81 EC B8 00 00 00 F3 0F 10 05 ?? ?? ?? ?? 45 33 F6 0F 2F 81 14 5E 00 00";
+Fn g_puppet_original = nullptr, g_mantis_original = nullptr;
+std::atomic<ULONGLONG> g_shake{0};  // when the game last read a shake for a doll
 
 // The camera's thread, right before the game reads the angles.
 void turn(Camera& c, void* self) {
@@ -152,6 +167,21 @@ uintptr_t hooked_free(void* self, void* a, void* b, void* d) {
     return g_free.original(self, a, b, d);
 }
 
+uintptr_t hooked_puppet(void* self, void* a, void* b, void* d) {
+    const uintptr_t over = g_puppet_original(self, a, b, d);  // bool: the action is over
+    uint32_t phase = 0;
+    if (!(over & 0xFF) && mem::rd(reinterpret_cast<uintptr_t>(self) + kPuppetPhase, phase) && phase < 2)
+        g_shake.store(GetTickCount64());
+    return over;
+}
+
+uintptr_t hooked_mantis(void* self, void* a, void* b, void* d) {
+    g_shake.store(GetTickCount64());
+    return g_mantis_original(self, a, b, d);
+}
+
+bool shaking() { return GetTickCount64() - g_shake.load() <= kIdleMs; }
+
 // The free camera's update starts with a call to a getter of the pause flags: mov eax,[rip+X]; ret.
 uintptr_t pause_flags(uintptr_t update) {
     int32_t rel = 0, rel2 = 0;
@@ -169,13 +199,18 @@ std::vector<uintptr_t> find(const char* pattern) {
                              mask.data(), bytes.size());
 }
 
+// Whether `code` is found in the first `within` bytes of the function: it is the known one.
+bool known(uintptr_t function, const char* code, uintptr_t within) {
+    for (const uintptr_t hit : find(code))
+        if (function && hit >= function && hit - function < within) return true;
+    return false;
+}
+
 // Patches the camera's vtable slot after checking the function is the known one.
 bool hook(Camera& c, const rtti::Image& im, void* replacement) {
     const uintptr_t vtable = rtti::primary_vtable(im, c.rtti_name);
     const uintptr_t function = vtable ? mem::rdp(vtable + c.slot * sizeof(uintptr_t), 1) : 0;
-    bool known = false;
-    for (const uintptr_t hit : find(c.code)) known |= function && hit >= function && hit - function < c.code_within;
-    if (!known) {
+    if (!known(function, c.code, c.code_within)) {
         log("mgs4: %s camera: %s (another build?): no gyro in it", c.label,
             vtable ? std::format("its code at {} isn't the known one", mem::module_offset(function)).c_str()
                    : "class not found");
@@ -189,6 +224,24 @@ bool hook(Camera& c, const rtti::Image& im, void* replacement) {
     log("mgs4: %s camera hooked (vtable %s, slot %d, %s)", c.label, mem::module_offset(vtable).c_str(), c.slot,
         mem::module_offset(function).c_str());
     return true;
+}
+
+// The two functions that read the pad's shake for a doll.
+void hook_shakes(const rtti::Image& im) {
+    constexpr int kUpdate = 2;
+    const uintptr_t vtable = rtti::primary_vtable(im, ".?AVNPC_HUMAN_TLAProc_DamagePuppet@@");
+    const uintptr_t update = vtable ? mem::rdp(vtable + kUpdate * sizeof(uintptr_t), 1) : 0;
+    bool puppet = known(update, kPuppetCode, 0x4a0);
+    if (puppet) {
+        g_puppet_original = reinterpret_cast<Fn>(update);  // before the patch: the game may call it at once
+        puppet = rtti::patch_slot(vtable, kUpdate, reinterpret_cast<void*>(&hooked_puppet)) != nullptr;
+    }
+    const std::vector<uintptr_t> reader = find(kMantisCode);
+    const bool mantis = reader.size() == 1 &&
+                        hooks::hook_function(reinterpret_cast<void*>(reader[0]), reinterpret_cast<void*>(&hooked_mantis),
+                                             reinterpret_cast<void**>(&g_mantis_original));
+    log("mgs4: gyro held while a doll is shaken: puppet action %s, Mantis %s", puppet ? "hooked" : "not found (another build?)",
+        mantis ? "hooked" : "not found (another build?)");
 }
 
 // The view's zoom: the camera manager (one of an array, stride 0x260, from a getter: movsxd rax,ecx; imul rcx,rax,260h;
@@ -238,6 +291,7 @@ public:
                 if (!g_pause.load()) log("mgs4: free camera: its pause flags not found: the gyro may turn it while paused");
             }
             hooked_ = tps || first || sphere;
+            if (hooked_) hook_shakes(im);
             manager_ = find_manager();
             if (manager_) log("mgs4: camera manager at %s: zoom from its projection scale", mem::module_offset(manager_).c_str());
             else log("mgs4: camera manager not found (another build?): no zoom compensation");
@@ -258,6 +312,10 @@ public:
             logged_ = active_;
             if (logs_ < 60 && ++logs_) log("mgs4: %s", scene().c_str());
         }
+        if (shaking() != shaking_) {
+            shaking_ = !shaking_;
+            if (shake_logs_ < 60 && ++shake_logs_) log("mgs4: doll shaken: gyro %s", shaking_ ? "held" : "back");
+        }
         f.target = scene();
         if (!active_) return f;
         f.in_game = true;
@@ -265,6 +323,8 @@ public:
         f.zoom_fov = zoom_fov(now);
         return f;
     }
+
+    bool hold_gyro() const override { return shaking_; }
 
     // Degrees, the gyro's senses: pitch up, yaw right. The totals: yaw left, pitch looking down (each camera's sense: turn()).
     bool apply(double pitch, double yaw) override {
@@ -279,7 +339,8 @@ public:
         if (!hooked_) return "view=default (MGS4: no camera hook, gyro as right stick)";
         if (!active_) return "view=none (" + scene() + ")";
         constexpr float kDeg = 180 / std::numbers::pi_v<float>;
-        return std::format("view=default {} yaw={:.1f} pitch={:.1f} flags={:#x} fov={:.1f} (unzoomed {:.1f})", scene(),
+        return std::format("view=default {}{} yaw={:.1f} pitch={:.1f} flags={:#x} fov={:.1f} (unzoomed {:.1f})", scene(),
+                           shaking_ ? " (gyro held: doll shaken)" : "",
                            active_->at_yaw.load() * kDeg, -active_->at_pitch.load() * kDeg, active_->flag_bits.load(),
                            horizontal_, unzoomed_);
     }
@@ -315,6 +376,8 @@ private:
     Camera* active_ = nullptr;
     Camera* logged_ = nullptr;
     int logs_ = 0;
+    bool shaking_ = false;  // the game reads the pad's shake for a doll (this frame)
+    int shake_logs_ = 0;
     uintptr_t manager_ = 0;      // the camera manager (0: not found)
     double horizontal_ = 0;      // the view's horizontal FOV now (degrees)
     double settling_ = 0;        // the free camera's FOV, unchanged since settling_since_
