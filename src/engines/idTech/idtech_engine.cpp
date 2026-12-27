@@ -147,6 +147,7 @@ std::atomic<bool> g_need_input{false};  // id Tech 5: the game thread's check re
 int64_t g_mg6_physics = 0xeb68;
 std::atomic<bool> g_ready{false};
 std::atomic<bool> g_scan_started{false};
+bool g_tech5_wob = false;    // detect(): Wolfenstein: The Old Blood: the input generator stands in for the player
 bool g_tech5_rage = false;   // detect(): RAGE (2011), id Tech 5 with its own offsets
 bool g_tech5_tew = false;    // detect(): The Evil Within, Tango's id Tech 5 with its own offsets
 bool g_tech5_tew2 = false;   // detect(): The Evil Within 2, the same engine with other offsets (g_tech5_tew is set too)
@@ -158,7 +159,7 @@ std::atomic<uintptr_t> g_heap_player{0};  // an idPlayer found in the heap by it
 std::atomic<bool> g_need_player{true};    // the game thread has no valid player: scan the heap for one
 
 bool Layout::complete() const {
-    if (mg6 || mg7) return g_input_angles >= 0;
+    if (mg6 || mg7 || g_tech5_wob) return g_input_angles >= 0;
     return physics >= 0 && view_angles >= 0 && current >= 0 && (delta_angles >= 0 || tech5);
 }
 
@@ -280,9 +281,10 @@ void find_heap_player() {
     static unsigned turn = 0;
     if (!player)
         if (const uintptr_t dlc = g_dlc_player_vtables[turn++ % 2]) scan(dlc);
-    static size_t last_valid = size_t(-1);
-    if (valid != last_valid) {
+    static size_t last_valid = size_t(-1), last_n = size_t(-1);
+    if (valid != last_valid || n != last_n) {
         last_valid = valid;
+        last_n = n;
         log("idtech: heap scan: %zu idPlayer vtables, %zu with a physicsObj (%.2f GB, %llu ms)", n, valid,
             double(bytes) / (1 << 30), GetTickCount64() - start);
     }
@@ -557,6 +559,15 @@ public:
         // DOOM 2016 and Eternal: base\gameresources.resources; The Dark Ages: base\common.resources; Indiana Jones and
         // the Great Circle (MachineGames' id Tech 7): base\gameresources_pc.resources.
         auto has = [&](const wchar_t* file) { return GetFileAttributesW((dir + file).c_str()) != INVALID_FILE_ATTRIBUTES; };
+        // Wolfenstein: The Old Blood: MachineGames' id Tech 5, like The New Order. Its install also has RAGE's marker
+// files, so it is told apart by its exe and takes The New Order's offsets.
+        const std::wstring exe_file = exe_path.substr(exe_path.find_last_of(L"\\/") + 1);
+        if (_wcsicmp(exe_file.c_str(), L"WolfOldBlood_x64.exe") == 0) {
+            g_tech5_rage = false;
+            g_tech5_files = true;
+            g_tech5_wob = true;
+            return true;
+        }
         // id Tech 5 (RAGE): base\gameresources.resources as DOOM's, so it is told apart first by base\streamed.resources
         // and the virtualtextures folder.
         g_tech5_rage = g_tech5_files = has(L"\\base\\streamed.resources") && has(L"\\virtualtextures");
@@ -617,9 +628,9 @@ public:
     // mouse, through the input command, still works there).
     bool apply(double pitch, double yaw) override {
         if (!player_) return false;
-        const uintptr_t physics = g_layout.mg6 || g_layout.mg7 ? player_ : physics_of(player_);
+        const uintptr_t physics = g_layout.mg6 || g_layout.mg7 || g_tech5_wob ? player_ : physics_of(player_);
         if (!physics) return false;
-        if (g_layout.tech5 && tech5_checked_ != player_) {
+        if (g_layout.tech5 && !g_tech5_wob && tech5_checked_ != player_) {
             const ULONGLONG now = GetTickCount64();
             if (now < tech5_next_check_) return false;
             tech5_next_check_ = now + 1000;
@@ -702,7 +713,7 @@ public:
         if (!g_layout.tech5 && !g_layout.mg6 && !g_layout.mg7) return false;
         Angles view;
         if (!player_ || !input_at() || !mem::guarded_copy(&view, input_at(), sizeof(float) * 2)) return false;
-        if (g_layout.tech5 && precise_ms() - game_time_changed_ > kTickMs) return false;
+        if (g_layout.tech5 && !g_tech5_wob && precise_ms() - game_time_changed_ > kTickMs) return false;
         pitch = -view.pitch;
         yaw = -view.yaw;
         camera = player_;
@@ -719,9 +730,9 @@ private:
     // The local player: the first idPlayer reachable from gameLocal.playerList. The list's layout isn't in the type
     // info (a template), so each of its 4 qwords is tried as the player itself and as an array of player pointers.
     void find_player() {
-        if (g_layout.mg7) {
+        if (g_layout.mg7 || g_tech5_wob) {
             // No player objects: the input generator stands in (static, so it stays; checked by its vtable).
-            const uintptr_t gen = input_at() - 0x9a8;
+            const uintptr_t gen = input_at() - (g_tech5_wob ? 0x10 : 0x9a8);
             const uintptr_t now = mem::rdp(gen) == g_cmdgen_vtable ? gen : 0;
             if (now != player_) {
                 player_ = now;
@@ -863,7 +874,7 @@ private:
         }
         uint64_t v = 0;
         const char* why = nullptr;
-        if (g_layout.tech7 || g_layout.tech5) {
+        if ((g_layout.tech7 || g_layout.tech5) && !g_tech5_wob) {
             // id Tech 7 (DOOM Eternal) has no idGameLocal: the player's own physics game time says whether the game
             // runs (id Tech 5: its input command, a new one every tick). Frozen for over kFrozenMs (it advances every
             // game tick, 60 Hz): paused (pause menu, map) or loading.
@@ -903,7 +914,7 @@ private:
             if (!why && g_tech5_tew && !g_tech5_tew2 && mem::rdp(player_) == g_player_vtable && mem::rd(player_ + 0x480, state) &&
                 state > 0)
                 why = "grabbed by an enemy (escape with the stick)";
-        } else if (g_layout.mg6 || g_layout.mg7) {
+        } else if (g_layout.mg6 || g_layout.mg7 || g_tech5_wob) {
             // No pause or menu signal mapped yet: the game pauses itself when it loses focus (the core's focus gate
             // covers that); its pause menu and cutscenes are still to find.
         } else if (!game) {
