@@ -3,6 +3,27 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-27: Metal Gear Solid 4: gyro held while a puppet doll is shaken (issue #219)
+
+- **Problem** (reported with a video and logs): once a Mantis or Sorrow doll holds someone, the game wants the controller shaken
+  and reads its motion itself; the aiming camera still runs, so the gyro shook the view too.
+- **Read from the running game's decrypted code** (read-only copy taken at start, exe build as on 2026-12-11; nothing here was
+  played). The pad array `exe+0x236771a0` (stride 0x2c) has the motion as four words at `+0x14..+0x1a` (0x200 = rest), filled
+  every frame in `exe+0x52dae0`; a history of it at `exe+0x23677310` (0x580 a pad, counts at `exe+0x23677300`).
+- **Who reads the motion**: `NPC_HUMAN_TLAProc_DamagePuppet` (vtable `exe+0x12f8bb0`; slot 1 start `exe+0x8d4790`, slot 2 update
+  `exe+0x8d4060`), a part (`+0x10`) of both `ENE_TLA_DamagePuppet` (living) and `CORP_TLA_DamagePuppet` (dead), whose updates
+  call it. Its phase `+0x20`: 0 caught (lifted), 1 shaken (`exe+0x8ccdc0` reads the motion), 2 and 3 let go; it returns true
+  when over. Screaming Mantis has her own: her action's state 0x2bd (`exe+0xb01c00`, a table in `.data`, no RTTI) calls
+  `exe+0xae6520` (nothing else does) and turns the shake into damage. Left alone: the player's pad copy (`PL_PLG_PAD`), a shake
+  detector that looks like the OctoCamo reset (`exe+0x62dd30`), two scene cameras with stage names around them (`exe+0xaaa0f0`,
+  `exe+0xff0700`), and `exe+0x384b10`, not identified.
+- **Dead end**: `PL_PLG_PUPPET_HAVEN` / `_FIRE` look right by name, but their states wait for face buttons (mask 0xf000).
+- **Module**: the puppet update hooked through its vtable, Mantis's reader inline; `hold_gyro()` while either ran in the last
+  150 ms. Log: `gyro held while a doll is shaken: puppet action hooked, Mantis hooked` at start, then `doll shaken: gyro held` /
+  `gyro back`.
+- **Not tested in game**: it builds and both code patterns match once in that copy. To check: each doll on a living soldier and
+  on a body, the Screaming Mantis fight, and that the gyro is back right after letting go.
+
 ## 2026-12-26: Calls into Steam Input after the game shut Steam down (Cyberpunk 2077 crash on closing)
 
 - `SteamAPI_Shutdown` (disassembled in a `steam_api64.dll` with `SteamAPI_SteamInput_v006`/`v007`) sets the HSteamUser to 0 and frees
