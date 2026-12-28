@@ -60,6 +60,10 @@ struct EngineFrame {
     // stick's position itself): apply() gets the yaw only (pitch 0), and the gyro's pitch goes to the game as
     // right-stick input (the stick fallback, blind, on that axis only).
     bool stick_pitch = false;
+    // The other way round: the engine turns the pitch itself but not the yaw this frame (RDR2's first-person camera while
+    // the game holds it to the body's heading): apply() gets the pitch only (yaw 0), and the gyro's yaw goes to the game
+    // as right-stick input (the stick fallback, blind, on that axis only).
+    bool stick_yaw = false;
     // Current and unzoomed reference FOV for GyroLib's zoom compensation. Both vertical degrees, same projection.
     // Empty or invalid values bypass compensation for this update; the engine converts any horizontal FOV itself.
     std::optional<ZoomFov> zoom_fov;

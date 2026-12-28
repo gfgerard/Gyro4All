@@ -238,6 +238,11 @@ struct Camera {
     uint32_t manager_generation = 0;
     bool operator==(const Camera&) const = default;
 };
+// The game moves a live camera to another address; its generation stays.
+inline bool same_camera(const Camera& a, const Camera& b) {
+    return a.generation == b.generation && a.mode == b.mode && a.manager == b.manager &&
+           a.manager_generation == b.manager_generation;
+}
 
 // Hands the gyro's turn to every camera the game updates, the same degrees to each. While one control blends into another
 // (aiming starts or ends) the game updates both and turns both with the stick: turning only the active one leaves the
@@ -254,13 +259,13 @@ public:
     Turn take(const Camera& camera, uint64_t now, uint64_t max_age, bool allowed) {
         Slot* slot = &slots_[0];
         for (Slot& s : slots_) {
-            if (s.camera == camera) {
+            if (same_camera(s.camera, camera)) {
                 slot = &s;
                 break;
             }
             if (s.updated < slot->updated) slot = &s;
         }
-        const bool known = slot->camera == camera && now - slot->updated <= max_age;
+        const bool known = same_camera(slot->camera, camera) && now - slot->updated <= max_age;
         const Turn turn = known && allowed ? Turn{total_.pitch - slot->had.pitch, total_.yaw - slot->had.yaw} : Turn{};
         *slot = {camera, total_, now};
         return turn;
@@ -286,6 +291,15 @@ bool game_holds_view(const Camera& camera, const Layout& layout, const Read& rea
     return camera.mode == Mode::aim && layout.zoom_kind && read(camera.object + layout.zoom_kind, kind) &&
            kind == layout.hint_kind &&
            (!layout.stick_ignored || (read(camera.object + layout.stick_ignored, ignored) && ignored != 0));
+}
+
+// Whether a turn made for one active camera goes on to the one active now: the same camera moved in memory, or the next
+// one (aiming starts or ends). Dropped at each such change, turning stopped for a frame.
+template <typename Read>
+bool turn_carries(const Camera& made_for, const Camera& active, const Layout& layout, const Read& read) {
+    return made_for.object && active.object && made_for.manager == active.manager &&
+           made_for.manager_generation == active.manager_generation &&
+           (same_camera(made_for, active) || !game_holds_view(active, layout, read));
 }
 
 struct Point2 { float x, y; };

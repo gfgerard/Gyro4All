@@ -2447,8 +2447,11 @@ void frame() {
                 "can't turn it");
             notify::show(notice::text<notice::Id::NoCameraNoFallback>(), 10);
         }
-    } else if (f.no_camera || f.stick_pitch) {
-        g_stick_fallback.frame_blind(turning && host.focused && !f.paused && !neutral, now_ns);
+    } else if (f.no_camera || f.stick_pitch || f.stick_yaw) {
+        g_stick_fallback.frame_blind(turning && host.focused && !f.paused && !neutral, now_ns,
+                                     f.stick_yaw && !f.no_camera ? "the engine writes the pitch, the yaw goes to the stick "
+                                                                   "(blind: no angles to learn from)"
+                                                                 : nullptr);
     } else {
         double view_pitch = 0, view_yaw = 0;
         uintptr_t camera = 0;
@@ -2500,6 +2503,15 @@ void frame() {
             gyro_deg = std::abs(turn_yaw);
         }
         if (gyro_pitch != 0) g_stick_fallback.turn(gyro_pitch, 0, false);
+    } else if (turning && f.stick_yaw && !f.no_camera && (turn_yaw != 0 || turn_pitch != 0)) {
+        // Pitch written by the engine, the gyro's yaw to the blind stick fallback (EngineFrame::stick_yaw).
+        const bool written = turn_pitch != 0 && g_engine->apply(turn_pitch, 0);
+        if (written) {
+            g_applied_this_frame = true;
+            g_applied_pitch += turn_pitch;
+            gyro_deg = std::abs(turn_pitch);
+        }
+        if (gyro_yaw != 0) g_stick_fallback.turn(0, gyro_yaw, false);
     } else if (turning && (turn_yaw != 0 || turn_pitch != 0)) {
         const bool direct = g_stick_fallback.direct();
         const bool written = direct && g_engine->apply(turn_pitch, turn_yaw);

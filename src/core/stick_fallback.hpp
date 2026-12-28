@@ -56,7 +56,7 @@ public:
     void frame(bool known, double pitch, double yaw, uintptr_t camera, bool player_stick, uint64_t now_ns, double game_yaw = 0);
     // Instead of frame() while the engine has no hook for the game's camera (EngineFrame::no_camera): the fallback runs
     // blind (on = in gameplay: focus, no pause or cursor, no panel; off otherwise).
-    void frame_blind(bool on, uint64_t now_ns);
+    void frame_blind(bool on, uint64_t now_ns, const char* why = nullptr);
     bool blind() const { return blind_; }
     // Whether this frame's turn goes to the camera (false while the fallback gives it to the stick, except probe frames).
     bool direct() const { return !on_ || probe_; }

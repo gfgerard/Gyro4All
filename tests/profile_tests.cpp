@@ -457,6 +457,10 @@ void test_naughty_dog() {
         ++reused.generation;
         ledger.add(0, 7);
         CHECK(ledger.take(reused, 1201, 200, true).yaw == 0);  // another camera in the same memory
+        auto moved = reused;
+        moved.object += 0x1380;
+        ledger.add(0, 9);
+        CHECK(ledger.take(moved, 1202, 200, true).yaw == 9);  // the same camera, moved in memory
         for (uint32_t i = 0; i < 20; ++i) ledger.take({0x70000 + i * 8, 1, Mode::free, 0x20000, 1}, 1300 + i, 100, true);
         ledger.add(0, 8);
         CHECK(ledger.take({0x70000 + 19 * 8, 1, Mode::free, 0x20000, 1}, 1330, 100, true).yaw == 8);
@@ -494,6 +498,13 @@ void test_naughty_dog() {
         memory[cam2 + L.zoom_kind] = L.hint_kind;
         memory[cam2 + L.stick_ignored] = 1;
         CHECK(game_holds_view(hint, L, read));
+        // The turn goes on to the next active camera or the same one moved, but never to one the game holds.
+        const Camera walking{cam1, 13, Mode::free, manager, 1};
+        CHECK(!turn_carries(walking, hint, L, read));
+        CHECK(turn_carries(hint, walking, L, read));
+        CHECK(turn_carries(walking, Camera{cam1 + 0x1380, 13, Mode::free, manager, 1}, L, read));
+        CHECK(!turn_carries({}, walking, L, read) && !turn_carries(walking, {}, L, read));
+        CHECK(!turn_carries(walking, Camera{cam1, 13, Mode::free, manager, 2}, L, read));
         memory[cam2 + L.stick_ignored] = 0;  // control given back, the camera still there
         CHECK(!game_holds_view(hint, L, read));
         memory[cam2 + L.stick_ignored] = 1;

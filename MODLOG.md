@@ -1039,6 +1039,12 @@ or gyro to stick.
   first camera update of each game frame asks the worker for the gyro frame and waits for it (4 ms at most), as the
   Foundation module does; Present and the timeout only run it while no camera updates. Log: `synced`, `late` (waits that
   ran out). Not tested in game.
+- Turns lost at camera changes (all four Naughty Dog games), found in the code: the gyro frame runs before the camera
+  update that shows a new active camera, so its turn was made for the previous one and dropped. That is one game frame
+  without turn each time aiming starts or ends, and also each time the active camera moves to another address (every few
+  frames in cover, above; once in the 10 s rope recording). Now a turn carries on to the next active camera of the same
+  manager, unless the game holds that one for a hint (`turn_carries`), and `TurnLedger` knows a camera by its generation,
+  not its address. How often it happened while aiming isn't measured. Not tested in game.
   Both original methods occupy vtable slot `+0x260`. Direct camera reads from the owner
   worker were intermittently inconsistent; moving the source snapshot to the native callback
   after its update resolved the missing gyro in both views. The owner queues integrated turns
@@ -8702,3 +8708,225 @@ hold turns the yaw).
     that changes with the object) and 69 (`+0x678`, array `+0x17E8`: 32 bytes, +0x10/+0x14 the camera's springing yaw and pitch) are there from the pick-up to the put-down (their cameras' transitions
     included) and never otherwise. 69 is used, as only two functions of the exe that use the Gameplay World test it; found by the code at `exe+0x1998E96`. Not recorded on a ledge.
   - Log: `gyro off: no gameplay view (target inspecting an object)`. Not tested in game yet.
+
+## 2026-12-27 RDR2: gyro off in the weapon/item wheel, satchel and log (recent events)
+- Found with `tools/camtrace/states.py --keys --state-key 7 --max-section 2048` (F6 is a game key in RDR2, so the state
+  key is now selectable), one run each for the wheel, the satchel and the log (recent events), then a marked check of every candidate
+  across wheel, satchel, log (recent events) and pause: all four states give the same values.
+- **Dead end**: `exe+0x3ec4654` (dword) was 1 in play and 0 in all four in that game session, but stayed 1 through every
+  opening in the next session. Gating on it turned the gyro off nowhere.
+- Used: `exe+0x3ea3088` (dword), 0 in play, 2 in all four in the search; in the next session a watcher saw it go 0 -> 2
+  or 0 -> 1 and back to 0 on closing. A marked check (wheel, satchel, log; then the log alone, three times) gave 2 each time, with `0x4d5f2643` in the
+  next dword (`exe+0x3ea308c`). The 1 lasts exactly 3 s with `0x332cfff3` there, at moments not marked as one of the
+  three: taken for the HUD shown on demand, not gated. The module gates the gyro while the value is 2 (`view_id` 0, log
+  line `wheel, satchel, log or pause open (2)`).
+- Other matches, not used: float `exe+0x4594420` (and `+0x459f7d0`) is a time scale, 1 in play, 0.1 in the three menus,
+  0.05 in pause, easing back over ~0.4 s (Dead Eye may slow it too); `exe+0x571a4c4` 1 -> 0, `exe+0x5716bcc` /
+  `+0x5bb8b4c` byte 3 0 -> 1, `exe+0x3eb33d8` byte 2 0 -> 1: in the next session only for some openings.
+- Not yet checked in play: Dead Eye, horse, cutscenes, aiming with this gate.
+
+## 2026-12-27 RDR2: the cover camera's recentring after gyro turns
+- In cover the active camera is its own class, vtable `exe+0x3399dc0` (now named "cover" in the diagnostics). A read-only
+  trace in cover showed the front springing back to the cover's direction (pitch to 0) about 0.5 s after each gyro turn,
+  with no undone-write report: the gyro's writes stay, the camera adds its own turn.
+- Cover camera fields, sampled at 40 Hz in cover: on entering it is "settled", `+0xc10` 0.0, `+0xc14` 1.0, `+0xb30` about
+  1.9. The first right-stick move sets 10.0 / 0.85 / 0.0, which stay for the rest of that cover, and the view no longer
+  recentres once the stick is released. The gyro's writes leave the settled values, so the recentring only showed in covers
+  where the stick wasn't touched.
+- Module: on a gyro turn with a settled cover camera, those three values are written as the stick leaves them (log line
+  `cover camera: the gyro's turn stops its recentring`). Not yet confirmed in play which of the three is needed.
+
+## 2026-12-27 RDR2: a "Weapon drawn" view
+- `states.py --keys --state-key 7` (F8 holstered, F7 drawn with R2, not aiming), then marked checks. With aiming as a
+  drawn state no candidate held. Without it (same weapon, four draws): `exe+0x3ea3118` 2 -> 3 and the next dword
+  `exe+0x3ea311c` `0xeeebd175` -> `0x457a6be5`, back on holstering; the same entries 0x90 apart as the menu state
+  (`exe+0x3ea3088` / `+0x308c`), whose id also showed at `+0x311c` while a menu was open. Copies at `exe+0x3ed0fb4` / `+0xfb8`.
+  `exe+0x4a2b8a8..8e4` 0 -> non-zero (pointers) while drawn.
+- Module: view 2 "Weapon drawn" (parent Default, so unchanged until set up) while `+0x311c` is `0x457a6be5` or the aim
+  camera (`exe+0x3399308`) is active; log line `weapon drawn / aimed / holstered`.
+- Not checked: other weapons (rifle, bow, throwables), first person, on horseback.
+- First play session: the menu gate held (8 openings, `(2)` each). The view followed every draw and holster, but around
+  aiming the id left the drawn value for 10-40 ms (holstered then drawn again within one or two frames); holstering now
+  needs 300 ms without it. A camera of vtable `exe+0x3399608` (unknown, FOV 58.4) showed once with a weapon.
+- Cover in that session: the cover camera came up once; no release was logged, and the diagnostics reported "keeps the
+  gyro's writes but the picture doesn't follow" (front -69.0 degrees, rendered 7.2 in 1 s).
+- **Dead end, removed**: the cover "release". In play it fired at each cover (3 times) and changed nothing the player
+  could see; the camera then undid the gyro's front writes 8 frames in a row (stick fallback started, camera yaw moving
+  "by itself"). The diagnostics name `+0xb30` a field that holds the view (heading in radians), so it is the settled
+  camera's heading, not a recentring timer: writing 0 there set the heading. Fields that changed kept -> undone:
+  `+0xc90`, `+0xc94`, `+0xc9c`, `+0xbf8` 0 -> 15, byte `+0x19` 0 -> 1. Still to find: what turns the cover camera's view
+  in both modes.
+- Firing from the hip (R2 held) turned the view back to Default for the whole shot animation. The region is a table of
+  12-byte entries `{index, state, id}` (`exe+0x3ea3084` is entry 6, the menus; `exe+0x3ea3114` entry 18, the weapon).
+  Entry 18's state: 2 holstered, 3 drawn, 4 while firing (id `0x4d5f2643` then, back to 3 / `0x457a6be5` after). The
+  view now takes state 3 or more (`exe+0x3ea3118`) instead of the drawn id.
+- Second play session (state >= 3): the view stayed "Weapon drawn" through the shots, and GyroLib kept the gyro on (its
+  suspends were the panel and menus). Still, the shots block the turn: "the camera keeps the gyro's writes but the
+  picture doesn't follow: third person turned -27.2 degrees, the rendered view -0.7, in 4906 ms". During hip fire the
+  rendered view doesn't come from the third-person camera's front.
+- Hip-fire trace (read-only, 5 marks): each shot from the hip switches the active camera to vtable `exe+0x3399608` (now
+  "hip fire" in the diagnostics) for about 0.75 s, blended from the third-person camera, then to a new third-person camera
+  object. The weapon state goes 3 -> 1 at the switch and stays 1 for about 2 s (until the next draw state 3, or 2 on
+  holstering). The view counted only 3 and more, so after each shot it fell back to Default for ~2 s. Now: drawn while the
+  state is neither 0 nor 2, or the aim or hip-fire camera is active.
+- Open: in the same trace, with state 3 on the third-person camera, the stored front swung about +-27 degrees with the gyro
+  while the heading taken from the rendered forward row (`exe+0x3ec0a60`) moved about +-5; not compared with the weapon
+  holstered yet.
+- Cover trace with nothing written by the module (100 Hz, 4 covers): in the settled mode (`+0xc10` 0) `+0xb30` follows
+  the stored front's heading (radians) through every gyro turn, and both go back to the cover's heading within ~0.4 s of
+  the turn (-12.7 -> 16 -> -12.7, -3 -> -28 -> -3, -155 -> -96 -> -155 degrees). After a right-stick move (`+0xc10` 10,
+  `+0xc14` 0.85, `+0xb30` 0) gyro and stick turns stay. One cover entered with `+0xb30` 0 and `+0xc10` 0 kept the gyro's
+  turns too (74 -> 133 -> 32 degrees, no return). `+0xbf8` 0 -> 15.0 and byte `+0x19` counting up from ~2 s after entry:
+  not the recentring.
+- Write test A (external script, `+0xb30` = 0 every 2 ms while `+0xc10` was 0, nothing else): in two covers the camera
+  then undid the gyro's front writes again and again (stick fallback on and off four times in 8 s). With `+0xb30` held
+  at 0 the settled camera doesn't take its heading from the stored front.
+- Reloading dropped the view to Default for ~2 s. A watcher of the whole table (entries from `exe+0x3ea303c`, 12 bytes
+  each) during marked reloads: entry 18 goes to state 2 with id `0x4d5f2643` while reloading, against 2 / `0xeeebd175`
+  holstered. Holstered is now state 2 with that id only. Other entries seen: 6 (menus) and 20 / 26 change with them.
+- WriteWatch (armed by the module on an undone-writes episode, 3 s): the camera class at that moment was the cover camera
+  (`exe+0x3399dc0`, switched in six times in the 10 s before) while the player was not in cover, so that class is not
+  only cover. Writers of its stored front (`cam+0x7b0`), each every frame: `exe+0x45bcb5`, `exe+0x45c1dc`, `exe+0x45c21b`
+  (the same update as the third-person camera; the last one builds the front from `cam+0x6c0` / `+0x6d0` / `+0x6e0`), plus
+  Gyro4All's own write. A watch on the front only shows that update: the recentring's source is upstream of it.
+- Set aside: the game also springs the cover camera back after right-stick turns at times, so the recentring is the
+  game's own cover behaviour, not something the gyro's writes cause. Next, if taken up again: read the decrypted update
+  code around `exe+0x45c1dc` from the running game's memory (the `.text` is encrypted on disk), upstream of the front's
+  write, for the recentring target.
+
+## 2026-12-27 RDR2: the pitch levels by itself while sprinting
+
+- Sprinting with the right stick idle, the third-person camera (`exe+0x339a6c0`) brings a gyro pitch back to level in
+  ~0.5-1 s (46 -> 10 degrees up, -60 -> 0 down); holding the stick up, the pitch stays at the sprint's top (~45 degrees).
+- Recorded the active camera at 100 Hz with marks (read-only): `+0x518` is the camera's pitch (radians), `+0x500` /
+  `+0x510` the pitch last pressed against a limit (0.733 up, -1.222 down). No timer, flag or weight in the camera's
+  first 0x1000 bytes separates the levelling frames from the rest: what starts it lives elsewhere.
+- Dead end: a right-stick touch of alternating sides (`stick_nudge_x`, nets no turn) each frame for 10 s after every
+  gyro turn in the third-person camera, at 0.15 and then 0.34 (past the 0.30 axial dead zone of the stick fallback's
+  saved model): the pitch still levels. Removed. The stick model is no guide to the game's dead zone anyway: it learns
+  only while the fallback drives the stick.
+- The binoculars set the menu state too (`exe+0x3ea3088` = 2 ~20 ms after their camera `exe+0x3399c08` comes in), so the
+  gate turned the gyro off there. Not a menu while the binocular camera is active.
+- Poker table (seated, first-person camera `exe+0x3396310`): the game undoes the gyro's frame writes, the stick fallback
+  takes over and the camera follows its stick (correlation 0.93 in 1714 frames).
+- The 8 detailed undone-writes dumps of one session (third person unless named):
+  - Bit `0x100` of `cam+0x8a8` (the camera's "asked" flags) is set in five of them and clear while the writes were kept:
+    cover (`0x2159` vs `0x2059`), two third-person episodes (`0x21d9` vs `0x20d9`), one right after aiming, and one with
+    a director request heading 0.873 / pitch -0.175 (the camera stood still: a look-at). The game then drives the view
+    toward `cam+0x864` / `+0x868` (asked heading / pitch, radians). Candidate fix, untested: turn those while the bit is set.
+  - Two with the bit clear: the pitch held (-8 degrees, and -26 at FOV 22.5 with `+0x1a0` 0->1, `+0xe4` 1->0, `+0x80`
+    53.1->22.5: another zoomed mode of the third-person class) while the gyro asked for +1.3..2.2 degrees a frame.
+  - One with the bit clear and gyro steps of ~0.1 degree while the camera turned by itself: likely a false verdict.
+- The detailed undone-writes dumps are now capped at 3 per camera class and session (was 8 in all): the third-person
+  camera used them up before the poker table's first-person episode.
+- Seated first-person camera (same class `exe+0x3396310`), recorded at 100 Hz while the right stick went to each stop
+  (read-only): `cam+0x9f8` / `+0x9fc` are the look offsets from the seat (radians: yaw +-0.785, pitch -1.06..0.52), and
+  the frame's heading and pitch follow them exactly (heading = seat heading + `+0x9f8`). `+0xac8` / `+0xacc` are a
+  clamped copy (`+0xacc` sat at -0.785 while the pitch moved): not the source. `+0x4f0..+0x4fc` (-1.187, 1.257, -1.047,
+  1.047) didn't change seated. Next: write test on `+0x9f8`.
+- Write test (seated, +10 degrees once, read 200 ms later): `+0x9f8` and `+0x9fc` are rewritten to their old values
+  and the view doesn't move: copies of the look offsets, not their source.
+- Read from the running game's memory (the `.text` is encrypted on disk): `+0x9f8` / `+0x9fc` are written at
+  `exe+0x45a9a2` from the finished frame (`cam+0x20`) minus the parent's heading/pitch (`+0xa00` / `+0xa04`): output.
+  The frame is built in the first-person camera's vtable slot `+0x138` (`exe+0x471aa0`, called from the camera
+  post-update `exe+0x454548`): yaw = base + `+0xac8` + `+0xdd0`, pitch = base + `+0xacc` + `+0xdd4` + `+0xa50`
+  (`exe+0x472f77..0x472fbe`). `+0xac8/+0xacc/+0xdd0/+0xdd4` are saved to `+0xa40..+0xa4c` (`exe+0x47261e`) and restored
+  (`exe+0x472a5c`) within the same update: they persist across frames. Next: write test on `+0xac8` / `+0xacc`.
+- The game stopped with ERR_GFX_STATE during this session. Before it, in order: the module's watch on `cam+0x30`
+  (151 threads, 3 s) and the manual watch on `cam+0x9f8` (154 threads, 10 s, 813 hits), both ended 20 s earlier; then
+  the window in the background (23:04:47) while an external script read the camera vtables and ~0x1700 bytes of `.text`
+  (`ReadProcessMemory`, read-only); camera updates stopped and the cursor showed at 23:05:00. No write to game memory in
+  that time. The error came while the game was in the background, when only the code reads ran: likely cause, not
+  proven (the anti-tamper may guard its decrypted pages). Don't read RDR2's `.text` from a running game.
+- Implemented, untested: a first-person camera whose frame writes are undone (stick fallback started) switches to
+  turning its look offsets `+0xac8` (heading, left positive) / `+0xacc` (pitch), clamped to +-0.785 / -0.785..0.524 as
+  seen seated; undone again (stood up in the same object) switches back to the frame; at most 6 switches per camera
+  object. The stick fallback's probe write ends the fallback once the offsets keep the turn.
+- Tested seated: the module switched to `+0xac8` / `+0xacc` but the stick fallback never ended (probe writes still
+  undone). A 12 s read-only trace seated: `+0xac8` / `+0xacc` (and their saved copies `+0xa40` / `+0xa44`) change only
+  with stick input (15% of frames against the view's 52%), follow the view's turn (frame-to-frame correlation 0.99 yaw,
+  0.90 pitch), range +-45 deg yaw. Write test (+10 deg each, seated, stick still): both back to the old value within
+  200 ms, the view didn't move: they are rewritten from a source outside the fields read so far, probably outside the
+  camera object (the ped's look or the seat). Implementation removed; the seated camera stays on the stick fallback.
+- Read-only trace of the 13 heap objects the seated camera points to (one level, 0x1000 bytes each): nothing there
+  follows the stick; `+0xac8` / `+0xacc` stay the best match. Write test on `+0xac8` / `+0xacc` together with
+  `+0xa40` / `+0xa44`: all back to the exact old value within 200 ms, the view didn't move. The value is kept somewhere
+  else (deeper objects or a global). Next: search writable memory for the value's exact bits at two stick positions.
+- Exact-bits search of writable memory for `+0xac8` / `+0xacc` at four stick positions: one more copy of each, in a
+  heap object with vtable `exe+0x337e330` (yaw at object `+0x30`, pitch at `+0x48`; constants 180, 90, 250, 1080, 190,
+  820 nearby). Write test: rewritten within 300 ms, the view didn't move. No stored copy of the angle is the source: the
+  game keeps the seated look in another form (a direction or orientation) and derives these angles from it. Seated
+  first person stays on the stick fallback (its model explains 93-100% of the camera's motion).
+
+### 2026-12-28 RDR2: first person on foot, the pitch levels while walking
+
+- Read-only trace (first-person camera, vtable `exe+0x3396310`, standing in camp, 100 s): standing, `+0xdc4` and
+  `+0x9fc` hold the view's pitch (`+0xac8`/`+0xacc`/`+0xa50`/`+0xdd4` stay 0). Walking after a gyro look up or down,
+  the pitch eases to about -2 deg in 0.5-1 s (59 deg to level in ~0.6 s, slow start then ~4 deg per frame). No camera
+  field (first 0x1000 bytes) toggles at the three onsets found: the trigger is outside the camera, like the
+  third-person sprint levelling. The module judges writes on yaw only, so the log shows nothing of it.
+- With the game's camera auto-center off (Settings > Camera) the pitch no longer levels while walking: it was the
+  game's own auto-center, which acts whenever the right stick is released. Walking in first person, though, the yaw
+  writes are undone in stretches (stick fallback on at 00:21:16, :24, :28, off again 1-4 s later, presumably when the
+  walk stops; the camera followed the right stick, correlation 0.94-0.98; learnt stick 170-200 deg/s, model fit
+  57-65%, against 368 deg/s standing). Standing, the body turns to take a first-person turn past its limit (the cut
+  carried by `cut_yaw`); walking, apparently not: the frame stays within the body's limit. Each start loses the 8
+  undone frames before the fallback takes over. Not traced yet: the body heading while walking.
+- Read-only trace walking in first person (camera plus the 11 heap objects it points to, 100 Hz, 30 s): the object at
+  `[cam+0x498]` holds a level heading at `+0x40`/`+0x50` and a position at `+0x130`/`+0x140` about 0.64 m from the
+  camera; its heading is the camera's of 1-2 frames before (|cam - it| median 1.2 deg, 99% under 27 deg, also standing).
+  At the fallback starts the camera stops dead for 6-8 frames with its heading equal to that one (difference 0.00-0.03
+  deg, t 29.39-29.49 for the 00:27:43 start): in those frames the game sets the camera to the body's heading, which
+  doesn't hold the gyro's last turns, so the writes are lost. Not found yet: what sets those frames, and whether that
+  heading is the ped's own (writable) or a copy.
+- Write test on `[cam+0x498]` rows `+0x40`/`+0x50` (+20 deg about the vertical): standing, back to the old heading
+  within 300 ms and neither camera nor body turned (5 of 5); walking, no consistent +20 deg in the camera (15 tries,
+  changes from -2 to +50 deg, as large as the gyro's own turns then). A copy of the body's heading, not the source.
+- Search of writable memory (thread stacks left out) for the body's heading at 8 standing headings: 20 floats (radians)
+  and 48 level directions survive. Write test (+20 deg, right row too where it forms a matrix): none turns the camera;
+  5 directions and 1 float keep a changed value for 250 ms (heap objects, not identified), the rest are rewritten.
+  Standing, the body follows the camera, so a write to the ped's own heading needn't move the camera: whether one of
+  those 6 is it can only show while walking, where the game sets the camera to the body.
+- Those 6 again (+20 deg each, standing, first person): camera and body copy unchanged at 0.25 s and 1 s. None turns
+  the body or the view; the walking losses stay on the stick fallback.
+- The same 6 while walking straight (4 rounds): camera and body copy unchanged (at most +0.2 deg). Dead end.
+- Implemented, untested: each first-person yaw write also turns the body copy `[cam+0x498]` rows `+0x40`/`+0x50` by the
+  same angle, so frames where the game sets the camera to it keep the gyro's turn. Diagnostic: `rage: the first-person
+  camera was set to the body's heading against the gyro's turn N frames in the last 10 s (longest run M)`.
+- Test of the body-copy turn: no effect (fallback still every 4-5 s walking; the lock counter, which needs the copy
+  reset too, saw 1-10 frames per 10 s). Removed. The undone dumps show the real mechanism: after each write the camera
+  moves 10-16% of the way to the written heading (-0.25 written, -0.04 moved; -13.5 written, -1.45 moved): walking,
+  the camera stays with the body and the body turns toward the written heading at its own pace. The writes aren't
+  undone, only slowed; the stick fallback judged them undone (less than half kept).
+- Implemented, untested: a first-person write followed 3-90% of the way (a clear turn, within 100 ms) is a slow
+  follow: the rest (`cut_yaw`) is carried whole (up to 120 deg, no 1.5 s limit, not dropped when the gyro reverses),
+  and `view_angles` reports camera heading + carried rest, so the stick fallback sees the write kept. Log once:
+  `rage: walking, the first-person camera follows the body, which turns toward the gyro's heading at its own pace`.
+- Test of the slow-follow carry: the fallback still started every 5 s. Its dumps: yaw frozen (83.03-83.07 while +0.2
+  to +1.2 deg was written, the pitch written meanwhile kept: 63 to 18 deg), or moving 0.06-0.09 deg per frame for 2-6
+  deg written: the body turns after the written heading slowly or not at all, while the game's stick turns it at ~320
+  deg/s (the fallback's learnt model explains 93%). Looking up and down while walking straight, the yaw hold started
+  the fallback for both axes, and the pitch lost range. Slow-follow carry removed.
+- Implemented, untested: `EngineFrame::stick_yaw` (core: the engine writes the pitch, the gyro's yaw goes to the blind
+  stick fallback; the mirror of `stick_pitch`). RDR2 sets it while the first-person camera is held to the body's
+  heading: entered when a cut write leaves the camera on the body copy's heading (`[cam+0x498]+0x50`, within 0.02 deg),
+  kept while the camera turns on that heading exactly, left 750 ms after the last such frame. Log: `rage: the game holds
+  the first-person camera to the body's heading (walking): its yaw goes to the stick ...`, then a count every 30 s.
+- Only inside the camp (forced slow walk there). Test of the hold detection: holds caught when the camera froze
+  (0.75-1.1 s each, about one per 10 s), but the plain fallback still started when the body turned part of the way
+  (camera +0.7..1.7 deg per frame for +1.5..3.6 written): the body copy is just the camera's heading of the frame
+  before, so "on the body copy" only catches a frozen camera. Changed: a hold is also a write that lost 30% or more of a
+  turn of 0.3 deg or more while walking (camera position, cam+0x50, moving faster than 0.5 m/s); 750 ms each.
+- Test of the partial-cut detection (camp, first person): holds caught about every 2.4 s (10 in 30 s), 750 ms each, so
+  the yaw went to the stick about a third of the time walking. One plain fallback of 15.7 s left: yaw frozen at the
+  camera's heading while 0.11-0.22 deg yaw writes (under the 0.3 threshold) went in, the pitch kept; the frozen-camera
+  check didn't catch it. Its dump: camera fields `+0xa14` 0->1 and `+0xe2c` 0x9->0x2b while undone, back when kept
+  again (director `+0x2a8` 0x100001->0x100000): candidates for the hold's own flag, not checked yet.
+- Diagnostic added: `rage: first-person fields +0xa14 ..., +0xe2c ...` when either changes in first person and at each
+  hold start/end (300 lines a session at most), to check them against the holds.
+- Dead end: neither field marks the hold. In the camp `+0xa14` stayed 0 and `+0xe2c` 9 (0/1 for a frame at times,
+  unrelated to the holds) through 11 holds in 30 s. Outside the camp (21 s walking in first person): no hold and no
+  fallback, so the detection doesn't fire there. The holds come every 2.4-2.6 s walking in the camp, like a step
+  cycle; their real length is unknown (each shows as 750 ms, the detection's own hold time).
+- Field logging removed. The hold time after the last sign of a hold is now 250 ms (was 750): less time on the
+  stick, more switches. Not tested in game.

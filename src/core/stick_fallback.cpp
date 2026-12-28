@@ -46,7 +46,7 @@ bool StickFallback::restore(const std::string& text) {
     return true;
 }
 
-void StickFallback::frame_blind(bool on, uint64_t now_ns) {
+void StickFallback::frame_blind(bool on, uint64_t now_ns, const char* why) {
     write_.valid = false;
     undone_run_ = 0;
     if (!on) {
@@ -57,7 +57,7 @@ void StickFallback::frame_blind(bool on, uint64_t now_ns) {
     if (!on_ || !blind_) {
         if (on_) stop("the engine lost its camera hook");
         blind_ = true;
-        start("no camera hook for this game, so blind (no angles to learn from)");
+        start(why ? why : "no camera hook for this game, so blind (no angles to learn from)");
     }
     dt_ = last_ns_ && now_ns > last_ns_ ? std::clamp(double(now_ns - last_ns_) * 1e-9, 0.002, 0.1) : 1.0 / 60;
     last_ns_ = now_ns;

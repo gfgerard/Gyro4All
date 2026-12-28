@@ -581,7 +581,8 @@ public:
         Turn turn{};
         {
             std::lock_guard lock(mutex_);
-            turn = turns_.take(camera, GetTickCount64(), kTurnFreshMs, eligible_camera_ == active);
+            turn = turns_.take(camera, GetTickCount64(), kTurnFreshMs,
+                                turn_carries(eligible_camera_, active, *g_layout, kRead));
         }
         if (turn.pitch == 0 && turn.yaw == 0) return;
         if (apply_on_camera(camera, active, turn)) ++written_;
@@ -671,7 +672,7 @@ private:
             // foreground PID and the owner's published eligibility without calling the Steam API.
             DWORD foreground_pid = 0;
             GetWindowThreadProcessId(GetForegroundWindow(), &foreground_pid);
-            return eligible_camera_ == active && foreground_pid == GetCurrentProcessId() &&
+            return turn_carries(eligible_camera_, active, *g_layout, kRead) && foreground_pid == GetCurrentProcessId() &&
                    !cursor_visible() && game_running(image_) &&
                    active_camera(image_, *g_layout, kRead) == active &&
                    updated_camera(image_, self, camera.mode, active) == camera;
