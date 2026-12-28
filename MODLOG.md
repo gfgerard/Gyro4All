@@ -1044,7 +1044,44 @@ or gyro to stick.
   without turn each time aiming starts or ends, and also each time the active camera moves to another address (every few
   frames in cover, above; once in the 10 s rope recording). Now a turn carries on to the next active camera of the same
   manager, unless the game holds that one for a hint (`turn_carries`), and `TurnLedger` knows a camera by its generation,
-  not its address. How often it happened while aiming isn't measured. Not tested in game.
+  not its address. Measured in Part I with 1.18.0 at 60 FPS (DualSense, no Steam Input): in nine 2 s stretches of steady
+  aiming with one camera, 17 of 1080 queued turns were never written (`queued` against `writes`, up to 5 in one stretch,
+  none in four of them), with `drops=0` because the ledger drops them uncounted. With the fix (1.19.0,
+  same setup): 0 of 3954 lost in 33 such stretches, and no 2 s stretch with aim changes wrote fewer turns than were queued
+  (1.18.0 had several). Not tested in Part II or UNCHARTED. Seen in the same session, not in the 1.18.0 one: 60 to 269
+  frames per 30 s "left to GyroLib's burst delivery" with a DualSense at 476 reports/s in as many arrivals, so
+  `SensorPacer` was off about 1 s at a time: one frame with a turn but no new report is enough (`kBurstHoldNs`). Which
+  frames have none isn't known.
+- Aiming starts with one turn missing (Part I; found with `MotionTrace=120` at 60 FPS, which now also writes
+  `Gyro4All\naughtydog-trace.csv`: each camera update's turn and angles). In 14 of 14 starts with the gyro turning, the new
+  zoom camera was updated first in its frame and took the strafe camera's direction from before that frame's turn, and
+  `TurnLedger` gave it none: the view lost that frame's turn (up to 8.6 degrees) while the strafe camera it blends from
+  kept it. Now a camera that is new in the first update after a turn gets that turn with its next one. In game (60 FPS,
+  DualSense USB, no Steam Input, same trace): 22 of 22 starts end where the strafe camera does, within 0.02 degrees.
+- Same trace: the controller's own reports (DualSense, USB) pause 26-30 ms about every 2.6-3.3 s, and 16-18 ms in a second
+  series of about 2.6 s (gaps in the sensor's own clock, so not in our reading). 14 frames in 120 s had no report;
+  `SensorPacer` turns the 0 / double turn into a dip and a rise of up to about 50% over two frames. The cause isn't
+  known. No frame was left unpaced in the trace; the "burst delivery" counts started after a later 30 s loading.
+- Jumps of up to 45 degrees in one frame, from `SensorPacer` (any game; Part I's second trace, 5 frames over 7 degrees off
+  GyroLib's own turn). GyroLib had latched its burst delivery with a USB DualSense (all 19 frames without a report still had
+  a turn; it stays latched until the source restarts), so an update's turn no longer belongs to the reports read in it.
+  Before a pause of the reports one update had a single report, 1.3 ms after the last, and a whole frame's turn (3.4
+  degrees): the pacer took it for ten times the speed. Now it never turns faster than 1.25 times GyroLib's fastest update
+  of the last 50 ms. Replaying both traces: 45.2 becomes 4.4 degrees and the RMS jitter 1.30 becomes 0.47 (GyroLib's own
+  0.29); the trace without the latch doesn't change. In game with the latch on (third trace, 60 FPS): at most
+  14.3 degrees in a frame, GyroLib's own turn passed on unpaced, where the old pacer replayed on the same input gives 85.6.
+  Why GyroLib latches with this pad isn't known: its test (`MotionDelivery::observe`) takes reports read in one update, all
+  stamped with the read time, for a burst.
+- Left after that (third trace): the pad's pauses of 26-30 ms came every 1.0 s for most of it (111 in 120 s, against 45 in
+  the second trace), with the PC's USB cooling software closed, so that isn't what causes them. Around them the turn still
+  drops and doubles: with the latch, GyroLib itself gave 14.3 degrees between frames of 6.5 and 7.2; pauses of up to 56 ms
+  gave 0.1, 8.5 and 0.9 degrees in a row.
+- Those pauses come from the wireless link of the pad used, not from the PC, the game or Gyro4All. The "USB DualSense" of
+  the Part I traces above is a DualSense behind an adapter that shows it as a USB one (054C:0CE6, about 495 reports/s
+  instead of 250, sequence byte always 0, extra interfaces MI_04 to MI_06 named "Kitsune Input ..."). Read straight from its
+  HID interface with the game closed, the pauses are the same: for about 24 ms the adapter repeats the last report every
+  4 ms (the sensor's clock stands still), then the new ones jump 13-15 ms each; USB never went over 4.1 ms without a report.
+  So GyroLib's burst delivery isn't plainly wrong with this pad. A DualSense on its cable (250 reports/s) wasn't measured.
   Both original methods occupy vtable slot `+0x260`. Direct camera reads from the owner
   worker were intermittently inconsistent; moving the source snapshot to the native callback
   after its update resolved the missing gyro in both views. The owner queues integrated turns

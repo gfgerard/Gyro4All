@@ -440,12 +440,13 @@ void test_naughty_dog() {
         const Camera aiming{0x60000, 14, Mode::aim, 0x20000, 1}, free_again{0x50000, 13, Mode::free, 0x20000, 1};
         TurnLedger ledger;
         ledger.add(1, 2);
-        CHECK(ledger.take(aiming, 1000, 100, true).yaw == 0);  // new: what was turned before isn't its own
+        CHECK(ledger.take(free_again, 900, 100, true).yaw == 0);
+        CHECK(ledger.take(aiming, 1000, 100, true).yaw == 0);  // new, after another camera had that turn: not its own
         ledger.add(3, 4);
         const Turn first = ledger.take(aiming, 1010, 100, true);
         CHECK(first.pitch == 3 && first.yaw == 4);
         CHECK(ledger.take(aiming, 1011, 100, true).yaw == 0);  // once
-        CHECK(ledger.take(free_again, 1012, 100, true).yaw == 0);
+        CHECK(ledger.take(free_again, 1012, 100, true).yaw == 0);  // new again (not updated for too long)
         ledger.add(0, 5);
         CHECK(ledger.take(free_again, 1020, 100, true).yaw == 5);
         CHECK(ledger.take(aiming, 1020, 100, true).yaw == 5);
@@ -460,10 +461,30 @@ void test_naughty_dog() {
         auto moved = reused;
         moved.object += 0x1380;
         ledger.add(0, 9);
-        CHECK(ledger.take(moved, 1202, 200, true).yaw == 9);  // the same camera, moved in memory
+        CHECK(ledger.take(moved, 1202, 200, true).yaw == 16);  // the same camera, moved in memory; with the turn it started without
         for (uint32_t i = 0; i < 20; ++i) ledger.take({0x70000 + i * 8, 1, Mode::free, 0x20000, 1}, 1300 + i, 100, true);
         ledger.add(0, 8);
         CHECK(ledger.take({0x70000 + 19 * 8, 1, Mode::free, 0x20000, 1}, 1330, 100, true).yaw == 8);
+
+        // Aiming starts: the new camera is updated first and takes the direction from before this frame's turn. It must
+        // end up as far as the camera it blends from, which had every turn.
+        TurnLedger start;
+        start.take(free_again, 2000, 100, true);
+        start.add(1, 6);
+        CHECK(start.take(free_again, 2016, 100, true).yaw == 6);
+        start.add(2, 8);
+        CHECK(start.take(aiming, 2033, 100, true).yaw == 0);
+        CHECK(start.take(free_again, 2033, 100, true).yaw == 8);
+        start.add(0, 9);
+        const Turn caught_up = start.take(aiming, 2050, 100, true);
+        CHECK(caught_up.yaw == 17 && caught_up.pitch == 2);
+        CHECK(start.take(free_again, 2050, 100, true).yaw == 9);
+        auto second = aiming;
+        second.generation += 5;
+        start.add(0, 3);
+        CHECK(start.take(second, 2066, 100, false).yaw == 0);  // new while held by the game: nothing kept
+        start.add(0, 4);
+        CHECK(start.take(second, 2083, 100, true).yaw == 4);
     }
 
     // Part I: the topmost active entry must win even if it is an unsupported camera.
@@ -2579,6 +2600,22 @@ void test_pacer_stall_at_once() {
     CHECK(r.worst(90, 6'300'000) < 0.06);
 }
 
+void test_pacer_spread_turn_no_jump() {
+    // GyroLib spreading bursts gives each update a whole frame's turn, however few reports came with it. The last report
+    // before a gap, 1.3 ms after the one before, made that a turn of 45 degrees (MODLOG, The Last of Us Part I).
+    PacerRun r;
+    r.rate = 200;
+    r.frames(100, 16'700'000);
+    const double each = 200 * 0.0167;
+    r.now += 16'700'000;
+    r.sensor += 1'300'000;
+    r.last_read_sensor = r.sensor;
+    r.pacer.sample(r.sensor, r.now - 13'000);
+    double pitch = 0, yaw = each;
+    r.pacer.frame(r.now, pitch, yaw);
+    CHECK(pitch == 0 && yaw > 0 && yaw < each * 1.6);
+}
+
 void test_pacer_fixed_delay() {
     SensorPacer::Settings s;
     s.delay_ns = 4'000'000;
@@ -3654,6 +3691,7 @@ int main() {
     test_pacer_reverse();
     test_pacer_burst_passthrough_and_off();
     test_pacer_stall_at_once();
+    test_pacer_spread_turn_no_jump();
     test_pacer_fixed_delay();
     test_zoom_scale();
     test_zoom_strength();

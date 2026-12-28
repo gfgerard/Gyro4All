@@ -15,6 +15,7 @@
 #include <limits>
 #include <numbers>
 #include <optional>
+#include <utility>
 
 namespace gyro4all::naughtyDog {
 
@@ -253,9 +254,12 @@ public:
     void add(double pitch, double yaw) {
         total_.pitch += pitch;
         total_.yaw += yaw;
+        fresh_ = {pitch, yaw};
     }
-    // The turn this camera hasn't had yet. None for a camera not updated in the last max_age (a new one starts in the
-    // view's current direction), nor when not allowed: that turn is dropped, never applied later.
+    // The turn this camera hasn't had yet. None for a camera not updated in the last max_age: a new one takes the view's
+    // direction in this very update. When it is the first camera updated since the last turn was added (the zoom camera as
+    // aiming starts), that direction doesn't have the turn yet: it gets it with its next one. None when not allowed: that
+    // turn is dropped, never applied later.
     Turn take(const Camera& camera, uint64_t now, uint64_t max_age, bool allowed) {
         Slot* slot = &slots_[0];
         for (Slot& s : slots_) {
@@ -265,9 +269,11 @@ public:
             }
             if (s.updated < slot->updated) slot = &s;
         }
+        const Turn fresh = std::exchange(fresh_, {});
         const bool known = same_camera(slot->camera, camera) && now - slot->updated <= max_age;
         const Turn turn = known && allowed ? Turn{total_.pitch - slot->had.pitch, total_.yaw - slot->had.yaw} : Turn{};
         *slot = {camera, total_, now};
+        if (!known && allowed) slot->had = {total_.pitch - fresh.pitch, total_.yaw - fresh.yaw};
         return turn;
     }
 
@@ -278,6 +284,7 @@ private:
         uint64_t updated = 0;
     };
     Turn total_{};
+    Turn fresh_{};  // the last turn added, until a camera is updated
     std::array<Slot, 8> slots_{};
 };
 
