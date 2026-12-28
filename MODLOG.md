@@ -1081,7 +1081,14 @@ or gyro to stick.
   instead of 250, sequence byte always 0, extra interfaces MI_04 to MI_06 named "Kitsune Input ..."). Read straight from its
   HID interface with the game closed, the pauses are the same: for about 24 ms the adapter repeats the last report every
   4 ms (the sensor's clock stands still), then the new ones jump 13-15 ms each; USB never went over 4.1 ms without a report.
-  So GyroLib's burst delivery isn't plainly wrong with this pad. A DualSense on its cable (250 reports/s) wasn't measured.
+  So GyroLib's burst delivery isn't plainly wrong with this pad. `tools/padgaps.py` (40 s each, waits over 16.7 ms for a new
+  reading, per minute): adapter at 500 Hz 24, at 1000 Hz 27 (765 new readings/s), the PC's own Bluetooth 309, the DualSense
+  on its cable 0 (250 readings/s, longest wait 4.3 ms).
+  After a firmware update of the adapter (500 Hz): 0 in two measurements (40 and 50 s), 497 readings/s, longest wait
+  14 ms; 22-23 waits of 12-14 ms per minute are left.
+  In game with it (Part I, fourth trace, 115 s): burst delivery never latched, no step over 2 degrees between paced frames
+  (GyroLib's raw turn has 9), RMS jitter 0.10 degrees against 0.48 in the third trace; 15 of 15 aim starts kept their turn.
+  The new zoom camera still gets its first frame's turn one frame late (0, then 4.32 degrees between turns of about 2).
   Both original methods occupy vtable slot `+0x260`. Direct camera reads from the owner
   worker were intermittently inconsistent; moving the source snapshot to the native callback
   after its update resolved the missing gyro in both views. The owner queues integrated turns
