@@ -17,6 +17,8 @@
 // id is 0, then three pointers. The mode keeps the view's pitch and heading as float radians, read and written by the
 // camera's update; adding to them turns the view (pitch: + up; heading: + left). The global, the
 // pointer offsets and the angle offsets are read from the game's code by signature, so other builds can match.
+// Aiming (the view "Aiming", e.g. for gyro only while aiming): a status bit of the same player, the one the game's script
+// function DsIsPlayerAimingWeapon tests (issue report, checked in the Epic exe, MODLOG 2026-12-28).
 //
 // Camera (Horizon Zero Dawn, MODLOG 2026-11-17): the local player's soldier, its ThirdPersonPlayerCameraComponent
 // (found by RTTI class wherever the run put it, or by its vtable), the component's orbit mode and that mode's rotation
@@ -102,6 +104,15 @@ constexpr const char* kModeGetter =
 // The rotation request's consumer: movzx ecx,[rbx+flags]; vmovss xmm3,[rax+pitch]; vmovss xmm4,[rax+heading]; test cl,20h.
 constexpr const char* kModeAngles = "0F B6 8B ?? ?? ?? ?? C5 FA 10 98 ?? ?? ?? ?? C5 FA 10 A0 ?? ?? ?? ?? F6 C1 20";
 
+// DsIsPlayerAimingWeapon: call player_state; ... mov ecx,[rip+none]; cmp [rax+other],ecx; je; mov dl,1; jmp;
+// test byte [rax],aim bit; je; movzx ecx,byte [rax+weapon]; cmp cl,...
+constexpr const char* kAimTest =
+    "E8 ?? ?? ?? ?? 48 85 C0 74 ?? 8B 0D ?? ?? ?? ?? 39 88 ?? ?? ?? ?? 74 ?? B2 01 EB ?? F6 00 ?? 74 ?? "
+    "0F B6 88 ?? ?? ?? ?? 80 F9";
+// player_state, what it calls: the local player (the global list, id 0) + the state's offset.
+constexpr const char* kPlayerState =
+    "48 83 EC 28 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 ?? 33 D2 E8 ?? ?? ?? ?? 48 85 C0 74 ?? 48 05 ?? ?? ?? ?? 48 83 C4 28 C3";
+
 struct Layout {
     uintptr_t players = 0;       // the global holding the player list
     uint32_t a = 0, b = 0, c = 0;  // player -> +a -> +b (-0x20) -> +c (-0x20) = the camera mode
@@ -154,8 +165,44 @@ bool find_layout(Layout& l) {
     return l.a && l.b && l.c && l.pitch && l.heading;
 }
 
-// The game's getter, with guarded reads: 0 while there is no player or camera mode (loading, front end).
-uintptr_t camera_mode(const Layout& l) {
+// The player's aiming state, as DsIsPlayerAimingWeapon reads it. `state` 0: not found.
+struct AimLayout {
+    uint32_t state = 0;   // player -> its status flags
+    uint8_t bit = 0;      // set in them while aiming
+    uint32_t weapon = 0;  // from the flags: the type of the item in hand (byte)
+    // From the flags: an id; the game's function also says aiming while it isn't `none`. Its meaning isn't known: logged only.
+    uint32_t other = 0, none = 0;
+};
+
+AimLayout find_aim(const Layout& l) {
+    const auto tests = find(kAimTest);
+    if (tests.size() != 1) {
+        log("decima: aiming test not found (%zu match(es)): no Aiming view", tests.size());
+        return {};
+    }
+    const uintptr_t t = tests[0], getter = t + 5 + at<int32_t>(t + 1);
+    std::vector<uint8_t> bytes, mask;
+    mem::parse_pattern(kPlayerState, bytes, mask);
+    bool same = getter + 11 + at<int32_t>(getter + 7) == l.players;
+    for (size_t i = 0; same && i < bytes.size(); ++i) same = (at<uint8_t>(getter + i) & mask[i]) == (bytes[i] & mask[i]);
+    AimLayout a;
+    a.state = at<uint32_t>(getter + 30);
+    a.bit = at<uint8_t>(t + 30);
+    a.weapon = at<uint32_t>(t + 36);
+    a.other = at<uint32_t>(t + 18);
+    a.none = at<uint32_t>(t + 16 + at<int32_t>(t + 12));
+    if (!same || !a.state || a.state > 0x10000 || !a.bit) {
+        log("decima: aiming test %s reads another player state (%s): no Aiming view", mem::module_offset(t).c_str(),
+            mem::module_offset(getter).c_str());
+        return {};
+    }
+    log("decima: aiming test %s (player +0x%x bit 0x%x, weapon type +0x%x, other id +0x%x, none 0x%x): view Aiming",
+        mem::module_offset(t).c_str(), a.state, a.bit, a.state + a.weapon, a.state + a.other, a.none);
+    return a;
+}
+
+// The local player as the game's getters find it (the one whose id is 0), with guarded reads; 0 while there is none.
+uintptr_t local_player(const Layout& l) {
     const uintptr_t list = mem::rdp(l.players);
     if (!list) return 0;
     const uintptr_t items = mem::rdp(list + 0x40);
@@ -167,6 +214,11 @@ uintptr_t camera_mode(const Layout& l) {
         int32_t id = -1;
         if (p && mem::rd(p + 0x88, id) && id == 0) player = p;
     }
+    return player;
+}
+
+// The game's camera mode getter from the local player on: 0 while there is no camera mode (loading, front end).
+uintptr_t camera_mode(const Layout& l, uintptr_t player) {
     if (!player) return 0;
     const uintptr_t x = mem::rdp(player + l.a);
     const uintptr_t y = x ? mem::rdp(x + l.b) : 0;
@@ -653,7 +705,12 @@ public:
     }
     void configure() override { load_zoom_reference(); }
     void settings_changed() override { load_zoom_reference(); }
-    std::vector<ViewInfo> views() const override { return {{1, "Default", 0, true}}; }
+    // Aiming: Death Stranding (DC) only, once its aiming test is found (the first frame).
+    std::vector<ViewInfo> views() const override {
+        if (aim_.state) return {{1, "Default", 0, true}, {kAimView, "Aiming", 1, true}};
+        return {{1, "Default", 0, true}};
+    }
+    bool views_changed() override { return std::exchange(views_changed_, false); }
 
     EngineFrame read_frame() override {
         EngineFrame f;
@@ -680,11 +737,16 @@ public:
                          : nixxes_ ? find_comp_angles(comp_angles_)
                                    : find_layout(layout_);
             if (nixxes_ && found_) stick_hooked_ = stick_touch::install();
+            if (!hzd_ && !nixxes_ && found_) {
+                aim_ = find_aim(layout_);
+                views_changed_ = aim_.state != 0;
+            }
         }
         if (hzd_) return read_hzd_frame();
         if (ds2_) return read_ds2_frame();
         if (nixxes_) return read_comp_frame();
-        mode_ = found_ ? camera_mode(layout_) : 0;
+        const uintptr_t player = found_ ? local_player(layout_) : 0;
+        mode_ = camera_mode(layout_, player);
         float pitch = 0, heading = 0;
         if (mode_ && (!mem::rd(mode_ + layout_.pitch, pitch) || !mem::rd(mode_ + layout_.heading, heading) ||
                       !std::isfinite(pitch) || !std::isfinite(heading) || std::fabs(pitch) > 3.2f))
@@ -695,12 +757,35 @@ public:
                            pitch / kRad, heading / kRad);
             else log("decima: no camera mode");
         }
+        aiming_ = mode_ && player_aiming(player);
         if (!mode_) return f;
         f.in_game = true;
-        f.view_id = 1;
+        f.view_id = aiming_ ? kAimView : 1;
+        f.base_view_id = 1;  // the same camera: the sensitivity profiles and manual zoom work while aiming too
         f.target = "camera mode";
         f.zoom_fov = zoom_fov(render_fov(mode_));
         return f;
+    }
+
+    // Death Stranding (DC): the player's aiming bit. Its changes are logged with the item in hand and the other id the
+    // game's own function looks at. Quiet reads: the crash reporter sees a guarded read's fault.
+    bool player_aiming(uintptr_t player) {
+        uint8_t flags = 0, weapon = 0;
+        uint32_t other = 0;
+        const uintptr_t state = player + aim_.state;
+        if (!aim_.state || !qrd(state, flags) || !qrd(state + aim_.weapon, weapon) || !qrd(state + aim_.other, other))
+            return false;
+        const bool aim = (flags & aim_.bit) != 0;
+        if ((aim != logged_aim_ || other != logged_other_ || weapon != logged_weapon_) && aim_logs_ < 500) {
+            ++aim_logs_;
+            logged_aim_ = aim;
+            logged_other_ = other;
+            logged_weapon_ = weapon;
+            log("decima: aiming %s: view %s (weapon type %u, other id 0x%x%s, flags 0x%02x)%s", aim ? "on" : "off",
+                aim ? "Aiming" : "Default", weapon, other, other == aim_.none ? " = none" : "", flags,
+                aim_logs_ == 500 ? "; further changes not logged" : "");
+        }
+        return aim;
     }
 
     // Horizon Zero Dawn: the camera component's horizontal FOV in degrees at +0xE8 (recorded live: 100 unzoomed, 85.7 with
@@ -747,7 +832,8 @@ public:
     bool sees_menus() const override { return false; }
     std::string status_scene() const override {
         if (!found_) return searched_ ? "view=none (camera code not found)" : "view=none";
-        return mode_ ? "view=default (camera mode " + mem::module_offset(mode_) + ")" : "view=none (no camera mode)";
+        if (!mode_) return "view=none (no camera mode)";
+        return (aiming_ ? "view=aiming (camera mode " : "view=default (camera mode ") + mem::module_offset(mode_) + ")";
     }
 
 private:
@@ -988,6 +1074,12 @@ private:
     uintptr_t fov_at_ = 0, fov_mode_ = 0;
     ULONGLONG next_fov_search_ = 0;
     Layout layout_;
+    static constexpr uint32_t kAimView = 2;
+    AimLayout aim_;
+    bool views_changed_ = false, aiming_ = false, logged_aim_ = false;
+    uint32_t logged_other_ = 0;
+    uint8_t logged_weapon_ = 0;
+    int aim_logs_ = 0;
     HzdLayout hzd_layout_;
     std::string logged_why_;
     CompAngles comp_angles_;

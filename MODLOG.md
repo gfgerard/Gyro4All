@@ -3,6 +3,22 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-28: Death Stranding Director's Cut: *Aiming* view
+
+- **Source** (issue report on `ds.exe`, Steam build 13300582; checked statically in the Epic `DeathStranding.exe`): the script function
+  `DsIsPlayerAimingWeapon` (Epic `exe+0x2ee1340`, bound to that name at `exe+0x2eac2d8`; its test at `exe+0x2ee13d5`, Steam `ds.exe+0x2EDE675`).
+  It calls `exe+0x28419e0` = the local player (the list `exe+0x7bc92f8`, id 0: the one `camera_mode` finds) `+ 0x2b0`, its status flags.
+- It returns true when `player+0x3c0` (u32) isn't `0x1fffff` (global `exe+0x4af30d0`), or when bit `0x10` of `player+0x2b0` is set and the
+  item type `player+0x3f8` (u8) isn't 12, 41 or 58. What `player+0x3c0` identifies isn't known.
+- **Module** (`decima_engine.cpp`, `find_aim`, `player_aiming`): view 2 *Aiming*, child of the default one, while the bit is set (the item
+  types the function leaves out included). The pattern matches once; `0x2b0` is read from the function it calls, whose player list must be
+  the camera's. Not found: no such view, the rest unchanged. `base_view_id` 1: sensitivity profiles and manual zoom work while aiming.
+- Not in Death Stranding 2 or the Horizon games.
+- Log: every change of the bit, the item type and `player+0x3c0`, to learn what the last one is and whether the bit stays on in menus,
+  cutscenes and vehicles.
+- Unit tests pass. **Works in game** (Epic). Controller, connection and Steam Input state not recorded.
+- Open (no log of the test to read): what `player+0x3c0` is, and the bit in menus, cutscenes and vehicles.
+
 ## 2026-12-27: Log of the camera writes a game undoes (all engines, Red Dead Redemption 2 in detail)
 
 - The line `stick fallback: the game undid the gyro's camera writes 8 frames in a row` didn't tell which camera it was, so neither how to turn
@@ -8974,3 +8990,19 @@ hold turns the yaw).
   cycle; their real length is unknown (each shows as 750 ms, the detection's own hold time).
 - Field logging removed. The hold time after the last sign of a hold is now 250 ms (was 750): less time on the
   stick, more switches. Not tested in game.
+- 2026-12-28 **Mass Effect: Andromeda: the vertical gyro stuck on fast movements (1.18.0, Steam build, Steam Controller).**
+  - Cause: the learned pitch sign flipped on upright cameras. A log of about 3 min has 90 relation changes, upright
+    pairs reading as inverted for 33 ms to 1.8 s at a time (one 8.5 s, one 51 s mostly out of focus); meanwhile the
+    gyro's pitch went in backwards. The score (input smoothed x0.8, correlated with the view's tilt) assumed a short
+    lag. Simulated at 30 Hz with a 100 ms spring and 2 updates of delay: a 4 Hz shake flips it 159 times in 10 s, a
+    5 Hz one leaves it inverted.
+  - Fix: `mea_pitch_sign.hpp` (header-only, `test_mea_pitch_sign`). Only a tilt held one way counts: its first 200 ms
+    are skipped (the view may still be on the movement before), then each 100 ms with 1 deg of input or more is a vote;
+    under 0.3 deg of view per degree of input is no vote (pitch limit). One vote sets a new pair, or one back after
+    1 s; three in a row change a settled one. Tested on lags of 0-100 ms spring plus 0-2 updates, 0.25-7 Hz, 3-20 deg,
+    upright and inverted. The scanner is learned after about 0.3 s of steady tilt. Built; not run in game.
+  - Lag, open: the odometer update runs on the game's input tick, not per rendered frame. The log's learning lines are
+    all multiples of 33.3 ms apart, and it counts 31-38 updates/s in play against 120 presents/s. So the gyro reaches
+    the camera at about 30 Hz, up to 33 ms late, plus the camera's own smoothing. Next: add the turn since the last
+    tick to the camera transform per rendered frame (candidate: `exe+0x14fb000`'s 6th argument, the transform
+    `exe+0x1516944` stores in the render view), as Battlefield 4's returned delta does.
