@@ -68,6 +68,16 @@ struct EngineFrame {
     float stick_nudge_x = 0;
 };
 
+// What the stick fallback found about the gyro's camera writes this frame (Engine::write_judged).
+enum class WriteVerdict {
+    None,
+    Kept,       // last frame's write lasted
+    Undone,     // the game put the camera back (also a probe write while the fallback runs)
+    Started,    // ... for the last of the writes in a row that start the stick fallback
+    KeptAgain,  // that fallback ended: the game keeps the writes again
+    Ended,      // that fallback ended otherwise (another camera, no readable view, a stick that turns nothing)
+};
+
 // View ids of the core's sensitivity profiles (ADS, ALT_ADS, OTHER): an engine must not give them to its own views.
 inline constexpr uint32_t kSensitivityViewIds[] = {1001, 1002, 1003};
 
@@ -188,6 +198,9 @@ public:
     // The yaw (degrees, right) in those angles that the game turned the view by itself since the last frame (its own
     // camera steering), where the engine can read it: without it, steering against the gyro looks like undone writes.
     virtual double game_yaw_turn() const { return 0; }
+    // Game thread, after view_angles and before apply, on each frame with a verdict on the gyro's writes (never None): for
+    // an engine to log what tells the camera or state that undoes them. Diagnostics only.
+    virtual void write_judged(WriteVerdict /*verdict*/) {}
     // The engine reports menus and pauses (EngineFrame in_game/paused/cursor/view_id). False: GyroLib's "menus only"
     // automatic calibration would never run, so the core makes it "any time".
     virtual bool sees_menus() const { return true; }

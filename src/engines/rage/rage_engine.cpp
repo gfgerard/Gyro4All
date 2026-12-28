@@ -20,6 +20,7 @@
 #include "fov.hpp"
 #include "log.hpp"
 #include "mem.hpp"
+#include "rdr2_diag.hpp"
 #include "settings.hpp"
 
 #include <windows.h>
@@ -45,6 +46,7 @@ struct CameraPose {
     float forward[3], position[3];
 };
 bool camera_pose(CameraPose& pose);
+void poll_diag();
 
 // One gyro frame right after each game camera update, so every update takes exactly one turn: on a free-running 4 ms
 // timer, 4 or 5 turns reached each 60 FPS update and the gyro's per-frame steps varied about 20% (the stick's 2%), seen
@@ -66,6 +68,7 @@ DWORD WINAPI frame_thread(void*) {
         if (timer && SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, INFINITE);
         else Sleep(1);
         QueryPerformanceCounter(&now);
+        poll_diag();
         CameraPose pose;
         bool run = false;
         if (camera_pose(pose) && memcmp(&pose, &seen, sizeof pose) != 0) {
@@ -92,6 +95,8 @@ constexpr double kPi = 3.14159265358979323846, kMaxPitch = 1.5;  // radians (86 
 // The rendered view's projection y scale, 1/tan(vertical FOV / 2), in a global render viewport copied every frame
 // (MODLOG 2026-11-03): 2.2024 (48.9 deg) on foot, easing to 3.1716 (35.0 deg) aiming a rifle without a scope.
 constexpr uintptr_t kProjectionY = 0x3ec0aa4;
+// The forward row of the rendered view, in the same viewport (its rows right, forward, up start at exe+0x3ec0a50).
+constexpr uintptr_t kRenderedForward = 0x3ec0a60;
 
 // The rendered vertical FOV in degrees, 0 if unreadable or implausible.
 // The offsets above are one RDR2 build's (1.0.1491.50; the Steam and Rockstar Games Launcher copies are the same):
@@ -159,6 +164,13 @@ bool zoom_camera(uintptr_t cam) {
 uintptr_t active_camera() {
     const uintptr_t d = director();
     return d ? mem::rdp(d + kActiveCamera) : 0;
+}
+
+// The log of the cameras that undo the gyro's writes. Frame thread only.
+Rdr2Diag g_diag({kRenderedForward, kBlendFromCamera, kFront, kFrame + 0x10});
+
+void poll_diag() {
+    if (const uintptr_t d = director()) g_diag.poll(d, mem::rdp(d + kActiveCamera));
 }
 
 // The active camera's frame forward row and position, which the game writes once per camera update.
@@ -285,7 +297,10 @@ public:
         return false;
     }
 
-    void configure() override { load_zoom_reference(); }
+    void configure() override {
+        load_zoom_reference();
+        Rdr2Diag::provide_watch();
+    }
     void settings_changed() override { load_zoom_reference(); }
 
     // The unzoomed FOV for zoom compensation: the generic [Gyro4All] ZoomReferenceFOV= (horizontal degrees, profile or
@@ -310,6 +325,7 @@ public:
         double h, p;
         bool front;
         const uintptr_t cam = active_camera();
+        g_diag.frame(director(), cam, vertical_fov());
         const bool camera = read_view(cam, h, p, front);
         if (camera != camera_)
             log("rage: gameplay camera %s", camera ? "found (gyro turns the camera)" : "gone (gyro as right stick)");
@@ -345,7 +361,9 @@ public:
                 "the next frames", std::abs(owed));
         }
         const double total = yaw + owed;
+        g_diag.before_write();
         const bool ok = turn_front(pitch, total);
+        if (ok) g_diag.after_write();
         remember_write(ok && fp ? cam : 0, total);
         return ok;
     }
@@ -375,6 +393,8 @@ public:
         camera = cam;  // the game makes a new camera object on each switch (on foot, aiming, binoculars, horse)
         return true;
     }
+
+    void write_judged(WriteVerdict verdict) override { g_diag.judged(verdict); }
 
     // The current and unzoomed reference FOV, both vertical degrees, for GyroLib's zoom compensation: the rendered FOV,
     // against ZoomReferenceFOV= (converted with the window's aspect) or else the FOV of the last camera that isn't a zoom

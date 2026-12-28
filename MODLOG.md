@@ -3,6 +3,29 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-27: Log of the camera writes a game undoes (all engines, Red Dead Redemption 2 in detail)
+
+- The line `stick fallback: the game undid the gyro's camera writes 8 frames in a row` didn't tell which camera it was, so neither how to turn
+  the gyro off there nor what to write instead. RDR2 (1.14.0 log): three fallbacks of 10 to 23 s in ten minutes, two of them outside the
+  aim, binoculars and first-person cameras, none with a known cause.
+- **Core** (`stick_fallback.cpp`): the 8 writes (before, written, found, the game's own turn), how far the yaw moved by itself, the scene, and at
+  the end whether the camera followed the right stick (|correlation| of the model's speed with the camera's, best of the lags 0 to 10 frames,
+  from 120 frames of deflection). First 8 starts of a session. `Engine::write_judged` gives an engine every verdict.
+- The correlation counts every usable frame, not the learner's: that one leaves out an axis "stopped at a limit", which is every frame of a
+  camera that never turns.
+- **RDR2** (`rdr2_diag.cpp`, `state_diff.hpp`), reads only: camera class and switches; yaw in the front `cam+0x7b0`, the frame `cam+0x30` and the
+  rendered view `exe+0x3ec0a60` before, right after and one update after each write; the director's requests (`+0xD90..+0xDA9`, their flags
+  polled every ms: the update takes them) and `cam+0x860..0x8a8`, `+0x828/+0x82c`; copies of the camera (0x1000 bytes) and the director (0xE00)
+  while writes last (every 500 ms), while undone (4, every 250 ms) and afterwards, compared for fields steady in each state and different
+  between them; fields that hold the view's direction or heading.
+- `WriteWatch=on`: `cam+7b0` (or `cam+30` for a camera without a front) watched for 3 s at the start, at most 4 times a session. The normal update
+  stores the front at `exe+0x45bcae`; another writer is what undoes it. `cam` is also a name for `WriteWatch=`.
+- Also logged: a camera whose front keeps the gyro's turn (10 degrees or more in a second) while the rendered view turns under a fifth of it.
+- Main suspect, not checked yet: a script's request to the director (`SET_GAMEPLAY_CAM_RELATIVE_HEADING` and the like).
+- RDR2 has no `PauseConditions=`: a class or flag found this way goes into `rage_engine.cpp`.
+- Unit tests for the core part and the comparison; `rdr2_diag.cpp` run against a simulated camera and director in memory. **Not tested in game.**
+- Next: the same for Unreal, with property names (`PauseConditions=` / `ActiveWhen=` candidates).
+
 ## 2026-12-26: Calls into Steam Input after the game shut Steam down (Cyberpunk 2077 crash on closing)
 
 - `SteamAPI_Shutdown` (disassembled in a `steam_api64.dll` with `SteamAPI_SteamInput_v006`/`v007`) sets the HSteamUser to 0 and frees

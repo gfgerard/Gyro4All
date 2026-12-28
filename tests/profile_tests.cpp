@@ -21,6 +21,7 @@
 #include "re_zoom.hpp"
 #include "sensor_pacer.hpp"
 #include "stick_camera.hpp"
+#include "state_diff.hpp"
 #include "stick_fallback.hpp"
 #include "ue_profile.hpp"
 #include "ue_surface_turn.hpp"
@@ -50,6 +51,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <format>
 #include <fstream>
 #include <sstream>
@@ -1999,6 +2001,122 @@ void test_stick_fallback_ends_when_writes_last_again() {
     CHECK(!s.fb.active());
 }
 
+// The verdicts the engine gets, the undone writes kept for the log, and whether the camera follows the stick.
+void test_stick_fallback_verdicts() {
+    StickSim s;
+    s.frame(0.1, 0.5);
+    CHECK(s.fb.take_verdict() == WriteVerdict::None);
+    s.frame(0.1, 0.5);
+    CHECK(s.fb.take_verdict() == WriteVerdict::Kept);
+    CHECK(s.fb.take_verdict() == WriteVerdict::None);
+    s.undoes = true;
+    s.frame(0.1, 0.5);  // judges the last write that lasted
+    CHECK(s.fb.take_verdict() == WriteVerdict::Kept);
+    const double yaw = s.yaw;
+    for (int i = 1; i < StickFallback::kUndoneFrames; ++i) {
+        s.frame(0.1, 0.5);
+        CHECK(s.fb.take_verdict() == WriteVerdict::Undone);
+    }
+    s.frame(0.1, 0.5);
+    CHECK(s.fb.active() && s.fb.take_verdict() == WriteVerdict::Started);
+    for (const auto& w : s.fb.undone_writes()) {
+        CHECK(w.yaw == yaw && w.found_yaw == yaw && w.gyro_yaw == 0.5 && w.gyro_pitch == 0.1);
+        CHECK(std::abs(w.ms - 1000.0 / 60) < 0.1);
+    }
+    CHECK(!s.fb.followed());
+    // Turns back and forth through the stick: a free camera follows it.
+    for (int i = 0; i < 200; ++i) s.frame(0, i % 20 < 10 ? 0.8 : -0.8);
+    CHECK(s.fb.active() && s.fb.followed().value_or(0) > 0.8);
+    s.undoes = false;
+    WriteVerdict last = WriteVerdict::None;
+    for (int i = 0; i < StickFallback::kProbeFrames && s.fb.active(); ++i) {
+        s.frame(0, 0.5);
+        last = s.fb.take_verdict();
+    }
+    CHECK(!s.fb.active() && last == WriteVerdict::KeptAgain);
+}
+
+void test_stick_fallback_verdict_another_camera() {
+    StickSim s;
+    s.undoes = true;
+    s.reads_stick = false;
+    s.noise = 0.01;  // it moves a little by itself, not by the stick
+    for (int i = 0; i <= StickFallback::kUndoneFrames; ++i) s.frame(0, 0.5);
+    CHECK(s.fb.take_verdict() == WriteVerdict::Started);
+    for (int i = 0; i < 400; ++i) s.frame(0, i % 20 < 10 ? 0.5 : -0.5);
+    CHECK(s.fb.active());
+    CHECK(s.fb.followed().value_or(1) < 0.3);
+    s.camera = 2;
+    s.frame(0, 0.5);
+    CHECK(!s.fb.active() && s.fb.take_verdict() == WriteVerdict::Ended);
+    // Forced on: no start or end of its own.
+    StickSim f = forced_sim();
+    for (int i = 0; i < 20; ++i) f.frame(0, 0.5);
+    f.camera = 2;
+    f.frame(0, 0.5);
+    CHECK(f.fb.take_verdict() != WriteVerdict::Ended && f.fb.take_verdict() != WriteVerdict::Started);
+}
+
+// ---- copies of a game object compared (engines/rage/state_diff.hpp).
+template <class T>
+void put(rage::Bytes& bytes, size_t at, T value) {
+    std::memcpy(bytes.data() + at, &value, sizeof value);
+}
+
+void test_state_diff() {
+    using namespace gyro4all::rage;
+    std::vector<Bytes> kept, undone, back;
+    for (uint32_t i = 0; i < 9; ++i) {
+        Bytes b(0x60);
+        const bool u = i >= 3 && i < 6;
+        put<uint32_t>(b, 0x00, 7);                                     // the same everywhere
+        put<uint32_t>(b, 0x08, u ? 1 : 0);                             // a flag
+        put<uint32_t>(b, 0x10, i * 77 + 1);                            // a counter
+        b[0x18] = u ? 2 : 1, b[0x19] = uint8_t(i + 1);                 // a flag byte beside a noisy one
+        put<float>(b, 0x20, i < 3 ? 1.5f : 2.5f);                      // changed, and stayed so
+        put<uint64_t>(b, 0x28, u ? 0x1F0'1234'5670ull : 0ull);         // a pointer
+        put<uint32_t>(b, 0x30, u && i == 4 ? 1 : 0);                   // not in every copy
+        (i < 3 ? kept : u ? undone : back).push_back(b);
+    }
+    const auto changes = stable_changes(kept, undone);
+    CHECK(changes.size() == 4);
+    if (changes.size() != 4) return;
+    CHECK(changes[0].kind == Change::Kind::Flag && changes[0].offset == 0x08 && changes[0].before == 0 && changes[0].after == 1);
+    CHECK(changes[1].offset == 0x18 && changes[1].size == 1 && changes[1].before == 1 && changes[1].after == 2);
+    CHECK(changes[2].kind == Change::Kind::Pointer && changes[2].offset == 0x28);
+    CHECK(changes[3].kind == Change::Kind::Float && text(changes[3]) == "+0x20 1.5->2.5");
+    CHECK(text(changes[1]) == "+0x18 (byte) 0x1->0x2");
+    const auto returned = came_back(changes, back);
+    CHECK(returned.size() == 3 && returned[2].offset == 0x28);
+    CHECK(stable_changes({}, undone).empty() && came_back(changes, {}).empty());
+    undone[1].resize(0x0c);  // a copy that couldn't be read whole: only what all of them have
+    CHECK(stable_changes(kept, undone).empty());
+}
+
+void test_state_diff_view_fields() {
+    using namespace gyro4all::rage;
+    const auto object = [](double heading, double pitch) {
+        Bytes b(0x80);
+        put<float>(b, 0x10, float(-std::sin(heading) * std::cos(pitch)));
+        put<float>(b, 0x14, float(std::cos(heading) * std::cos(pitch)));
+        put<float>(b, 0x18, float(std::sin(pitch)));
+        put<float>(b, 0x30, float(heading));
+        put<float>(b, 0x34, float(pitch));
+        put<float>(b, 0x50, float(-heading * 180 / kPi));
+        put<float>(b, 0x60, 0.7f);
+        return b;
+    };
+    const auto a = view_fields(object(0.7, 0.2), 0.7, 0.2), b = view_fields(object(2.0, -0.3), 2.0, -0.3);
+    CHECK(a.size() == 4 && b.size() == 3);  // 0.7 at +0x60 only by chance
+    const auto both = in_both(a, b);
+    CHECK(both.size() == 3);
+    if (both.size() != 3) return;
+    CHECK(both[0] == (ViewField{0x10, "direction"}));
+    CHECK(both[1] == (ViewField{0x30, "heading in radians, pitch at +0x34"}));
+    CHECK(both[2] == (ViewField{0x50, "-heading in degrees"}));
+    CHECK(view_fields(object(0.0, 0.2), 0.0, 0.2).size() == 1);  // zeros aren't a heading
+}
+
 void test_stick_fallback_ends_on_another_camera() {
     StickSim s;
     s.undoes = true;
@@ -3491,6 +3609,10 @@ int main() {
     test_stick_fallback_game_steering();
     test_stick_fallback_ends_when_writes_last_again();
     test_stick_fallback_ends_on_another_camera();
+    test_stick_fallback_verdicts();
+    test_stick_fallback_verdict_another_camera();
+    test_state_diff();
+    test_state_diff_view_fields();
     test_stick_fallback_gives_up_without_effect();
     test_stick_fallback_leaves_player_stick_alone();
     test_stick_fallback_forced();

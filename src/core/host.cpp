@@ -2474,6 +2474,12 @@ void frame() {
         g_stick_fallback.frame(known, view_pitch, view_yaw, camera, player_stick, now_ns,
                                 known ? g_engine->game_yaw_turn() : 0);
     }
+    if (const WriteVerdict verdict = g_stick_fallback.take_verdict(); verdict != WriteVerdict::None) {
+        if (verdict == WriteVerdict::Started)
+            log("stick fallback:   at that moment: view %u, target %s, %s", f.view_id, f.target.c_str(),
+                g_engine->status_scene().c_str());
+        g_engine->write_judged(verdict);
+    }
     // The stick camera's turn goes with the gyro's (one write; the engine's follow check sees both); the stick fallback
     // judges and owes the gyro's share only.
     double turn_pitch = pitch + stick_pitch + mouse_pitch, turn_yaw = yaw + stick_yaw + mouse_yaw;

@@ -1210,7 +1210,9 @@ Find the line you see (or the symptom) in the group it belongs to:
 | Line | Meaning |
 |---|---|
 | `stick fallback: the game undid the gyro's camera writes 8 frames in a row: gyro as right-stick input; game's stick: ...` (or `forced on (StickFallbackTest)`) | The game kept putting the camera back after each gyro write (a scripted aim, or a camera rebuilt from other state), so the gyro went to the game as right-stick input (see [Stick fallback](#stick-fallback)). |
+| `stick fallback:   yaw 12.30 pitch 2.10, gyro +0.45 +0.02, 16.7 ms later yaw 12.30 pitch 2.10 (the game's own turn +0.00)` | After that line, for the first 8 starts of a session: each write the game undid (the angles before it, the gyro's turn, and what was there in the next frame). Then how far the camera's yaw moved by itself over them, and the view, target and scene at that moment. |
 | `stick fallback off: <why>` | The fallback ended: the game keeps the writes again, another camera, or no readable view. |
+| `stick fallback:   that camera followed / hardly followed / didn't follow the right stick (correlation N in M frames)` | After a fallback that started on undone writes. Followed: the player can turn that camera, so the gyro could too, through whatever the game rebuilds it from. Didn't follow: a fixed or scripted view, where the gyro may as well be off, or a stick the game doesn't read there. |
 | `stick fallback off: the stick turns nothing: ...` | The game doesn't read the controller through a path Gyro4All can change (Steam Input, its own SDL): no fallback for that camera. |
 | `game's stick: radial dead zone 0.20, curve 1.50, yaw 160 and pitch 110 deg/s at full stick, 2 frames late (default, to learn)` | The model of the game's stick the fallback starts with. `(saved)`: from `StickFallbackLearned=`; `(learnt)`: learnt this session. |
 | `stick fallback: the game's stick, learnt: ... (the model explains N% of the camera's motion)` | The model learnt from the camera (logged again when it changes). `(inverted)` after an axis the game turns the other way. |
@@ -1304,10 +1306,29 @@ starts, Gyro4All reads `WriteWatch` again every 500 ms. Set it to what to watch:
   `GetDeviceState` (`r:di+8`: the right stick's X of a PlayStation controller), `xi` its last `XInputGetState` state
   (`r:xi+c`: the right stick's X), `ri` its last Raw Input buffer (`r:ri+24`: the mouse's X movement).
 - Engine modules add names of their own that follow the object when the game replaces it (Frostbite: `cam`, the active
-  camera's rotation interface; `writewatch: cam+2C4 moved to 0x...`).
+  camera's rotation interface; `writewatch: cam+2C4 moved to 0x...`; Red Dead Redemption 2: `cam`, the active camera).
+- **`WriteWatch=on` alone** lets an engine module start a watch when something happens: Red Dead Redemption 2 watches the
+  camera's direction for 3 seconds when the game undoes the gyro's writes (up to 4 times a session).
 
 No debugger is attached, so it also works on games with anti-debugging (Denuvo). The game slows down while it is armed,
 and the watch disarms itself after 100,000 hits (`too many hits`).
+
+### Log: Red Dead Redemption 2
+
+What the game does when it undoes the gyro's camera writes, for the first 8 times in a session (`rage: undone writes: ...`).
+Offsets are for the one game build the module knows.
+
+| Line | Meaning |
+|---|---|
+| `rage: camera class third person (RDR2.exe+0x339a6c0), first time this session` | The game's cameras by class (vtable). `unknown`: one the module has no name for. |
+| `rage: undone writes: camera <class> ..., turned through its stored front / frame; blended from <class>` | The camera whose writes were undone. The line after it lists the last camera switches. |
+| `yaw before > written > N ms later: front ..., frame ..., rendered ...` | One line per undone write: the yaw in the direction the camera stores, in its frame, and in the rendered picture. |
+| `now: director request ...` / `while kept: ...` | What else the camera's update reads (a script's requests, added angles, pitch limits), now and while writes lasted. |
+| `requests to the director now: heading in N ... of M polls` | How often a script's request to turn the camera was pending, checked every millisecond. |
+| `camera fields, kept->undone: +0x8a8 0x0->0x101` (or `director fields`) | Fields with one value in every copy taken while writes lasted and another in every copy taken now: candidates for a condition that turns the gyro off. Numbers and flags first, then pointers, then floats. |
+| `camera fields that hold the view: +0x7b0 (direction)` (or `director fields`) | Fields that keep the view's direction or heading: candidates for what to write. `+0x30` and `+0x7b0` are the known ones. |
+| `over after N s: ...`, `camera fields back to their kept value: ...` | The end, and which of those fields went back once writes lasted again: the best candidates. |
+| `rage: the camera keeps the gyro's writes but the picture doesn't follow: ...` | The stick fallback can't see this case: the stored direction turns with the gyro, the rendered view doesn't. |
 
 ### Log: Godot
 

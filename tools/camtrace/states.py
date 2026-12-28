@@ -11,7 +11,7 @@
 #   uv run --with numpy python -I tools/camtrace/states.py <exe> [--cycles 3] [--hold 5] [--max-section 128] [--limit 40]
 #       [--out FILE] [--also FILE] [--module DLL]  (--also: only what also changes that way in another state, e.g. pause and a
 #       wheel; --module: also a DLL's writable data, for games whose engine lives in a DLL)
-#       [--keys]  (self-paced instead of beeps: F8 samples gameplay, F6 samples the state, any order after a first F8;
+#       [--keys [--state-key 7]]  (self-paced instead of beeps: F8 samples gameplay, F6 samples the state, any order after a first F8;
 #       a short beep confirms each sample; done after --cycles state samples and as many more gameplay ones)
 import argparse, os, sys, time, winsound
 import numpy as np
@@ -27,15 +27,15 @@ def sample(p, sections):
     return out
 
 
-def keyed_phases(cycles):
-    """Phases as the user presses them: F8 gameplay, F6 the state (the first must be gameplay)."""
+def keyed_phases(cycles, state_key=6):
+    """Phases as the user presses them: F8 gameplay, F<state_key> the state (the first must be gameplay)."""
     import ctypes
     key = ctypes.windll.user32.GetAsyncKeyState
-    VK_F6, VK_F8 = 0x75, 0x77
+    VK_STATE, VK_F8 = 0x6F + state_key, 0x77
     counts = {"game": 0, "state": 0}
-    print("F8: gameplay sample, F6: state sample (first F8)", flush=True)
+    print(f"F8: gameplay sample, F{state_key}: state sample (first F8)", flush=True)
     while counts["state"] < cycles or counts["game"] < cycles + 1:
-        for vk, phase in ((VK_F8, "game"), (VK_F6, "state")):
+        for vk, phase in ((VK_F8, "game"), (VK_STATE, "state")):
             if key(vk) & 0x8000 and (phase == "game" or counts["game"]):
                 while key(vk) & 0x8000: time.sleep(0.02)
                 counts[phase] += 1
@@ -54,6 +54,8 @@ def main():
     ap.add_argument("--also", help="keep only the candidates in this --out file of another state (one flag for both)")
     ap.add_argument("--module", action="append", default=[], help="also a loaded DLL's writable data (e.g. FC_m64.dll)")
     ap.add_argument("--keys", action="store_true", help="self-paced: F8 = a gameplay sample, F6 = a state sample")
+    ap.add_argument("--state-key", type=int, default=6, choices=[5, 6, 7, 9, 10],
+                    help="with --keys: the F key of a state sample (default 6; e.g. 7 where F6 is a game key)")
     a = ap.parse_args()
     p = ct.Proc(a.exe)
     for m in a.module: p.add_module(m)
@@ -65,7 +67,7 @@ def main():
     first = {}  # state -> first sample
     keep = None
     phases = ["game", "state"] * a.cycles + ["game"]
-    if a.keys: phases = keyed_phases(a.cycles)
+    if a.keys: phases = keyed_phases(a.cycles, a.state_key)
     for i, phase in enumerate(phases):
         if a.keys:
             pass
