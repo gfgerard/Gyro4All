@@ -3,6 +3,48 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-29: Fallout 3 GOTY (Epic, 1.7.0.4): camera located by reading the exe
+
+- Gamebryo, x86, Direct3D 9, RTTI kept, no protection. Plan: `games/Fallout3/MODDING_PLAN.md`.
+- One full copy of the game per language, all five with the same `Fallout3.exe`.
+- Followed from `fMouseSensitivity:Controls` (setting value `exe+0xD14228`) to its readers. `PlayerCharacter*` at `[exe+0xE3C674]` (vtable
+  `exe+0xB93958`): pitch `+0x20` (limited to 89 degrees), yaw `+0x28`, extra yaw while seated `+0x640`, float radians.
+- Look update `exe+0x4CE780`; functions that add to the yaw `exe+0x49AB50` and to the pitch `exe+0x49AB80`, with the game's limits.
+- Camera mode `[exe+0xD13E28]`: 0 play, 1 to 3 VATS, 4 not identified. Look disabled: bytes `+0x6E4` to `+0x6E7` of the player.
+- FOV: the player's `+0x5D0` (world) and `+0x5D4` (first-person arms), degrees, horizontal at 4:3 (wider screens keep the height). The game brings
+  the world one back to `fDefaultWorldFOV:Display` (`exe+0xDFF450`, 75) after aiming.
+- **Write test in game:** 10 degrees added to the yaw and 5 to the pitch stayed, and the drawn camera (`SceneGraph +0xAC`, world rotation `+0x68`)
+  turned by the same, 3 to 13 ms later. Standing only; not tested aiming, in third person, seated, in VATS or in menus.
+- **Dead end:** `SceneGraph` (`[exe+0xE3C70C]`) `+0xBC` for the zoom. It is set for each part of the picture: it read 55 in play, the arms' FOV.
+- The game's DirectInput key state: `[exe+0xE3E1D0] +0x18F8`, 256 bytes by scan code.
+- The game closes at start when `sD3DDevice` in `FalloutPrefs.ini` isn't the current graphics card's name.
+- Menus: the interface manager `[exe+0xE39CA4]`: byte 0 = created, int `+0xC` = 1 in play, anything else in a menu. It is what the script function
+  `MenuMode` without a number reads (`exe+0x4FB8B0`).
+- Seated: sit state int `+0x19C` (0 standing, 4 seated, the rest in between). Looking down stops at `fSittingMaxLookingDown` (40 degrees) then.
+- Orbit (vanity) camera: either byte `exe+0xE287E6` or `exe+0xE28872`; the look goes to its own angles, not to the player.
+- **Module `gamebryo`** (`src/engines/gamebryo/`, x86 build): writes the player's angles from the message pump, with the game's limits. It finds
+  everything by code patterns on the first gyro frame (43 ms), each unique in this exe. Another build of the exe: gyro as right stick.
+- The game's folder ships `msvcp140.dll` 14.31 (32-bit). GyroLib needs 14.40, so the runtime check (`deps.cpp`) turns the gyro off until that file is
+  renamed and the system's copy is used.
+- Panel (D3D9), first start: `System32 d3d9.dll's device creation hooked`, then no `panel: captured D3D9 device`, so no panel. Cause, reproduced
+  in a small program: Windows' compatibility engine (`apphelp.dll`) writes its own `CreateDevice` into slot 16 of d3d9.dll's `IDirect3D9` vtable at
+  every `Direct3DCreate9`. Our hook from the throwaway object was overwritten at the game's own call, and `com::patch_slot` patches a slot once.
+  Seen with the exe in a Windows 7 compatibility mode (`WIN7RTM`), and without one only in the program's first run, as in Borderlands 2's
+  first start (2026-12-25). **Tried and taken out:** writing the hook again when the slot holds its saved original. In game (`AcLayers.dll` loaded:
+  compatibility mode on) the device was captured and the panel loaded, and the game closed in the same second: 0xc0000005 at `exe+0x7F6F74`, on
+  one of its own threads, reading a bad pointer (0x10001) at `[object+0xC]`; no Gyro4All frame on that stack. One start only: whether the panel
+  caused it is not known. No fix in the code now.
+- Checked: unit tests (x86 and x64), and the module run against the exe's image loaded without starting it, with a made-up player.
+- In game (log, DualSense not under Steam Input, no Windows compatibility mode): the panel opens with F10, the gyro turns the camera in first
+  and third person and seated, and it goes off in menus (Pip-Boy too), V.A.T.S., the orbit camera and while the game disables the look. The module's
+  and core's frame: 135 us on average. Zoom compensation follows the aim: the player's world FOV
+  goes from 75 to 55, and the gyro to x0.678 (the ratio of the half-angle tangents), back to x1.000 after. Scoped
+  weapons work in game too (sight FOV 35 for the scoped .44, 25 for the sniper rifles, in `Fallout3.esm`); the log's samples, one every 30 s, hold
+  no value under 55 yet.
+- Frame pacing of the game with `iPresentInterval=0` (PresentMon, 10 s of play): 107.9 fps on average, but frames of about 1.5, 10 and 20 ms in turn,
+  GPU 0.6 ms a frame, main thread at 15 to 22% of a core: the game waits in steps of about 10 ms. Which wait it is: not found. With `iPresentInterval=1` and a 60 fps cap in the
+  driver: 600 frames every 10 s, even.
+
 ## 2026-12-28: Shadow of the Tomb Raider (GOG) closes at start with GOG Galaxy's overlay: endless loop between two hooks
 
 - Only with the overlay and Gyro4All together (DX12, exclusive fullscreen). The game's log ends at `[NxDXGI] Creating exclusive fullscreen
