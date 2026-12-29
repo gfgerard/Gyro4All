@@ -3,6 +3,43 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-29: Fallout: New Vegas (Epic, 1.4.0.1338): Fallout 3's module covers it
+
+- x86, Direct3D 9, RTTI kept, no protection, no ASLR. Plan: `games/FalloutNewVegas/MODDING_PLAN.md`.
+- The look code is Fallout 3's (1.7.0.4), built by the same compiler. Five of the ten patterns match unchanged (player, interface, camera mode,
+  orbit camera, unzoomed FOV); the other five differ only in the player's field offsets. All are unique in this exe.
+- `PlayerCharacter*` at `[exe+0xD812A0]` (vtable `exe+0xBD0708`): pitch `+0x24`, yaw `+0x2C`, seated yaw `+0x6E4`, sit state `+0x1AC`, life state
+  `+0x108`, cell `+0x40`, world FOV `+0x670`, look disabled `+0x798` to `+0x79B`. Interface manager `[exe+0xD7E01C]`, camera mode `[exe+0xD33BC0]`,
+  orbit flags `exe+0xD6C6FF` and `exe+0xD6C798`, `fDefaultWorldFOV` `exe+0xD3CAB8`.
+- Look update `exe+0x4C3EB0`, add to the yaw `exe+0x48A9D0`, to the pitch `exe+0x48AA00`: same limits as Fallout 3 (89 degrees, 90 seated,
+  `fSittingMaxLookingDown` 40).
+- The look update also drops its input while bit 1 of the player's byte `+0x680` is set (controls disabled by a script). The module now
+  holds the gyro then. It reads the field's offset from the code (`8A 87 ?? ?? 00 00 24 02 88 44 24`, `exe+0x4C4C74`). In Fallout 3 the pattern
+  wasn't checked (the exe was no longer at hand); without a match the module works as before.
+- **Module:** `gamebryo_look.hpp` has one `Layout` per game (fields and their patterns). The exe's own code picks it: the sit state's function (vtable
+  `+0x214`, `mov eax,[ecx+field]`), not the exe's name.
+- Steam's and GOG's 1.4.0.525 is an older build from another compiler: not checked. No match there means gyro as right stick.
+- The game's folder ships `msvcp140.dll` 14.34 (GyroLib needs 14.40): rename it, as in Fallout 3.
+- Checked: unit tests (x86 and x64), and the module run against the exe's image without starting the game, with a made-up player (first frame
+  38 ms). An exe without ASLR isn't relocated by `LoadLibraryEx`: the test program has to apply `.reloc` itself.
+- In game (log, DualSense behind a wireless adapter that shows it as a USB one, not under Steam Input): the gyro turns the player standing and
+  seated, and goes off in menus, the orbit camera and while the game disables the look. Zoom compensation follows the aim: vertical FOV 59.8 to 26.6, gyro
+  x0.411 (the ratio of the half-angle tangents), back to x1.000 after.
+- Panel (D3D9): it opened but wasn't drawn; no `panel: captured D3D9 device` in the log. Read in the running game: slot 16 of d3d9.dll's
+  `IDirect3D9` vtable held `apphelp.dll`'s function, not our hook, as in Fallout 3 (below). `AcLayers.dll` was loaded with no compatibility mode set for
+  the exe, so Windows applies it by itself. **Fix, back in the code:** `com::repatch_restored_slot` puts the hook back after each
+  `Direct3DCreate9` when the slot holds its saved original (unit-tested). In game with it: device captured, panel loaded and its D3D9 renderer ready, no
+  crash in over five minutes. The one Fallout 3 start with it crashed, cause unknown.
+- Frame pacing (PresentMon, 12 s of play): 111.7 fps on average, but frames of about 10, 0.8 and 20 ms in turn, GPU 2.2 ms a frame: Fallout 3's
+  pattern. The game presented with sync interval 0 although `iPresentInterval=1` in both INI files; why isn't known. The gyro's turn follows real time, so
+  each frame's turn is as uneven as the frames.
+- In that session the pad gave 294 to 489 readings/s (497 is normal for the adapter), GyroLib latched its burst delivery and `SensorPacer` paced almost no
+  frame for the first six minutes; after a focus change it paced them all.
+- Second session, capped at 60 fps: 600 frames every 10 s, 463 to 498 readings/s, every frame paced (0 left to GyroLib's burst delivery).
+- Nothing else to turn: `FalloutNV.esm` has no vehicle, mount or manned gun. Turrets are creatures (AI), the Fort's and Hoover Dam's howitzers are
+  scripted (activate and a message box), vertibirds are scripted encounters. The add-ons' files weren't in this install: not checked.
+- Settings folder of the Epic copy: `Documents\My Games\FalloutNV_Epic`, not `FalloutNV`.
+
 ## 2026-12-29: Fallout 3 GOTY (Epic, 1.7.0.4): camera located by reading the exe
 
 - Gamebryo, x86, Direct3D 9, RTTI kept, no protection. Plan: `games/Fallout3/MODDING_PLAN.md`.
@@ -33,7 +70,7 @@ or gyro to stick.
   first start (2026-12-25). **Tried and taken out:** writing the hook again when the slot holds its saved original. In game (`AcLayers.dll` loaded:
   compatibility mode on) the device was captured and the panel loaded, and the game closed in the same second: 0xc0000005 at `exe+0x7F6F74`, on
   one of its own threads, reading a bad pointer (0x10001) at `[object+0xC]`; no Gyro4All frame on that stack. One start only: whether the panel
-  caused it is not known. No fix in the code now.
+  caused it is not known. The fix is back in the code since New Vegas (above).
 - Checked: unit tests (x86 and x64), and the module run against the exe's image loaded without starting it, with a made-up player.
 - In game (log, DualSense not under Steam Input, no Windows compatibility mode): the panel opens with F10, the gyro turns the camera in first
   and third person and seated, and it goes off in menus (Pip-Boy too), V.A.T.S., the orbit camera and while the game disables the look. The module's
@@ -44,6 +81,56 @@ or gyro to stick.
 - Frame pacing of the game with `iPresentInterval=0` (PresentMon, 10 s of play): 107.9 fps on average, but frames of about 1.5, 10 and 20 ms in turn,
   GPU 0.6 ms a frame, main thread at 15 to 22% of a core: the game waits in steps of about 10 ms. Which wait it is: not found. With `iPresentInterval=1` and a 60 fps cap in the
   driver: 600 frames every 10 s, even.
+
+## 2026-12-29: Mass Effect: Andromeda: fast horizontal turns stumbled with the weapon out
+
+- **Symptom:** with a weapon out (`PlayerCombatCameraMode`), a fast turn led, braked and caught up. Not in exploration (weapon away).
+- **Measured** (known yaw steps of 6, 15 and 30 degrees added to the gyro's total): the turn shows late. An update made while
+  tick n is the newest shows as tick n + 1 in exploration, n + 2 walking with the weapon out and mostly n + 3 while turning on the spot, with
+  ticks that show no turn and others that show two updates' at once. The view lead of 1.19.0
+  assumed n + 1 everywhere, so the frame turned at once, went back by nearly the whole step (29 of 30 degrees) and came again.
+  A 180 degree sweep in 0.2 s lacked up to 31 degrees walking and 68 standing.
+- Likely reason: the pair is relative to the character, whose body turns with the camera, and the body moves a tick or two later.
+- **Dead end:** a wrong tick number in the lead. In exploration the residual is 0.1 degrees at most, up to 1276 degrees/s.
+- **Where a tick's own view is:** the InputController's `CinebotCamera` (`+0x28`), rows right, up, back at `+0x10`. It holds the newest tick's
+  result until the update that follows.
+- **Fix** (`mea_view_lead.hpp`, `ViewLead::seen`): each tick's own turn is compared with the updates' turns (gyro plus stick) to find which
+  one it shows, 0 to 2 ticks late, only in the modes with a `pivot_height`. The lead is then counted from that update.
+- Status line: `the body up to N ticks late`.
+- **First version in game:** walking, 0.0 degrees lacking at every step and 1.8 at most in the sweeps (29 and 32 before). On the spot, up
+  to 9 degrees lacking for 0.2 s when a turn sped up. A delay that grows from 1 tick to 2 little by little reproduces it: a wrong delay
+  is picked on the way, and since each tick was only compared with the one before, it stayed as long as the turn sped up.
+- **Second version:** the turn no delay explains is carried to the next ticks (80 % per tick), and another delay must fit better by 0.3
+  degrees. On recorded turns with the weapon out: 95th percentile of the error 11.6 to about 3 degrees, part of it recording noise.
+  Unit tests pass (x64 and x86).
+- **Second version in game** (gyro always on, 107 fps, weapon out and aiming, 50 s of free turns up to 350 degrees/s): how far the view is
+  from the gyro, 95th percentile, 1.19.0 against now: 15.7 and 0.6 degrees at 50 to 100 degrees/s, 20.4 and 0.8 at 100 to 200, 32.1 and
+  0.8 at 200 to 350. Not measured above 350 with this version (41.4 before).
+- One jump left in those 50 s: the view stood still for one tick in the middle of a turn (9 degrees behind) and caught up in the next.
+  **Dead end:** allowing a delay of 3 ticks. On the recorded turns it is picked wrongly and makes more jumps (2 to 26 ticks over 6 degrees;
+  4 with a penalty of 4 degrees).
+- **Two faults of the second version:**
+  - The delay was applied to the pitch too. The body only takes the yaw: the pitch shows as tick n + 1 in every mode (view and gyro agreed
+    within 0.01 degrees in 1.19.0, up to 5 degrees off with the second version). It shows most when aiming in circles.
+  - The character shook while walking and turning. The view goes round the point the camera follows, and that point was held from one update
+    to the next (30 Hz) while the frame's view is between two ticks. At 4 m/s and 40 degrees of lead that is up to 9 cm. The fault was there
+    before, but the lead with a weapon out is two to three times larger now. The followed point (`TrackableController +0x200`) belongs to the
+    same tick as the `CinebotCamera`'s view (0.1 cm misfit walking, about 10 cm with the tick before or after).
+- **Third version:** only the yaw is matched and late (`TickView::yaw`), and the pivot is kept per tick and taken between the frame's two ticks
+  (`ViewLead::pivot`). Unit tests pass (x64 and x86).
+- **Third version in game** (gyro always on, 158 fps, `PlayerCombatCameraMode`, 50 s walking and standing, up to about 600 degrees/s): the
+  character's shake on screen at 95 % of the frames is 0.3 to 0.8 cm in fast turns (3.5 before the fixes, 5.3 with the first version). Pitch within
+  0.08 degrees of the gyro. Yaw: 0.00 at the median, 2.6 degrees at the 95th percentile.
+- **Left:** 5 stretches of 60 to 220 ms with the yaw 7 to 9 degrees off, mostly as the gyro turns back the other way: the body changes its
+  delay there little by little, by parts of a tick. Aiming (`PlayerAimCameraMode`, turning with Steam
+  Input's mouse): yaw within 0.5 and pitch within 0.02 degrees; the sniper scope's within 0.4 and 0.8.
+- **The game's own loss, not corrected:** standing completely still with the weapon out, the turn of the first tick after rest is undone two
+  ticks later (pair -6, 0, +6, 0; the view ends where it was). A step in one tick is lost whole; a turn that starts slowly loses little.
+- **Steam Input's mouse isn't a second cause.** The log this comes from has GyroLib's gyro off (`gyro.activation=6`) and Steam Input's mouse on
+  Convert movement (`input.steam_mouse=2`), which has no sensor pacing or smoothing of ours. Measured with those settings and the third version
+  (150 fps, up to 464 motions per second over 10 s): the turn arrives every 6.1 ms at the median, once per frame, not in 30 Hz lumps. The
+  view is within 0.5 degrees of it in turns of 60 to 270 degrees/s (up to 7.4 in slower ones, cause not looked at), and its frames are as even as with GyroLib's gyro (0.24 degrees off a smooth curve at the 95th
+  percentile; 0.31 with the gyro). Not measured: a controller that sends fewer motions per second, at 120 fps.
 
 ## 2026-12-28: Shadow of the Tomb Raider (GOG) closes at start with GOG Galaxy's overlay: endless loop between two hooks
 
@@ -58,11 +145,14 @@ or gyro to stick.
   thread`, no `DX12 panel ready`).
 - **Fix**: a shared slot we patched always gives its saved original. Shared slots we never patched keep running the other hooker's hook.
 - Regression test `test_private_vtable_foreign_hook`: fails before the fix, passes after; x64 and x86 unit tests pass.
-- **Not tested in game.** Inferred from the logs, without a crash dump: the other module's name and the exception code (`0xc00000fd`
-  expected, but the same kind of loop was reported as an access violation in RE4, 2026-11-04). A D3D11 game's log has the normal 5 hooks.
-- Not covered: a hooker that also patches the code of dxgi's functions and has our hook as its original. The saved original leads back to it
-  then (RE4's dead ends). The missing slots point to vtable writes instead, but if the start still fails, look there first.
-- Possible side effect: the overlay may not draw in the game, because its hook in the shared slot is no longer called for that swapchain.
+- **Confirmed by reading the overlay's modules** (GOG Galaxy `redists/overlay/injected`, `proxydx11_x64` and `proxydx12_x64`): they only write
+  vtable slots, no code patches. Each makes a throwaway swapchain and saves what the slot holds as its original. `proxydx11` writes 8, 13 and
+  22 in dxgi's shared vtable: the three missing hooks. `proxydx12` writes 8, 13, 22 and 39 in the vtable of its own D3D12 swapchain, which is
+  our private copy, the one the game's swapchain gets too. Both also write the factory's slot 15.
+- So before the fix: game -> `proxydx12` -> ours -> `proxydx11` (shared slot) -> ours -> `proxydx11` -> ... With it: game -> `proxydx12` -> ours ->
+  dxgi. The overlay's DX12 hooks still run for the game's swapchain; only its D3D11 ones are skipped.
+- **Not tested in game.** No crash dump: the exception code is unknown (`0xc00000fd` expected, but the same kind of loop was reported as an
+  access violation in RE4, 2026-11-04). A build with the fix logs `Gyro4All 1.19.0` or later; 1.18.0 doesn't have it.
 
 ## 2026-12-28: Death Stranding Director's Cut: *Aiming* view
 

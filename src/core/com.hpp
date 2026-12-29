@@ -48,6 +48,14 @@ inline bool write_slot(void** slot, void* value) {
     return true;
 }
 
+// Puts `hook` back into a slot we patched that holds its saved original again: something restored it, so nothing there
+// chains to us (a value of another hooker stays: it may). True if it had to.
+inline bool repatch_restored_slot(void** slot, void* hook) {
+    std::lock_guard lock(slot_mutex());
+    const auto it = slot_originals().find(slot);
+    return it != slot_originals().end() && it->second != hook && *slot == it->second && write_slot(slot, hook);
+}
+
 // Takes our hook out of a patched slot for a while: the slot holds its saved original again. True if it held `hook`.
 inline bool unhook_slot(void** slot, void* hook) {
     std::lock_guard lock(slot_mutex());

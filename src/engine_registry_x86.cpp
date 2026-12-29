@@ -10,7 +10,7 @@
 // pointer size; not yet tested in a 32-bit game. unrealEngine3: BioShock Infinite (reflection layouts from the pointer
 // size). platinum: Vanquish. foundation: Tomb Raider (2013) (its controllers' layout from the exe, MODLOG 2026-11-29).
 // dunia: Far Cry 3 (the on-foot camera, through its angle integrator).
-// chrome: Call of Juarez: Gunslinger (PlayerDI's angles). gamebryo: Fallout 3 (the player's angles).
+// chrome: Call of Juarez: Gunslinger (PlayerDI's angles). gamebryo: Fallout 3 and New Vegas (the player's angles).
 #include "cathode.hpp"
 #include "chrome.hpp"
 #include "dunia.hpp"

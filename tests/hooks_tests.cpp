@@ -5,7 +5,8 @@
 // hooks::add_after_startup on this exe's own import table: next to a loader that takes an import first by looking for the
 // system function's address (what Unity Doorstop does with GetProcAddress), and with no such loader. Its own file: it
 // patches the test exe's imports, and puts them back. Run by profile_tests.cpp's main. Also MinHook on functions with AVX
-// instructions in the bytes it decodes (core/hde64_vex.c).
+// instructions in the bytes it decodes (core/hde64_vex.c), and COM slots that something restores (com.hpp).
+#include "com.hpp"
 #include "hooks.hpp"
 
 #include <windows.h>
@@ -158,11 +159,27 @@ void test_vex_functions() {
 }
 #endif
 
+// A vtable slot we patched: put back only when it holds the original again, never over another hooker's function.
+void test_repatch_restored_slot() {
+    static int original = 0, ours = 0, other = 0;
+    static void* vtable[2] = {&other, &original};
+    void* saved = nullptr;
+    CHECK(!gyro4all::com::repatch_restored_slot(&vtable[1], &ours) && vtable[1] == &original);  // never patched
+    CHECK(gyro4all::com::patch_slot(vtable, 1, &ours, &saved) && vtable[1] == &ours && saved == &original);
+    CHECK(!gyro4all::com::repatch_restored_slot(&vtable[1], &ours));  // still ours
+    vtable[1] = &original;
+    CHECK(gyro4all::com::patch_slot(vtable, 1, &ours, &saved) && vtable[1] == &original);  // patch_slot patches once
+    CHECK(gyro4all::com::repatch_restored_slot(&vtable[1], &ours) && vtable[1] == &ours);
+    vtable[1] = &other;
+    CHECK(!gyro4all::com::repatch_restored_slot(&vtable[1], &ours) && vtable[1] == &other);
+}
+
 }  // namespace
 
 // Runs the import hook tests; adds their counts to the caller's.
 void run_hooks_tests(int& checks, int& failed) {
     test_add_after_startup();
+    test_repatch_restored_slot();
 #if defined(_M_X64)
     test_vex_functions();
 #endif

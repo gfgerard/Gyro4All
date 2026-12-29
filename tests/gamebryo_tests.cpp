@@ -12,8 +12,8 @@
 #include <string>
 #include <vector>
 
-// Fallout 3's look (engines/gamebryo/gamebryo_look.hpp): the gyro's turn with the game's limits, the code patterns'
-// operands and the exe names.
+// Fallout 3's and New Vegas's look (engines/gamebryo/gamebryo_look.hpp): the gyro's turn with the games' limits, each
+// game's layout, the code patterns' operands and the exe names.
 void run_gamebryo_tests(int& checks, int& failed) {
     using namespace gyro4all::gamebryo;
     const auto check = [&](bool ok, const char* what) {
@@ -91,13 +91,35 @@ void run_gamebryo_tests(int& checks, int& failed) {
         for (int i = 0; ok && i < 4; ++i) ok = list[at + i] == "??";
         return ok;
     };
-    for (const Code& c : {kPlayer, kInterface, kMode, kPitch, kYaw, kSeat, kNoLook, kOrbit, kWorldFov, kUnzoomedFov}) {
+    const auto check_code = [&](const Code& c) {
         const auto list = bytes(c.pattern);
-        bool ok = list.size() >= 16 && list[0] != "??";
+        bool ok = list.size() >= 11 && list[0] != "??";
         for (const std::string& b : list) ok = ok && b.size() == 2;
         check(ok, c.what);
-        check(c.operand < 0 || operand_ok(c.pattern, c.operand), c.what);
+        check(c.operand < 0 || &c == &kControls || operand_ok(c.pattern, c.operand), c.what);
+    };
+    for (const Code* c : {&kPlayer, &kInterface, &kMode, &kOrbit, &kUnzoomedFov, &kControls}) check_code(*c);
+
+    // Each game's patterns name the fields its layout says, and only that game's.
+    const auto holds = [](const Code& c, uintptr_t field, int size) {
+        std::string text;
+        for (int i = 0; i < size; ++i) {
+            char byte[8];
+            std::snprintf(byte, sizeof byte, " %02X", unsigned(field >> (8 * i)) & 0xFF);
+            text += byte;
+        }
+        return std::string(c.pattern).find(text) != std::string::npos;
+    };
+    for (const Layout* l : {&kFallout3, &kNewVegas}) {
+        for (const Code* c : {&l->pitch_code, &l->yaw_code, &l->seat_code, &l->no_look_code, &l->world_fov_code}) check_code(*c);
+        check(holds(l->pitch_code, (l->pitch << 24) | 0x46580F, 4), "pitch field");
+        check(holds(l->yaw_code, (l->yaw << 24) | 0x46100F, 4), "yaw field");
+        check(holds(l->seat_code, l->seat_yaw, 4) && holds(l->world_fov_code, l->world_fov, 4), "seated yaw and FOV fields");
+        for (int i = 0; i < 4; ++i) check(holds(l->no_look_code, l->no_look + i, 4), "look disabled fields");
+        const SeatCode seat{0x8B, 0x81, uint8_t(l->seat), uint8_t(l->seat >> 8), 0, 0, 0xC3};
+        check(layout_of(seat) == l, "layout from the sit state's function");
     }
+    check(!layout_of({0x8B, 0x81, 0xA0, 0x01, 0, 0, 0xC3}) && !layout_of({}), "another build's layout");
     check(operand_ok(kOrbit.pattern, kOrbitSecond), "orbit camera's second flag");
 
     // The game's 75 degrees at 4:3 are 59.8 vertical.
@@ -105,11 +127,13 @@ void run_gamebryo_tests(int& checks, int& failed) {
 
     // Exe names, in any folder (Steam's root, Epic's one per language).
     check(is_game_exe(L"C:\\Games\\Fallout 3 goty\\Fallout3.exe") && is_game_exe(L"fallout3.EXE"), "game exe");
-    check(!is_game_exe(L"C:\\Fallout3.exe\\FalloutNV.exe") && !is_game_exe(L"C:\\Games\\Fallout3.exe.bak"), "other exes");
+    check(is_game_exe(L"C:\\Games\\Fallout New Vegas\\FalloutNV.exe"), "New Vegas exe");
+    check(!is_game_exe(L"C:\\Fallout3.exe\\Fallout4.exe") && !is_game_exe(L"C:\\Games\\Fallout3.exe.bak"), "other exes");
     for (const wchar_t* name : {L"D:\\a\\FalloutLauncher.exe", L"D:\\a\\FalloutLauncherSteam.exe", L"D:\\a\\falloutlauncherepic.exe",
                                 L"Fallout3Launcher.exe"})
-        check(is_launcher_exe(name) && !is_game_exe(name), "launcher");
-    check(!is_launcher_exe(L"D:\\a\\Fallout3.exe") && !is_launcher_exe(L"D:\\a\\FalloutNVLauncher.exe") &&
-              !is_launcher_exe(L"D:\\a\\Fallout4Launcher.exe") && !is_launcher_exe(L"Launcher.exe"),
-          "not this game's launcher");
+        check(launched_exe(name) == kFallout3Exe && !is_game_exe(name), "Fallout 3's launcher");
+    check(launched_exe(L"D:\\a\\FalloutNVLauncher.exe") == kNewVegasExe && !is_game_exe(L"FalloutNVLauncher.exe"),
+          "New Vegas's launcher");
+    for (const wchar_t* name : {L"D:\\a\\Fallout3.exe", L"D:\\a\\FalloutNV.exe", L"D:\\a\\Fallout4Launcher.exe", L"Launcher.exe"})
+        check(launched_exe(name).empty(), "not a launcher of these games");
 }
