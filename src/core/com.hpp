@@ -27,12 +27,6 @@ inline std::unordered_map<void**, void*>& slot_originals() {
     return originals;
 }
 
-// Our hook in every vtable slot we patched, by slot address.
-inline std::unordered_map<void**, void*>& slot_hooks() {
-    static std::unordered_map<void**, void*> hooks;
-    return hooks;
-}
-
 inline bool patch_slot(void** vtable, int index, void* replacement, void** original) {
     void** const slot = &vtable[index];
     std::lock_guard lock(slot_mutex());
@@ -40,7 +34,6 @@ inline bool patch_slot(void** vtable, int index, void* replacement, void** origi
     DWORD old = 0;
     if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old)) return false;
     slot_originals().emplace(slot, *slot);
-    slot_hooks().emplace(slot, replacement);
     if (!*original) *original = *slot;  // fallback for objects whose vtable we never saw
     *slot = replacement;
     VirtualProtect(slot, sizeof(void*), old, &old);
@@ -78,7 +71,8 @@ inline void* rehook_slot(void** slot, void* hook) {
 inline void** vtable_of(const void* object) { return *static_cast<void** const*>(object); }
 
 // Private vtables: copies of a shared vtable with our hooks in them, given to single objects (make_private), by copy ->
-// the shared vtable it was copied from. The shared vtable is never patched, so another hooker that reads it (to hook it,
+// the shared vtable it was copied from. The shared vtable isn't patched for them (a D3D11 swapchain's hooks may still be in
+// dxgi's, which D3D12 shares: original_of handles that), so another hooker that reads it (to hook it,
 // or to save "the original" of a slot) never sees our hooks and never calls them as its original: Steam's overlay reads
 // the Present slot of every new swapchain, also of ones made where our factory hooks don't see them (REFramework's dummy
 // swapchain in RE4, MODLOG 2026-11-04), and a shared-vtable hook of ours seen there made it and us call each other.
@@ -101,8 +95,9 @@ inline bool is_private_vtable(void** vtable) {
 }
 
 // The function our hook must call for this object: for an object with a private vtable (ours, or another hooker's copy of
-// ours), what the shared vtable's slot holds now (another hooker's hook of the slot runs too), or the original we saved if
-// that slot holds one of our hooks as well; on a patched shared vtable, the original we saved for its slot.
+// ours), what the shared vtable's slot holds now (another hooker's hook of the slot runs too); for a shared slot we patched
+// as well, the original we saved, whatever it holds now: a hook written over ours has ours as its original, and calling it
+// from ours never ends (GOG Galaxy's overlay in Shadow of the Tomb Raider, MODLOG 2026-12-28).
 template <class T>
 T original_of(void* object, int index, T fallback) {
     void** const vtable = vtable_of(object);
@@ -112,15 +107,9 @@ T original_of(void* object, int index, T fallback) {
         shared = p->second;
     else if (const auto o = private_objects().find(object); o != private_objects().end())
         shared = o->second;
-    if (shared) {
-        void** const slot = shared + index;
-        const auto it = slot_originals().find(slot);
-        const auto hook = slot_hooks().find(slot);
-        const bool ours = it != slot_originals().end() && hook != slot_hooks().end() && *slot == hook->second;
-        return reinterpret_cast<T>(ours ? it->second : *slot);
-    }
-    const auto it = slot_originals().find(vtable + index);
-    return it != slot_originals().end() ? reinterpret_cast<T>(it->second) : fallback;
+    void** const slot = (shared ? shared : vtable) + index;
+    if (const auto it = slot_originals().find(slot); it != slot_originals().end()) return reinterpret_cast<T>(it->second);
+    return shared ? reinterpret_cast<T>(*slot) : fallback;
 }
 
 inline bool is_code(const void* address) {
