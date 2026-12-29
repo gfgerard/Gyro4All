@@ -37,7 +37,10 @@
 //   Which ticks and how far between them: the transform manager's client buffers, manager+0x68 -> +0x420 the newest tick's
 //   buffer (+0x418 its number, +0x420 the one before), +0x428 the fraction. An update made while tick n is the newest shows
 //   as tick n + 1. The camera goes round the point it follows (the mode's TrackableController, +0x200; it stands at the feet
-//   while a weapon is out, and those modes turn round a point above it), so the view's shift goes with its turn.
+//   while a weapon is out, and those modes turn round a point above it), so the view's shift goes with its turn. That
+//   point is taken between the same two ticks as the view. With a weapon out the yaw goes through the body and shows as n + 2
+//   walking, n + 3 standing (the pitch as n + 1): each tick's own view (the InputController's CinebotCamera, +0x28; rows right,
+//   up, back at +0x10) tells which.
 // - Zoom: the view's settings hold its vertical FOV (+0x94, radians); each mode's own FOV is at mode+0x98 (degrees). The
 //   exploration camera's is the unzoomed one (60; weapon out and scanner 45, aiming 25).
 #include "fb_camera.hpp"
@@ -52,6 +55,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -132,6 +136,7 @@ constexpr Mode kModes[] = {
 constexpr char kUnzoomedMode[] = "PlayerExplorationCameraMode";
 constexpr float kPivotReach = 15;  // farther from the camera than this, the followed point isn't its pivot (m)
 
+constexpr uint32_t kBodyLate = 2;  // the weapon-out cameras' yaw (pivot_height > 0) goes with the body: 1 tick late walking, 2 standing
 constexpr float kElsewhere = 50;   // farther than this, the view isn't that camera's: a menu's scene (m)
 
 using Update = void (*)(void* odometer, uint64_t axes, uint64_t speeds, float dt, float* pair);
@@ -161,9 +166,12 @@ std::atomic<uintptr_t> g_pair{0};
 // The render view's side: what the frames lack of the gyro's turn, and where the camera turns round.
 std::mutex g_lead_mutex;  // guards the next ones, up to g_pitch_blocked
 ViewLead g_lead;
-float g_pivot[3] = {};
-bool g_has_pivot = false;
+std::optional<std::array<float, 3>> g_pivot;  // the last one known
 float g_lowest = -90, g_highest = 90;  // the view's pitch limits, degrees up
+uintptr_t g_controller = 0;            // the running camera's InputController
+float g_pivot_height = 0;              // of the point it goes round, above the one it follows (m)
+uint32_t g_most_late = 0;              // how many ticks late its view can take a turn
+std::atomic<uint32_t> g_late_max{0};   // the latest since the last status line
 int g_pitch_blocked = 0;  // a camera whose limits aren't known stands at one: +1 up, -1 down
 uintptr_t g_manager = 0;           // the global that holds the transform manager, 0 = not found: no lead
 uintptr_t g_trackable_type = 0;    // TrackableController's TypeInfo
@@ -221,6 +229,21 @@ bool followed_point(uintptr_t controller, float at[3]) {
     return false;
 }
 
+// The newest tick's own view, from the camera's object: until the update that follows it holds that tick's result.
+std::optional<TickView> tick_view(uintptr_t controller, float pivot_height) {
+    uintptr_t camera = 0;
+    float rows[12] = {};
+    if (!controller || !mem::rd(controller + 0x28, camera) || !camera || !mem::rd(camera + 0x10, rows) ||
+        !(std::abs(rows[9]) <= 1.001f))
+        return std::nullopt;
+    TickView view{camera, -std::atan2(rows[8], rows[10]) * kDegrees, std::nullopt};
+    if (std::array<float, 3> at{}; followed_point(controller, at.data())) {
+        at[1] += pivot_height;
+        view.pivot = at;
+    }
+    return view;
+}
+
 using Build = void (*)(void* view, uint32_t id, void* output, uintptr_t settings, const float* first, const float* second);
 Build g_build = nullptr;
 
@@ -246,29 +269,33 @@ void hk_build(void* view, uint32_t id, void* output, uintptr_t settings, const f
         return g_build(view, id, output, settings, first, second);
     sync_gyro_frame(kSyncMs);  // outside the lock: the frame calls turn()
     std::optional<Turn> lead;
-    float pivot[3] = {}, lowest = 0, highest = 0;
-    bool has_pivot = false;
+    float lowest = 0, highest = 0;
+    std::optional<std::array<float, 3>> pivot;
     {
         std::lock_guard lock(g_lead_mutex);
+        if (!g_lead.saw(ticks.to)) g_lead.seen(ticks.to, tick_view(g_controller, g_pivot_height), g_most_late);
+        if (g_lead.late() > g_late_max.load(std::memory_order_relaxed)) g_late_max = g_lead.late();
         lead = g_lead.lead(ticks.from, ticks.to, ticks.fraction, {g_total_yaw.load(), g_total_pitch.load()});
         if (lead && lead->pitch * g_pitch_blocked > 0) lead->pitch = 0;
-        has_pivot = g_has_pivot;
+        pivot = g_lead.pivot(ticks.from, ticks.to, ticks.fraction);
+        if (pivot) g_pivot = pivot;
+        else pivot = g_pivot;
         lowest = g_lowest, highest = g_highest;
-        std::memcpy(pivot, g_pivot, sizeof pivot);
     }
-    const float away[3] = {b.view[12] - pivot[0], b.view[13] - pivot[1], b.view[14] - pivot[2]};
-    const bool elsewhere =
-        has_pivot && away[0] * away[0] + away[1] * away[1] + away[2] * away[2] > kElsewhere * kElsewhere;
+    const auto within = [&pivot](const float* at, float reach) {
+        const float x = at[0] - (*pivot)[0], y = at[1] - (*pivot)[1], z = at[2] - (*pivot)[2];
+        return x * x + y * y + z * z < reach * reach;
+    };
+    const bool elsewhere = pivot && !within(b.view + 12, kElsewhere);
     g_elsewhere = elsewhere;
     if (elsewhere || g_menu.load(std::memory_order_relaxed) || !lead || (lead->yaw == 0 && lead->pitch == 0)) return g_build(view, id, output, settings, first, second);
     for (Transform* t : {&a, &b}) {
-        const float dx = t->view[12] - pivot[0], dy = t->view[13] - pivot[1], dz = t->view[14] - pivot[2];
-        const bool near_pivot = has_pivot && dx * dx + dy * dy + dz * dz < kPivotReach * kPivotReach;
+        const bool near_pivot = pivot && within(t->view + 12, kPivotReach);
         float shift[3] = {}, none[3] = {};
         Turn turn = *lead;
         const double pitch = -std::asin(std::clamp(t->view[9], -1.0f, 1.0f)) * kDegrees;
         turn.pitch = pitch_within(turn.pitch, pitch, lowest, highest);
-        turn_view(t->view, turn, near_pivot ? pivot : nullptr, shift);
+        turn_view(t->view, turn, near_pivot ? pivot->data() : nullptr, shift);
         turn_view(t->moved, turn, nullptr, none);
         for (int k = 0; k < 3; ++k) t->moved[12 + k] += shift[k];
     }
@@ -294,15 +321,17 @@ void hk_update(void* odometer, uint64_t axes, uint64_t speeds, float dt, float* 
     const auto at = reinterpret_cast<uintptr_t>(pair);
     if (!at) return;
     float after[2] = {};
-    // The odometer's own pitch change (the stick's), wrapping at 360.
-    const float pitch_change =
-        read_before && mem::rd(at, after) ? std::remainder(after[1] - before[1], 360.0f) : 0.0f;
+    // The odometer's own change (the stick's), wrapping at 360.
+    const bool read_both = read_before && mem::rd(at, after);
+    const float yaw_change = read_both ? std::remainder(after[0] - before[0], 360.0f) : 0.0f;
+    const float pitch_change = read_both ? std::remainder(after[1] - before[1], 360.0f) : 0.0f;
     if (!sync_gyro_frame(kSyncMs)) ++g_sync_timeouts;
     float add_yaw = 0, add_pitch = 0;
     int pitch_sign = 1;
     uintptr_t controller = 0;
     std::string name;
     const uintptr_t mode = mode_of(at, controller, name);
+    bool starts = false;
     Turn total;
     int blocked = 0;
     float pivot_height = 0, lowest = -90, highest = 90;
@@ -331,6 +360,7 @@ void hk_update(void* odometer, uint64_t axes, uint64_t speeds, float dt, float* 
         }
         // A camera that starts: a new pair, or a known address after a pause or with another mode.
         if (mode != r->mode_object || now - r->last > kRecentMs) {
+            starts = true;
             const Turn has = last_tick.value_or(Turn{g_total_yaw.load(), g_total_pitch.load()});
             *r = {};
             r->pair = at;
@@ -383,18 +413,18 @@ void hk_update(void* odometer, uint64_t axes, uint64_t speeds, float dt, float* 
     if (mode && name == kUnzoomedMode && mem::rd(mode + 0x98, unzoomed) && unzoomed > 20 && unzoomed < 150)
         g_unzoomed = unzoomed;
     if (ticking) {
-        float pivot[3] = {};
-        const bool has_pivot = mode && followed_point(controller, pivot);
         std::lock_guard lock(g_lead_mutex);
-        g_lead.tick(ticks.to + 1, total);
+        const uint32_t most_late = pivot_height > 0 ? kBodyLate : 0;
+        if (!g_lead.saw(ticks.to))
+            g_lead.seen(ticks.to, starts || !mode ? std::nullopt : tick_view(controller, pivot_height), most_late);
+        g_lead.tick(ticks.to + 1, total, -yaw_change);
+        g_controller = mode ? controller : 0;
+        g_pivot_height = pivot_height;
+        g_most_late = most_late;
         g_pitch_blocked = blocked;
         g_lowest = lowest;
         g_highest = highest;
-        g_has_pivot = has_pivot;
-        if (has_pivot) {
-            pivot[1] += pivot_height;
-            std::memcpy(g_pivot, pivot, sizeof g_pivot);
-        }
+        if (!mode) g_pivot.reset();
     }
     if (add_yaw == 0 && add_pitch == 0) return;
     if (pitch_sign < 0) ++g_inverted_calls;
@@ -565,10 +595,10 @@ public:
         }
         return std::format("camera: Andromeda, {}; odometer updates {} ({} without the gyro's frame in time, {} with "
                            "the pitch inverted), pairs now {} ({} inverted), gyro turn so far yaw {:.1f} pitch {:.1f} deg; "
-                           "views built {}, turned ahead {} (up to {:.1f} deg), FOV {:.1f} of {:.1f} vertical",
+                           "views built {}, turned ahead {} (up to {:.1f} deg; the body up to {} ticks late), FOV {:.1f} of {:.1f} vertical",
                            hooked_ ? "hooked" : "not hooked", g_calls.load(), g_sync_timeouts.load(),
                            g_inverted_calls.load(), pairs, inverted, g_total_yaw.load(), g_total_pitch.load(),
-                           g_builds.load(), g_led.load(), g_lead_max.exchange(0), g_fov.load(), g_unzoomed.load());
+                           g_builds.load(), g_led.load(), g_lead_max.exchange(0), g_late_max.exchange(0), g_fov.load(), g_unzoomed.load());
     }
 
 private:

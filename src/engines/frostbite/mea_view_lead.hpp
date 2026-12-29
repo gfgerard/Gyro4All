@@ -7,9 +7,13 @@
 // and each rendered frame shows the view between the last two ticks (start + fraction * (end - start), the angles go in 1:1
 // with no spring), so a turn shows 33 ms late and in 30 Hz steps of speed. Knowing the turn each tick took, the frame's own
 // view can be turned by the rest: ViewLead tells how much, turn_view does it. No game access, unit-tested.
+// With a weapon out the camera follows the body, which takes the yaw one tick later while walking and two later standing (the
+// pitch isn't late). So each tick's own view is compared with the one before, to tell which updates' yaw it has (ViewLead::seen).
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <optional>
 
 namespace gyro4all::fb {
@@ -18,53 +22,122 @@ struct Turn {
     double yaw = 0, pitch = 0;  // degrees on screen: yaw right, pitch up positive
 };
 
+// A tick's own view, without the lead: whose it is, its heading (degrees, right positive) and the point it goes round.
+struct TickView {
+    uintptr_t camera = 0;
+    double yaw = 0;
+    std::optional<std::array<float, 3>> pivot;
+};
+
 // The gyro's total turn each tick's camera has taken.
 class ViewLead {
 public:
-    // A camera update whose result is tick `id`: the total turn in it.
-    void tick(uint32_t id, Turn total) {
+    // A camera update whose result is tick `id`: the gyro's total turn in it, and the stick's own yaw in this update.
+    void tick(uint32_t id, Turn total, double stick_yaw = 0) {
         if (count_ == 0 || ticks_[last_].id != id) {
             last_ = (last_ + 1) % kTicks;
             if (count_ < kTicks) ++count_;
         }
-        ticks_[last_] = {id, total};
+        stick_yaw_ += stick_yaw;
+        ticks_[last_] = {id, total, total.yaw + stick_yaw_};
     }
+
+    // Tick `id`'s view, once it is the newest one: finds which update's yaw it shows, up to `most` ticks late (0 = this
+    // camera is never late). The pitch never is: it doesn't go through the body. What no delay explains (the game's own turns,
+    // or a wrong pick) is carried to the next ticks and fades: a wrong pick is put right while the turn goes on. Without a view,
+    // or with another camera's, it is as late as the tick before. Only the first call for a tick counts.
+    void seen(uint32_t id, const std::optional<TickView>& view, uint32_t most) {
+        if (saw(id)) return;
+        const Shown before = shown_[(id - 1) % kTicks];
+        uint32_t late = 0;
+        double rest = 0;
+        if (most && before.known && before.id == id - 1) {
+            late = std::min(before.late, most);
+            const Tick* had = at(before.id - before.late);
+            if (view && before.view && view->camera == before.view->camera && had) {
+                const double turned = std::remainder(view->yaw - before.view->yaw, 360.0) + rest_;
+                double best = std::numeric_limits<double>::infinity();
+                const uint32_t same = late;
+                for (uint32_t d = 0; d <= most && d <= before.late + 1; ++d) {
+                    const Tick* has = at(id - d);
+                    if (!has) continue;
+                    const double left = turned - (has->input_yaw - had->input_yaw);
+                    const double off = std::abs(left) + (d == same ? 0 : kSame);
+                    if (off < best) best = off, late = d, rest = left * kCarried;
+                }
+            }
+        }
+        shown_[id % kTicks] = {true, id, late, view};
+        late_ = late;
+        rest_ = rest;
+    }
+    bool saw(uint32_t id) const { return shown_[id % kTicks].known && shown_[id % kTicks].id == id; }
+    uint32_t late() const { return late_; }  // ticks, of the newest view seen
 
     // What a frame between tick `from` and tick `to` (fraction 0..1) lacks of the total turn now. Empty when the ticks aren't
     // known (the camera takes no input).
     std::optional<Turn> lead(uint32_t from, uint32_t to, float fraction, Turn now) const {
-        const Turn *a = at(from), *b = at(to);
-        if (!b || !(fraction >= 0 && fraction <= 1.5f)) return std::nullopt;
+        const Tick *a = at(from), *b = at(to);
+        const Tick *yaw_a = at(from - late_in(from)), *yaw_b = at(to - late_in(to));
+        if (!b || !yaw_b || !(fraction >= 0 && fraction <= 1.5f)) return std::nullopt;
         if (!a || fraction == 0) a = b;  // at exactly 0 the game skips the interpolation: the newest tick as it is
-        return Turn{now.yaw - (a->yaw + fraction * (b->yaw - a->yaw)),
-                    now.pitch - (a->pitch + fraction * (b->pitch - a->pitch))};
+        if (!yaw_a || fraction == 0) yaw_a = yaw_b;
+        return Turn{now.yaw - std::lerp(yaw_a->total.yaw, yaw_b->total.yaw, fraction),
+                    now.pitch - std::lerp(a->total.pitch, b->total.pitch, fraction)};
     }
 
-    // The total turn in tick `id`'s camera. A camera that starts in the tick after begins from that one's view.
+    // The point the view of a frame between tick `from` and tick `to` goes round. It moves with the character, so it is taken
+    // between the two ticks like the view: one held for a whole tick shakes the character while it walks. Empty when tick
+    // `to`'s isn't known.
+    std::optional<std::array<float, 3>> pivot(uint32_t from, uint32_t to, float fraction) const {
+        const Shown &a = shown_[from % kTicks], &b = shown_[to % kTicks];
+        if (!saw(to) || !b.view || !b.view->pivot) return std::nullopt;
+        std::array<float, 3> p = *b.view->pivot;
+        if (fraction != 0 && saw(from) && a.view && a.view->pivot && a.view->camera == b.view->camera)
+            for (int k = 0; k < 3; ++k) p[k] = std::lerp((*a.view->pivot)[k], p[k], fraction);
+        return p;
+    }
+
+    // The total turn given to tick `id`'s camera. A camera that starts in the tick after begins from that one's view; what the
+    // body still owes it comes with the body.
     std::optional<Turn> taken(uint32_t id) const {
-        const Turn* t = at(id);
-        return t ? std::optional(*t) : std::nullopt;
+        const Tick* t = at(id);
+        return t ? std::optional(t->total) : std::nullopt;
     }
 
 private:
     static constexpr int kTicks = 16;
     static constexpr uint32_t kHeld = 4;  // ticks without an update keep the turn of the one before
+    static constexpr double kSame = 0.3;  // a view fits another delay better only by more than this (degrees)
+    static constexpr double kCarried = 0.8;  // of the unexplained turn, per tick
 
     struct Tick {
         uint32_t id = 0;
-        Turn total;
+        Turn total;            // the gyro's
+        double input_yaw = 0;  // with the stick's
+    };
+    struct Shown {
+        bool known = false;
+        uint32_t id = 0, late = 0;
+        std::optional<TickView> view;
     };
 
-    const Turn* at(uint32_t id) const {
+    uint32_t late_in(uint32_t id) const { return saw(id) ? shown_[id % kTicks].late : late_; }
+
+    const Tick* at(uint32_t id) const {
         const Tick* best = nullptr;
         for (int i = 0; i < count_; ++i) {
             const Tick& t = ticks_[(last_ + kTicks - i) % kTicks];
             if (id - t.id <= kHeld && (!best || id - t.id < id - best->id)) best = &t;
         }
-        return best ? &best->total : nullptr;
+        return best;
     }
 
     Tick ticks_[kTicks];
+    Shown shown_[kTicks];  // by id
+    double stick_yaw_ = 0;  // the stick's turn so far
+    double rest_ = 0;       // the views' turn that no update explains yet
+    uint32_t late_ = 0;
     int last_ = 0, count_ = 0;
 };
 

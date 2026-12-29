@@ -3679,6 +3679,76 @@ void test_mea_view_lead() {
     // At a fraction of exactly 0 the game shows the newest tick.
     const auto newest = lead.lead(58, 59, 0, total(59 / 30.0));
     CHECK(newest && std::abs(newest->yaw) < 1e-9 && std::abs(newest->pitch) < 1e-9);
+    // Weapon out: the camera's yaw follows the body, 1 tick late walking and 2 standing, and starts and stops doing so; its pitch
+    // never is late. Whatever the delay, the frame's own view plus the lead is the turn so far. The stick's turn, just as late,
+    // isn't added.
+    for (const bool with_stick : {false, true}) {
+        fb::ViewLead body;
+        const auto gyro = [](uint32_t id) { return Turn{300 * std::sin(id / 7.0), 25 * std::sin(id / 5.0)}; };
+        const auto stick = [&](uint32_t id) { return with_stick ? 4.0 * id : 0.0; };
+        const auto late = [](uint32_t id) { return id < 40 ? 0u : id < 80 ? 1u : id < 120 ? 2u : id < 160 ? 1u : 0u; };
+        // Which update's yaw tick id's view shows, never going back to an older one.
+        const auto shown = [&](uint32_t id) { return id - std::min(late(id), late(id - 1) + 1); };
+        double worst = 0, worst_pitch = 0;
+        for (uint32_t id = 20; id < 200; ++id) {
+            body.tick(id, gyro(id), stick(id) - stick(id - 1));
+            body.seen(id, fb::TickView{1, std::remainder(gyro(shown(id)).yaw + stick(shown(id)), 360.0)}, 2);
+            body.seen(id, fb::TickView{1, 0}, 2);  // a second one for the same tick doesn't count
+            if (id < 24) continue;
+            for (const float fraction : {0.1f, 0.9f}) {
+                const double yaw = std::lerp(gyro(shown(id - 1)).yaw, gyro(shown(id)).yaw, fraction);
+                const double pitch = std::lerp(gyro(id - 1).pitch, gyro(id).pitch, fraction);
+                const auto l = body.lead(id - 1, id, fraction, gyro(id));
+                worst = l ? std::max(worst, std::abs(yaw + l->yaw - gyro(id).yaw)) : 999;
+                worst_pitch = l ? std::max(worst_pitch, std::abs(pitch + l->pitch - gyro(id).pitch)) : 999;
+            }
+        }
+        CHECK(worst < 0.7);  // a delay is only told apart once its turn differs by 0.3 degrees
+        CHECK(worst_pitch < 1e-6);
+    }
+    // The point the view goes round moves with the character: between the two ticks like the view.
+    {
+        fb::ViewLead walk;
+        CHECK(!walk.pivot(9, 10, 0.5f));
+        walk.seen(10, fb::TickView{1, 0, {{1, 2, 3}}}, 0);
+        walk.seen(11, fb::TickView{1, 0, {{2, 2, 5}}}, 0);
+        const auto mid = walk.pivot(10, 11, 0.25f), newest_one = walk.pivot(10, 11, 0);
+        CHECK(mid && (*mid)[0] == 1.25f && (*mid)[1] == 2 && (*mid)[2] == 3.5f);
+        CHECK(newest_one && (*newest_one)[0] == 2);  // at exactly 0 the game shows the newest tick
+        walk.seen(12, fb::TickView{2, 0, {{50, 2, 5}}}, 0);
+        const auto other = walk.pivot(11, 12, 0.25f);
+        CHECK(other && (*other)[0] == 50);  // another camera's point isn't mixed in
+        walk.seen(13, std::nullopt, 0);
+        CHECK(!walk.pivot(12, 13, 0.5f));
+    }
+    // The delay grows from 1 tick to 2 little by little while the turn speeds up (degrees per tick as recorded in game). A wrong
+    // pick on the way doesn't last as long as the turn.
+    {
+        const double steps[] = {0.48, 1.35, 1.65, 1.73, 1.93, 2.57, 5.42, 8.49, 10.14, 7.83, 5.11, 2.76, 0.21};
+        fb::ViewLead body;
+        double given[64] = {}, worst = 0;
+        for (uint32_t id = 1; id < 60; ++id) {
+            given[id] = given[id - 1] + (id >= 30 && id < 43 ? steps[id - 30] : 0);
+            body.tick(id, {given[id], 0});
+            if (id < 4) continue;
+            const double part = std::clamp((id - 31.0) / 8, 0.0, 1.0);  // of the second tick
+            const double view = given[id - 1] * (1 - part) + given[id - 2] * part;
+            body.seen(id, fb::TickView{1, view}, 2);
+            const auto l = body.lead(id - 1, id, 1, {given[id], 0});
+            if (id >= 30) worst = l ? std::max(worst, std::abs(view + l->yaw - given[id])) : 999;
+        }
+        CHECK(worst < 2);
+    }
+    // A camera that is never late stays so, whatever else turns its view; another camera's view isn't compared.
+    fb::ViewLead plain;
+    for (uint32_t id = 10; id < 30; ++id) {
+        plain.tick(id, {5.0 * id, 0});
+        plain.seen(id, fb::TickView{1, 0}, 0);
+        CHECK(plain.late() == 0);
+    }
+    plain.tick(30, {150, 0});
+    plain.seen(30, fb::TickView{2, 0}, 2);
+    CHECK(plain.late() == 0);
     // Held still, nothing is left to add, a tick without an update included; long after the last one, nothing is known.
     const Turn still = total(59 / 30.0);
     const auto rest = lead.lead(59, 60, 0.5f, still);
