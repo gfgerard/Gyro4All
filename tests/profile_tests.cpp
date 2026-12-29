@@ -16,6 +16,8 @@
 #include "fusion_camera.hpp"
 #include "godot_match.hpp"
 #include "illusion_camera.hpp"
+#include "mea_pitch_sign.hpp"
+#include "mea_view_lead.hpp"
 #include "menu_chord.hpp"
 #include "menu_chord_filter.hpp"
 #include "re_zoom.hpp"
@@ -3505,6 +3507,30 @@ void test_slot_set_aside() {
     CHECK(com::original_of(&object, 0, static_cast<void*>(nullptr)) == &foreign);
 }
 
+// An object with a private vtable whose shared slot holds our hook too, and another hooker's over it, which calls ours as
+// its original (GOG Galaxy's overlay after a D3D11 swapchain of its own): our hook must go on to the saved original, not
+// back to the other hook. A shared slot we never patched keeps running the other hooker's hook.
+int slot_original() { return 1; }
+int slot_hook() { return 2; }
+int slot_foreign() { return 3; }
+void test_private_vtable_foreign_hook() {
+    void* const original = reinterpret_cast<void*>(&slot_original);
+    void* const hook = reinterpret_cast<void*>(&slot_hook);
+    void* const foreign = reinterpret_cast<void*>(&slot_foreign);
+    static void* shared[3] = {original, original, nullptr};
+    static void* object = shared;
+    void* saved = nullptr;
+    CHECK(com::patch_slot(shared, 0, hook, &saved) && saved == original);
+    shared[0] = foreign;
+    const com::SlotHook hooks[] = {{0, hook}, {1, hook}};
+    CHECK(com::make_private(&object, hooks, 2) && com::is_private_vtable(com::vtable_of(&object)));
+    CHECK(com::vtable_of(&object)[0] == hook && shared[0] == foreign);
+    CHECK(com::original_of(&object, 0, static_cast<void*>(nullptr)) == original);
+    CHECK(com::original_of(&object, 1, static_cast<void*>(nullptr)) == original);
+    shared[1] = foreign;
+    CHECK(com::original_of(&object, 1, static_cast<void*>(nullptr)) == foreign);
+}
+
 // Illusion (Mafia II): which player camera modes zoom, and the yaw kept in [-pi, pi].
 void test_illusion_camera() {
     using namespace gyro4all::illusion;
@@ -3561,6 +3587,123 @@ void run_update_rotation_x86_tests(int& checks, int& failed);  // update_rotatio
 void run_hooks_tests(int& checks, int& failed);  // hooks_tests.cpp
 
 // RE Engine zoom compensation (re_zoom.hpp).
+// Andromeda's camera: the pitch input shows in the view through a delay (updates at 30 Hz) and a spring.
+struct MeaView {
+    double gain, tau;
+    int delay;
+    double target = 0, view = 0;
+    std::vector<double> past;
+    float step(double input) {  // the view's pitch as the update that puts the input in reads it
+        const float seen = float(view);
+        target += gain * input;
+        past.push_back(target);
+        const double shown = int(past.size()) > delay ? past[past.size() - 1 - delay] : 0.0;
+        view += (tau > 0 ? 1 - std::exp(-1.0 / 30 / tau) : 1.0) * (shown - view);
+        return seen;
+    }
+};
+
+void test_mea_pitch_sign() {
+    // Shaken up and down at any speed, whatever the lag, a camera never reads as its opposite.
+    for (const double gain : {1.0, -1.0})
+        for (const double tau : {0.0, 0.05, 0.1})
+            for (const int delay : {0, 1, 2})
+                for (const double hz : {0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 7.0})
+                    for (const double degrees : {3.0, 8.0, 20.0}) {
+                        fb::PitchSign sign;
+                        MeaView camera{gain, tau, delay};
+                        bool wrong = false;
+                        for (int k = 0; k < 600; ++k) {
+                            const auto at = [&](int i) { return degrees * std::sin(2 * 3.14159265358979 * hz * i / 30); };
+                            const double input = at(k + 1) - at(k);
+                            sign.update(float(input), camera.step(input), uint64_t(5000 + k * 100 / 3));
+                            wrong = wrong || sign.relation() == (gain > 0 ? -1 : 1);
+                        }
+                        CHECK(!wrong);
+                    }
+    // An inverted camera (the scanner) is learned within half a second of tilting one way; so is one that comes back
+    // at the address of an upright camera, after a pause.
+    fb::PitchSign sign;
+    uint64_t now = 5000;
+    const auto tilt = [&](MeaView& camera, double input, int updates) {
+        for (int k = 0; k < updates; ++k, now += 33) sign.update(float(input), camera.step(input), now);
+    };
+    MeaView upright{1, 0.05, 1}, scanner{-1, 0.05, 1};
+    tilt(upright, 0.5, 15);
+    CHECK(sign.relation() == 1);
+    now += 2000;
+    tilt(scanner, 0.5, 15);
+    CHECK(sign.relation() == -1);
+    // Stuck at the pitch limit the view doesn't move: nothing is unlearned.
+    for (int k = 0; k < 90; ++k, now += 33) sign.update(1.0f, 60.0f, now);
+    CHECK(sign.relation() == -1);
+}
+
+void test_mea_view_lead() {
+    using fb::Turn;
+    // Turning at any speed, the frame's own view plus the lead is the turn so far, whatever the fraction.
+    fb::ViewLead lead;
+    CHECK(!lead.lead(9, 10, 0.5f, {}));  // no tick known
+    CHECK(!lead.taken(10));
+    const auto total = [](double t) { return Turn{40 * t + 5 * std::sin(9 * t), 12 * std::sin(20 * t)}; };
+    for (uint32_t id = 10; id < 60; ++id) {
+        lead.tick(id, total(id / 30.0));
+        if (id < 12) continue;
+        for (const float fraction : {0.01f, 0.3f, 0.99f}) {
+            const Turn a = total((id - 1) / 30.0), b = total(id / 30.0), now = total((id + fraction) / 30.0);
+            const auto l = lead.lead(id - 1, id, fraction, now);
+            CHECK(l && std::abs(a.yaw + fraction * (b.yaw - a.yaw) + l->yaw - now.yaw) < 1e-6 &&
+                  std::abs(a.pitch + fraction * (b.pitch - a.pitch) + l->pitch - now.pitch) < 1e-6);
+        }
+    }
+    // A menu: two camera updates per tick, for some ticks in a row; one uneven tick isn't one.
+    fb::MenuPace pace;
+    bool menu = false;
+    for (uint32_t id = 100; id < 110; ++id) {
+        menu = pace.update(id);
+        if (id == 105) menu = pace.update(id);
+        CHECK(!menu);
+    }
+    for (uint32_t id = 110; id < 116; ++id) pace.update(id), menu = pace.update(id);
+    CHECK(menu);
+    for (uint32_t id = 116; id < 122; ++id) menu = pace.update(id);
+    CHECK(!menu);
+    // The lead stops at the camera's pitch limits; a view outside them isn't pulled in.
+    CHECK(fb::pitch_within(9, 58, -75, 60) == 2 && fb::pitch_within(9, 20, -75, 60) == 9);
+    CHECK(fb::pitch_within(9, 61, -75, 60) == 0 && fb::pitch_within(-9, 61, -75, 60) == -9);
+    CHECK(fb::pitch_within(-9, -70, -75, 60) == -5 && fb::pitch_within(-9, -76, -75, 60) == 0);
+    // A camera that starts in tick 60 has the turn of tick 59's view.
+    const auto taken = lead.taken(59);
+    CHECK(taken && taken->yaw == total(59 / 30.0).yaw && taken->pitch == total(59 / 30.0).pitch);
+    // At a fraction of exactly 0 the game shows the newest tick.
+    const auto newest = lead.lead(58, 59, 0, total(59 / 30.0));
+    CHECK(newest && std::abs(newest->yaw) < 1e-9 && std::abs(newest->pitch) < 1e-9);
+    // Held still, nothing is left to add, a tick without an update included; long after the last one, nothing is known.
+    const Turn still = total(59 / 30.0);
+    const auto rest = lead.lead(59, 60, 0.5f, still);
+    CHECK(rest && std::abs(rest->yaw) < 1e-9 && std::abs(rest->pitch) < 1e-9);
+    CHECK(!lead.lead(80, 81, 0.5f, still));
+
+    // The camera measured in game: 2.7 m behind and 0.25 m above the point it goes round. 14 degrees right and back.
+    const float pivot[3] = {-148.426f, 513.594f, -617.547f};
+    float m[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, pivot[0], pivot[1] + 0.25f, pivot[2] + 2.7f, 0};
+    float start[16], shift[3];
+    std::copy(m, m + 16, start);
+    fb::turn_view(m, {14, 0}, pivot, shift);
+    CHECK(m[8] < 0 && std::abs(m[8] + std::sin(14 * 3.14159265 / 180)) < 1e-5);  // back points left: the view went right
+    CHECK(std::abs(m[12] - pivot[0] + 2.7 * std::sin(14 * 3.14159265 / 180)) < 1e-3 && std::abs(m[13] - start[13]) < 1e-3);
+    fb::turn_view(m, {0, 10}, pivot, shift);
+    CHECK(std::abs(-std::asin(m[9]) * 57.29578 - 10) < 1e-3);  // looks 10 degrees up
+    CHECK(m[13] < start[13]);                                    // from lower down
+    fb::turn_view(m, {0, -10}, pivot, shift);
+    fb::turn_view(m, {-14, 0}, pivot, shift);
+    for (int k = 0; k < 16; ++k) CHECK(std::abs(m[k] - start[k]) < 1e-3);
+    // Without a pivot it turns where it stands.
+    fb::turn_view(m, {5, 5}, nullptr, shift);
+    CHECK(m[12] == start[12] || std::abs(m[12] - start[12]) < 1e-3);
+    CHECK(shift[0] == 0 && shift[1] == 0 && shift[2] == 0);
+}
+
 void test_re_zoom() {
     using namespace gyro4all::re;
     SettledFov settled;
@@ -3579,11 +3722,14 @@ void test_re_zoom() {
 
 int main() {
     test_re_zoom();
+    test_mea_pitch_sign();
+    test_mea_view_lead();
     test_godot_match();
     test_make_utf16();
     test_menu_chord();
     test_menu_chord_filter();
     test_slot_set_aside();
+    test_private_vtable_foreign_hook();
     test_illusion_camera();
     test_fusion_camera();
     test_unreal_unzoomed_fov();

@@ -3,6 +3,25 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-28: Shadow of the Tomb Raider (GOG) closes at start with GOG Galaxy's overlay: endless loop between two hooks
+
+- Only with the overlay and Gyro4All together (DX12, exclusive fullscreen). The game's log ends at `[NxDXGI] Creating exclusive fullscreen
+  swapchain with refresh rate 165`; without the overlay `[SwapChain] Successfully created.` follows 0.37 s later.
+- **Gyro4All.log of the failing start** (1.18.0): before the game's own swapchain, a D3D11 one and a D3D12 one on two other windows, most
+  likely the overlay's, made to find dxgi's functions. For the D3D11 one we patch dxgi's shared swapchain vtable (slots 8, 13, 22, 38, 39).
+  At the next creation only `2 swapchain hook(s) set aside`, not 5: three slots no longer held our hook, so another module had written over them.
+- **Cause** (`com.hpp`, `original_of`): for an object with a private vtable (the game's DX12 swapchain) it returned what the shared slot holds
+  now unless that was our hook. The other hook, written over ours, has ours as its original: `hk_resize` -> theirs -> `hk_resize` -> ... until
+  the stack overflows. In the first `ResizeBuffers`, before the first Present, nothing is logged, as in this log (no `overlay: render worker
+  thread`, no `DX12 panel ready`).
+- **Fix**: a shared slot we patched always gives its saved original. Shared slots we never patched keep running the other hooker's hook.
+- Regression test `test_private_vtable_foreign_hook`: fails before the fix, passes after; x64 and x86 unit tests pass.
+- **Not tested in game.** Inferred from the logs, without a crash dump: the other module's name and the exception code (`0xc00000fd`
+  expected, but the same kind of loop was reported as an access violation in RE4, 2026-11-04). A D3D11 game's log has the normal 5 hooks.
+- Not covered: a hooker that also patches the code of dxgi's functions and has our hook as its original. The saved original leads back to it
+  then (RE4's dead ends). The missing slots point to vtable writes instead, but if the start still fails, look there first.
+- Possible side effect: the overlay may not draw in the game, because its hook in the shared slot is no longer called for that swapchain.
+
 ## 2026-12-28: Death Stranding Director's Cut: *Aiming* view
 
 - **Source** (issue report on `ds.exe`, Steam build 13300582; checked statically in the Epic `DeathStranding.exe`): the script function
@@ -9000,9 +9019,70 @@ hold turns the yaw).
     are skipped (the view may still be on the movement before), then each 100 ms with 1 deg of input or more is a vote;
     under 0.3 deg of view per degree of input is no vote (pitch limit). One vote sets a new pair, or one back after
     1 s; three in a row change a settled one. Tested on lags of 0-100 ms spring plus 0-2 updates, 0.25-7 Hz, 3-20 deg,
-    upright and inverted. The scanner is learned after about 0.3 s of steady tilt. Built; not run in game.
-  - Lag, open: the odometer update runs on the game's input tick, not per rendered frame. The log's learning lines are
-    all multiples of 33.3 ms apart, and it counts 31-38 updates/s in play against 120 presents/s. So the gyro reaches
-    the camera at about 30 Hz, up to 33 ms late, plus the camera's own smoothing. Next: add the turn since the last
-    tick to the camera transform per rendered frame (candidate: `exe+0x14fb000`'s 6th argument, the transform
-    `exe+0x1516944` stores in the render view), as Battlefield 4's returned delta does.
+    upright and inverted. The scanner is learned after about 0.3 s of steady tilt.
+  - In game (DualSense over USB, no Steam Input, 2.7 min): the only pair whose sign changed had been idle for seconds
+    (address reused by another camera); no flips on a camera in use. Three pairs were learned as inverted, the rest upright.
+    About 31 odometer updates/s against 150 presents/s here too.
+  - Lag, measured (a step in the gyro's total written from outside, the view read at ~4 kHz): the camera has no spring of its
+    own. The pair goes in 1:1 at the 30 Hz tick, and the frames show the view interpolated between the last two ticks,
+    so a turn shows 33 ms late. The fraction and the ticks are readable: transform manager `[exe+0x42ea7a0]`, client buffers
+    `+0x68` (`+0x68 + 8 * realm`), there `+0x420` the newest tick's buffer (`+0x418` its number, `+0x420` the one before) and
+    `+0x428` the fraction (`exe+0x15abf50` reads them). An update made while tick n is the newest shows as n + 1; start +
+    fraction * (end - start) of the turn's total matched the view to 0.001 deg.
+  - The render view: `exe+0x14bb5d0` walks the views (list `exe+0x42ea5c8`), takes each one's interpolated transform
+    (`exe+0x14bb370`) and builds it with `exe+0x14fb000` (view, u16 id, output, settings, two transforms of 9 rows).
+    Settings `+0x94` = vertical FOV (radians), `+0x90` = aspect.
+  - Camera objects: pair - 0xC0 (or - 0xD8) = strategy, `+0x18` InputController, its `+0x30` CinebotCameraMode, `+0x98` the mode's
+    FOV (degrees), `+0x100` its name; controllers are chained by `+0x40` / `+0x48`. TrackableController `+0x200` = the followed
+    point (world). Modes in memory: `PlayerExplorationCameraMode` (60), `PlayerCombatCameraMode` (45, weapon out),
+    `PlayerScanningCameraMode` (45; view pitch = -pair pitch), `PlayerAim`, `PlayerAimSniper`, `PlayerJumpingCombat`, `PlayerPowerNova`,
+    `SecurityCamera`. The camera turns rigidly round the point: exploration (0, 0.25, 2.7) m right/up/back, scanner (0.6, -0.06,
+    1.25), combat (0.5, 0.55, 1.53) from 1.33 m above it (there the point is at the feet).
+  - Fixes: the scanner's sign comes from its mode's name (learning only for unknown modes); `mea_view_lead.hpp`
+    turns each frame's render view by the turn it lacks, round the followed point; zoom compensation from the view's FOV against
+    the exploration mode's. The render view's build is an inline hook (the first change to the exe's code here).
+    `sync_gyro_frame` now lets one caller in at a time.
+  - In game (DualSense over USB, no Steam Input): on foot a step of the gyro's total shows in the next frame (1-4 ms; before,
+    complete after up to 55). The scanner's pitch is right from its first update, twice. Zoom: 25 of 60 deg aiming, gyro
+    x0.384. Aiming mode: FOV 25, turns round a point 1.556 m above the feet, offset (0.55, 0.27, 1.50). Sniper, jumping
+    and vehicle modes not measured.
+  - Found there: single frames took the turn twice. When the fraction is exactly 0 the game skips the interpolation and shows the
+    newest tick (`exe+0x15abfcb`), not the one before. `ViewLead::lead` now does the same.
+  - The view jumped when the weapon came out, when aiming started and when it ended. Each mode change starts a camera, whose
+    angles come from the last tick's view, and the game reuses the freed cameras' pair addresses. `hk_update` kept the turn
+    applied per address, so a new camera got all the gyro's turn since an earlier one used its address (measured: 2.37 deg shown
+    for 2.46 of stale turn, 8.91 for 9.27), and one at a new address lost a tick's turn (2.36 for 2.45). A camera that starts (new
+    pair, another mode, or 100 ms without updates) now counts from the last tick's total (`ViewLead::taken`).
+  - Two more modes on foot: `playerjumpingexplorationcameramode`, `playerjumpaimcameramode` (lower case in the game, so names are
+    compared without case). Learning took the second as inverted within a blend, where the view isn't that camera's: both
+    are in `kModes` as upright (jumping exploration learned as upright; jump aim read in game: view 43.1, pair 43.1).
+  - In game with that fix: 20 camera changes, most at reused addresses with up to 41 deg of stale turn; none of it shows (0.1 deg
+    of pitch beyond the gyro's in the aiming changes). No doubled frame in 130 frames of test steps.
+  - The lead went past the pitch limits on fast movements and fell back on the next tick (68.8 to 60.0 deg looking up). Limits read in
+    game: 60 up; -75 down with the weapon out and aiming, -50 in the scanner. They are in `kModes` and `pitch_within` stops the lead
+    there. Exploration's lower limit isn't measured (taken as -75). In game: the view stops at exactly 60.00, -75.00 and
+    -50.00, no frame past them in 34000. Zoom factors 0.384 at 25 deg, 0.717 at 45, 0.845 at 52, 1 at 60.
+  - More modes seen in play, now in `kModes` as upright (every one learned in that session was): `PlayerSprintCombatMode`,
+    `PlayerSprintExplorationMode`, `PlayerMeleeHeavyMode` (names without "Camera": they weren't read as modes, so no turning
+    centre), `playerevadecombatcameramode`, `playerjumpevadecombatcameramode`, `playermantlecombatcameramode`. Their heights and limits
+    are their relatives', not measured.
+  - The gyro stayed on in menus: the player's camera keeps running behind them, and the lead turned the menu's own view too. In a
+    menu that camera updates twice per tick (60/s; 30/s in play, read outdoors and in the hub), and the main view stands still
+    (FOV 30, pitch 0) while the camera's pitch moves. `MenuPace` (five such ticks in a row; in play up to two were seen, when a camera starts) counts as no gameplay view, and so does
+    a main view farther than 50 m from the followed point. The static view copy isn't always the main view: in the hub it is the
+    ship's outside or a menu scene (0, -311, -123), so distances read from it say nothing about the main view.
+  - Hub modes (ships, stations): `playerhubcameramode`, `playerhubzoomcameramode`, upright. Mode names are matched without case
+    everywhere now: the lower case ones weren't read as modes, so their cameras had no turning centre.
+  - In game (10 minutes, ship and outdoors): the gyro went off in each of the five menus opened and came back on leaving them; no
+    other cut while sprinting, jumping, drawing or aiming. Scanner inverted from its first update, zoom x0.384 / x0.717 / x1.
+  - The ship's cockpit, `CinebotMode_TempestCockpit`, shows its pitch inverted like the scanner (learned so twice, after 12 and 15 s): now
+    in `kModes`, with `playerevadeexplorationcameramode` and `playerevadeexplorationjumpcameramode` (upright, assumed). Built,
+    unit-tested; not run in game.
+  - The weapon wheel keeps the camera, its 30 updates/s, FOV 60 and the view as in play. What tells it apart (80 s recorded at 2 samples/s,
+    five openings, no miss): the static `map<player, count>` of `ClientAutoReleaseUIInputEntity` (vtable `exe+0x2dd9e38`, taking the pad
+    `exe+0x8e2160`), map `exe+0x4330b50`, size `+0x28` (`exe+0x4330b78`): 0 in play, 1 with the wheel open (the game stands still). Dead ends: `exe+0x40acxxx` follows
+    the wheel too but is the allocator's free lists; `UIRadialSelectorWidgetEntity` and `InventoryWheelDataProviderEntity` objects
+    also exist with the wheel closed. A first build read it the other way round (0 = open) and cut the gyro in play instead; its log shows
+    the size at 0 through 30 s of combat, jumps and aiming. The gate reads the size in the camera's update. In game (one
+    minute on foot): the gyro went off within 3 ms of each opening (exploring, weapon out) and came back on closing, with no other cut
+    while exploring, in combat or aiming. Not run with it: scanner, hub, driving. Log: `the game's interface takes the pad` / `gives back the pad`.
