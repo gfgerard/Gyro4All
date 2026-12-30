@@ -141,6 +141,8 @@ Key rules:
   game's Java player through JNI (`java_view.cpp`).
 - `src/engines/gamebryo/`: Gamebryo, 32-bit (object library `gyro_gamebryo`, x86 build only): Fallout 3 and New Vegas. The player's angles, written
   directly; everything found by code patterns (`gamebryo_look.hpp`: patterns, fields and limits, no game access, unit-tested).
+- `src/engines/creation/`: Creation Engine, x64 (object library `gyro_creation`): Fallout 4. The player's angles, or the camera state's own ones (seated,
+  orbiting), written directly; found by code patterns (`creation_look.hpp`: patterns, fields, limits and which angles each camera turns, unit-tested).
 - `src/engines/unrealEngine2/`: Unreal Engine 2 / 2.5, 32-bit (object library `gyro_unreal2`, x86 build only): BioShock
   Remastered. Reflection found at run time (`ue2tool.py`'s steps); the view is the controller's `Actor.Rotation`.
 - `src/engines/unity/`: Unity Mono/IL2CPP through their exported runtime APIs (object library `gyro_unity`), resolved on

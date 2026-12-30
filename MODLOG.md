@@ -3,6 +3,63 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-29: Fallout 4 (1.10.980.0): new x64 module `creation`
+
+- Creation Engine, x64, Direct3D 11, ASLR, RTTI kept, no anti-cheat. Plan: `games/Fallout4/MODDING_PLAN.md`. The exe doesn't import `winmm.dll`, but
+  `bink2w64.dll`, which it does import, needs it: the proxy loads under that name.
+- Same model as Fallout 3 (engines/gamebryo), other layout: the game adds the look to the `PlayerCharacter`'s angles. All read from the exe with the
+  game closed. Offsets from the exe base:
+  - `PlayerCharacter*` `[exe+0x3039CA0]` (vtable `exe+0x2369AA8`): pitch `+0xC0` (down positive), yaw `+0xC8`, float radians. The add to the pitch is
+    `exe+0xBFD3C0`, with `fPlayerMaxLookUp` and `fPlayerMaxLookDown` (80 degrees). State bits: `+0x130` (life, knocked down) and `+0x134` (sit state, bits
+    18 and 19; gun state, 14 to 17); flags `+0xDFD` and `+0xDFE`.
+  - `PlayerCamera*` `[exe+0x2E639D8]`: current state `+0x28`, states `+0xE0`, a state's number `+0x20` (0 first person, 2 V.A.T.S., 8 third person, 9
+    furniture, 12 dialogue).
+  - First person, seated: the state's own yaw `+0x60` and pitch `+0x64` (`exe+0xF9B8D0`), 90 degrees each way and 40 down.
+  - Third person orbiting the player (byte `+0x128` of the state: standing still with the weapon away, seated): the state's own yaw `+0xC0`, -pi to pi; the
+    pitch is still the player's (`exe+0xFA8F60`).
+  - "Do the controls work now": `exe+0xD55E70`. The module holds the gyro on the same conditions (menu count `+0x1E0` of the interface, Pip-Boy, film,
+    the player's flags). `PlayerControls +0x251` blocks too, except with the scope's menu open; the module takes "sights up" for that.
+  - FOV: `+0x15C` of the object at `[exe+0x3039C68]`, written every frame from the camera's `+0x168` (unzoomed) plus its zoom; horizontal at 16:9.
+- **Module `creation`** (`src/engines/creation/`, x64 build): 23 code patterns, each unique in this exe, and 8 called functions checked by their first
+  bytes; globals from the RIP-relative operands. Another build where they differ: gyro as right stick. Only 1.10.980.0 was checked.
+- No view in V.A.T.S., dialogue, the idle and free cameras, and the animated, mount and bleedout ones. The mount camera (10) needs none: only
+  `MountInteraction` switches to it (`exe+0xCCA6C0`), left from Skyrim's horses, and the game's data has nothing to ride with it.
+- Seated, the add to the pitch also stops the player's own pitch at 40 degrees down (`fSittingMaxLookingDown`, `exe+0x2C9C080`), every frame. So the seated
+  orbit has that limit too; with the 80 of play, the game undid the gyro's writes past it, which can start the stick fallback.
+- Vehicles and special weapons (records of `Fallout4.esm` and the add-ons): nothing to drive. One gun fired from a seat: the vertibird's minigun
+  (`Minigun_Vertibird_Player`), a passenger (`PassengerInteraction`, not the mount camera). Turrets and spotlights are creatures (AI), artillery is a
+  workshop furniture and a script, and the pickable minigun is a normal weapon.
+- **The vertibird's minigun had no gyro.** Boarding sets the first person state's byte `+0x80` (`CameraOverrideStartHandler`, `exe+0xFA4070`), which the
+  module took for "the camera puts the pitch back to level". It means that an animation has the camera; every frame the game then copies the camera's
+  pitch into the player's (`exe+0xFA3ED0`), so a write to the player's pitch is lost there. The player's yaw follows the vertibird, not the look.
+  - The view's angles come from two sums of the game's own, `PlayerControllerXSumChannel` and `PlayerControllerYSumChannel` (vtables `exe+0x236AAB0` and
+    `exe+0x236AAD0`): float `+0x20`, the actor `+0x28`. While the graph variable `pipboyUp` is set, `exe+0xD6E5E0` adds the look's x and
+    `exe+0xD6E6D0` takes away its y, up to `fControllerXMax` and `fControllerYMax` (0.5); else they are 0. The graph gets them plus 0.5 as
+    `fControllerXSum` and `fControllerYSum`: writing those graph variables does nothing, the game sets them again.
+  - The way to them: player `+0x300`, `+8`, `+0x258` (the animation graphs' manager), pointers at `+0x10`, count `+0x20`. `pipboyUp`: `+0x260` instead of
+    `+0x258`, `+0x18`, pointer number 15, an int. That pointer is only 4-byte aligned: `mem::rdp` needs
+    `alignof(uint32_t)` for it, or it reads as 0.
+  - The animation's range, from a recording: 150 degrees of yaw (75 each way), 140 of pitch (50 up to 90 down, 21 down at the middle).
+  - Write test in the running game, seated at the gun: +10 degrees of yaw turned the view 9.93 right, +8 of pitch 7.86 down, and both came back.
+  - The module's new `Mode::Gun` writes the sums. In game with the gyro: it turns the gun, in power armor too (its range there wasn't measured), with no
+    stick fallback. Not checked: the gun in third person.
+- Checked: unit tests (x64 and x86), and the module run against the exe's image without starting the game, with a made-up player and camera (first
+  frame 0.3 s, the pattern search).
+- In game (log of one four-minute session, DualSense over its own HID, not under Steam Input, shown to the game as XInput): every pattern found, the gyro
+  turns first person standing and seated, third person and its orbit; off in menus and while the game holds the controls. Zoom compensation: horizontal
+  FOV 80 to 23.7 with the sights up, gyro x0.250. The unzoomed FOV follows the camera: 80 in first person, 70 in third. Panel (D3D11) drawn. About 160
+  frames a second, every gyro frame paced.
+- Not in that log: V.A.T.S. or dialogue by name (a menu there would read as "menu"), power armor, the workshop.
+- Two sessions with `bFull Screen=1` (exclusive fullscreen, 3840x2160) froze after Alt+Tab; the log stops within seconds of losing the focus, with no
+  error. With `bFull Screen=0` and `bBorderless=1` (`Fallout4Prefs.ini`), several switches in one session went well. Whether it also freezes without
+  Gyro4All isn't known. While another window is in front the game only waits (`bAlwaysActive=0`, `exe+0xBA985F`).
+- Frame rate from the log's `present` count, 165 Hz screen: 162 fps in exclusive fullscreen; about 55 in a borderless session with the driver's limit at
+  60, and the camera stuttered with the stick too, so it isn't the gyro. The module took 0.15 ms a frame.
+  - Back in exclusive fullscreen without the limit (PresentMon, 200 s, menus and loading included): 164.8 fps in steady play, median frame 6.07 ms, 99th
+    percentile 7 to 8, 99.5% of the frames shown for one refresh (hardware independent flip). Heavier stretches 136 to 156 fps. Every gyro frame paced.
+  - Both settings changed at once and the borderless session's frame times weren't captured, so which of the two made it stutter isn't known.
+- The turn's direction is right on both axes, seated in first person and in the third person orbit too: the signs read from the code hold.
+
 ## 2026-12-29: Fallout: New Vegas (Epic, 1.4.0.1338): Fallout 3's module covers it
 
 - x86, Direct3D 9, RTTI kept, no protection, no ASLR. Plan: `games/FalloutNewVegas/MODDING_PLAN.md`.

@@ -3586,6 +3586,7 @@ void run_trigger_trace_tests(int& checks, int& failed);
 void run_update_rotation_x86_tests(int& checks, int& failed);  // update_rotation_x86_tests.cpp
 void run_hooks_tests(int& checks, int& failed);  // hooks_tests.cpp
 void run_gamebryo_tests(int& checks, int& failed);  // gamebryo_tests.cpp
+void run_creation_tests(int& checks, int& failed);  // creation_tests.cpp
 
 // RE Engine zoom compensation (re_zoom.hpp).
 // Andromeda's camera: the pitch input shows in the view through a delay (updates at 30 Hz) and a spring.
@@ -3925,6 +3926,7 @@ int main() {
     run_update_rotation_x86_tests(g_checks, g_failed);
     run_hooks_tests(g_checks, g_failed);
     run_gamebryo_tests(g_checks, g_failed);
+    run_creation_tests(g_checks, g_failed);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
