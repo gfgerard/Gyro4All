@@ -61,6 +61,9 @@ This page is for the curious, for adding support for a new game, and for develop
 The gyro stops in menus, in pause, in the main menu, while the mouse cursor is shown, and when the game window loses
 focus.
 
+In Naughty Dog games, the pointer only stops the gyro when it is visible over the game window. If it stays on a
+second monitor after Alt+Tab, the gyro can turn the camera again once the game has focus and you resume play.
+
 ### Automatic calibration
 
 GyroLib calibrates the gyro by itself while you are in menus (its "menus only" mode), also in games whose gamepad menus
