@@ -2721,6 +2721,24 @@ void test_zoom_scale() {
 }
 
 // ZoomStrength: the scale raised to strength / 100, and the FOV reported for it gives GyroLib exactly that scale.
+void test_zoom_hold() {
+    std::puts("zoom: a frame without a FOV reading keeps the last FOVs, not for long");
+    constexpr uint64_t kFrame = 12'600'000, kStart = 5'000'000'000;
+    ZoomHold hold;
+    CHECK(!hold.step({}, kStart));  // nothing read yet
+    const auto read = hold.step(ZoomHold::Fovs{4.0, 48.5}, kStart + kFrame);
+    CHECK(read && read->current == 4.0 && !read->held);
+    for (uint64_t i = 2; i <= 3; ++i) {  // two frames in a row, as recorded
+        const auto kept = hold.step({}, kStart + i * kFrame);
+        CHECK(kept && kept->current == 4.0 && kept->reference == 48.5 && kept->held);
+    }
+    const auto next = hold.step(ZoomHold::Fovs{8.0, 48.5}, kStart + 4 * kFrame);
+    CHECK(next && next->current == 8.0 && !next->held);
+    CHECK(hold.step({}, kStart + 4 * kFrame + ZoomHold::kHoldNs));
+    CHECK(!hold.step({}, kStart + 4 * kFrame + ZoomHold::kHoldNs + 1));
+    CHECK(!hold.step({}, kStart + 4 * kFrame + 2 * ZoomHold::kHoldNs));  // a held one doesn't extend itself
+}
+
 void test_zoom_strength() {
     std::puts("zoom: ZoomStrength raises the scale; the reported FOV gives GyroLib that scale");
     const double full = zoom_scale(10, 100);
@@ -3912,6 +3930,7 @@ int main() {
     test_pacer_spread_turn_no_jump();
     test_pacer_fixed_delay();
     test_zoom_scale();
+    test_zoom_hold();
     test_zoom_strength();
     test_zoom_levels_basic();
     test_zoom_levels_remember();

@@ -7,6 +7,7 @@
 #include "deps.hpp"
 #include "engine.hpp"
 #include "fov.hpp"
+#include "gyrolib_file.hpp"
 #include "hooks.hpp"
 #include "log.hpp"
 #include "menu_chord_filter.hpp"
@@ -132,6 +133,8 @@ struct ZoomReport {
     double current = 0, reference = 0, scale = 1;
     bool vertical = false;
 } g_zoom_report;
+ZoomHold g_zoom_hold;
+uint64_t g_zoom_held = 0;  // frames since the last status block that took the FOVs of an earlier one
 bool manual_zoom() { return g_zoom.aim >= 0 && !g_zoom.levels.empty(); }
 FILETIME g_mod_ini_time{}, g_profile_ini_time{};
 // StickCameraPassButtons: held longer than kPassMs, the right stick goes to the game (a weapon wheel on R1).
@@ -996,20 +999,24 @@ void load_zoom(const char* why) {
 
 // Before every gl_update: the FOVs for GyroLib's zoom compensation in the active view, with ZoomStrength applied. The
 // engine's (the game's own FOV) unless ZoomSource=Manual; else, in the default view and its sensitivity profiles, the
-// manual zoom level's, ramped. Nothing reported: GyroLib leaves the gyro unscaled this update.
+// manual zoom level's, ramped. Nothing reported: GyroLib leaves the gyro unscaled this update, so a frame the engine couldn't
+// read takes the last FOVs (ZoomHold).
 void report_zoom(const EngineFrame& f, uint32_t view, bool default_view, uint64_t now_ns) {
     const int level = g_zoom_levels.level();
     const double level_fov = level ? g_zoom.levels[size_t(level - 1)] : g_zoom.reference;
     const double manual_scale = g_zoom_ramp.step(zoom_scale(level_fov, g_zoom.reference), now_ns, g_zoom.ramp_ns);
     g_zoom_report = {};
     if (!view) return;
+    std::optional<ZoomHold::Fovs> read;
+    if (f.zoom_fov && fov::is_valid(f.zoom_fov->current_vertical) && fov::is_valid(f.zoom_fov->reference_vertical))
+        read = ZoomHold::Fovs{f.zoom_fov->current_vertical, f.zoom_fov->reference_vertical};
+    const auto game = g_zoom_hold.step(read, now_ns);
     double current = 0, reference = 0;
-    if (!g_zoom.manual_only && f.zoom_fov && fov::is_valid(f.zoom_fov->current_vertical) &&
-        fov::is_valid(f.zoom_fov->reference_vertical)) {
-        reference = f.zoom_fov->reference_vertical;
-        current = strengthened_fov(f.zoom_fov->current_vertical, reference, g_zoom.strength);
-        g_zoom_report = {"the game's", view, f.zoom_fov->current_vertical, reference,
-                         zoom_scale(f.zoom_fov->current_vertical, reference, g_zoom.strength), true};
+    if (!g_zoom.manual_only && game) {
+        g_zoom_held += game->held;
+        reference = game->reference;
+        current = strengthened_fov(game->current, reference, g_zoom.strength);
+        g_zoom_report = {"the game's", view, game->current, reference, zoom_scale(game->current, reference, g_zoom.strength), true};
     } else if (manual_zoom() && default_view) {
         // The tan ratio is the same for horizontal and vertical FOVs: 16:9 only makes them valid vertical FOVs.
         reference = fov::vertical_from_horizontal(g_zoom.reference, 16.0 / 9);
@@ -1065,7 +1072,9 @@ void check_settings_file() {
     }
     if (CompareFileTime(&data.ftLastWriteTime, &g_ini_time) != 0) {
         g_ini_time = data.ftLastWriteTime;
-        const int32_t r = gl_load_settings(g_gyro->get(), path);
+        const std::string ini = path;  // GyroLib's own string changes in the calls below
+        if (gyrolib_file_is_current(g_gyro->get(), ini)) return;  // its own save (the panel): a load would drop the learned bias
+        const int32_t r = gl_load_settings(g_gyro->get(), ini.c_str());
         log("gyro: gyrolib.ini changed, reloaded (result %d)", r);
     }
 }
@@ -1130,11 +1139,12 @@ void status() {
         double on = 0;
         gl_setting_get_effective(g_gyro->get(), key, &on);
         log("status: zoom: %s field of view %.1f, unzoomed %.1f (%s degrees)%s, gyro x%.3f at ZoomStrength %.0f%%, "
-            "Adapt to Zoom %s in view %u",
+            "Adapt to Zoom %s in view %u, %llu frames without a reading",
             z.source, z.current, z.reference, z.vertical ? "vertical" : "horizontal",
             z.vertical ? "" : std::format(", level {}", g_zoom_levels.level()).c_str(), z.scale, g_zoom.strength * 100,
-            on != 0 ? "on" : "off", z.view);
+            on != 0 ? "on" : "off", z.view, static_cast<unsigned long long>(g_zoom_held));
     }
+    g_zoom_held = 0;
     g_engine->status_details();
     Delivery& m = g_delivery;
     const uint64_t now_ns = SDL_GetTicksNS();

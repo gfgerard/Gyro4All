@@ -101,7 +101,8 @@ It doesn't change Steam Input's own mouse output (the "Steam Input mouse" row): 
 ### Settings panel (F10)
 
 - **GyroLib's panel** (`F10` by default): sensitivity, activation button or trigger, invert axes, smoothing and more,
-  saved to `gyrolib.ini`. Edits to `gyrolib.ini` are also reloaded live while the game runs.
+  saved to `gyrolib.ini`. Edits to `gyrolib.ini` are also reloaded live while the game runs
+  (this drops an automatically learned calibration: rest the controller for a few seconds afterwards).
   - DX12 games get GyroLib's own DX12 overlay. DX11, DX10 and DX9 games get the same panel, drawn by
     `Gyro4All\gyro4all.dll` (see [The settings panel](#the-settings-panel)).
 - **Gyro4All's own settings window:** a small "Gyro4All settings" button inside GyroLib's panel. Click it, or press
@@ -1234,7 +1235,7 @@ Find the line you see (or the symptom) in the group it belongs to:
 |---|---|
 | `settings: ZoomStrength=100 ZoomSource=Auto \| manual zoom on: aim LT (Hold), cycle R3, levels 55,30 against 90 horizontal, remember off, 1 reset button(s), ramp 150 ms (...)` | [Zoom compensation](#zoom-compensation)'s settings, at start and when a save changes them. `manual zoom off (needs ZoomAimButton= and ZoomLevelsFOV=)`: no manual zoom. |
 | `zoom: level 2 of 2 (30 degrees)` / `zoom: not aiming` | Manual zoom's level changed (aim button, cycle button, reset button, end of gameplay). |
-| `status: zoom: manual field of view 30.0, unzoomed 90.0 (horizontal degrees), level 2, gyro x0.268 at ZoomStrength 100%, Adapt to Zoom on in view 1` | With the status block: the FOV reported this frame (`the game's` ... `vertical degrees` when the engine reports it), the gyro's scale, and whether *Adapt to Zoom* is on in the active view. No line: nothing reported (no FOV source, or not in a gameplay view). |
+| `status: zoom: manual field of view 30.0, unzoomed 90.0 (horizontal degrees), level 2, gyro x0.268 at ZoomStrength 100%, Adapt to Zoom on in view 1, 0 frames without a reading` | With the status block: the FOV reported this frame (`the game's` ... `vertical degrees` when the engine reports it), the gyro's scale, and whether *Adapt to Zoom* is on in the active view. `N frames without a reading`: frames since the last block in which the engine's FOV couldn't be read and the last one was used (for up to 0.1 s). No line: nothing reported (no FOV source, or not in a gameplay view). |
 
 ### Log: settings panel and Steam Input mouse
 

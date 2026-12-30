@@ -3,6 +3,31 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-30: One-frame jumps in a scope: the zoom compensation missing for a frame (all games)
+
+- The Last of Us Part II, sniper scope (7.2 degrees horizontal, gyro x0.078), `MotionTrace=120` at 79 FPS: about 28 single frames in 120 s in which
+  the gyro turned at the unzoomed speed (2.79 degrees per degree of the controller instead of 0.217), up to 5.8 degrees in one frame. Already in
+  GyroLib's raw output, with the frame's usual samples; the five F9 marks came 0.3 to 0.9 s after one. Once in two frames in a row.
+- GyroLib clears the reported FOV after every `gl_update`, so a frame without a report is unscaled. No other FOV was logged at those frames, so
+  the engine module gave none: `displayed_fov` refuses a reading when the angle and the projection disagree or the active camera changes
+  meanwhile. Which of the two it is isn't known. In an ordinary aim (x0.7) the same frame is only 1.5 times too fast.
+- Fix in the core, for every engine: `ZoomHold` (`zoom.hpp`) reports the last FOVs read for up to 100 ms. The `status: zoom:` line counts those frames
+  (`N frames without a reading`).
+- Builds x64 and x86, unit tests pass. In game (The Last of Us Part II, same scope and trace, 79 FPS, DualSense behind a USB
+  adapter, gyro read through SDL): no frame at the unzoomed speed in 120 s, with 41 to 133 frames without a reading per 30 s.
+
+## 2026-12-30: Changing a setting in the panel dropped the learned gyro calibration (all games)
+
+- GyroLib saves `gyrolib.ini` on every change in its panel. `check_settings_file` (`host.cpp`) saw the new write time and loaded the file back;
+  `gl_load_settings` ends in `restore_calibrations`, which sets the bias to the saved manual one, or to zero when there is none. The bias automatic
+  calibration had learned was lost until the controller lay still again. Two 1.19.0 logs (The Last of Us Part II): `(-0.27 0.33 0.46)` and
+  `(0.28 0.03 -0.58)` before `gyrolib.ini changed, reloaded`, `(0.00 0.00 0.00)` after, for about 6 and 3 minutes; about 0.6 deg/s of drift.
+- Fix: `gyrolib_file_is_current` (`src/core/gyrolib_file.hpp`) has GyroLib write its settings to `gyrolib.ini.check`, compares the two files and deletes
+  it. Equal: nothing to load. `gl_save_settings` also moves GyroLib's own saves to the path it is given, so the path is set back.
+- An edit by hand while the game runs is still loaded, and still drops a learned bias (GyroLib's own behaviour).
+- Builds x64 and x86, unit tests pass. Checked with the pinned GyroLib outside a game: learned bias kept after a setting's save, a hand edit loaded.
+  In game (The Last of Us Part II, same controller): `gyrolib.ini` saved from the panel, no reload, bias `(0.25 0.01 -0.57)` before and after.
+
 ## 2026-12-29: Fallout 4 (1.10.980.0): new x64 module `creation`
 
 - Creation Engine, x64, Direct3D 11, ASLR, RTTI kept, no anti-cheat. Plan: `games/Fallout4/MODDING_PLAN.md`. The exe doesn't import `winmm.dll`, but
