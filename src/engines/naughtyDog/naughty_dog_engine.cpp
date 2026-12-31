@@ -182,9 +182,17 @@ bool game_running(uintptr_t image) {
     return timer && mem::rd(timer + g_layout->timer_ticks, ticks) && ticks > 0;
 }
 
-bool cursor_visible() {
+bool cursor_over_game() {
     CURSORINFO cursor{sizeof cursor};
-    return GetCursorInfo(&cursor) && (cursor.flags & CURSOR_SHOWING) && cursor.hCursor;
+    if (!GetCursorInfo(&cursor) || !(cursor.flags & CURSOR_SHOWING) || !cursor.hCursor) return false;
+
+    // After Alt+Tab the pointer can still be visible on a second monitor while the game has focus.
+    // Keep the menu guard if we can't establish that the pointer is outside the game window.
+    const HWND window = GetForegroundWindow();
+    DWORD pid = 0;
+    GetWindowThreadProcessId(window, &pid);
+    RECT bounds{};
+    return pid != GetCurrentProcessId() || !GetWindowRect(window, &bounds) || PtInRect(&bounds, cursor.ptScreenPos);
 }
 
 // UNCHARTED's strafe camera: the game's pitch of its curves at t, in degrees, called on the camera's own update thread
@@ -522,7 +530,7 @@ public:
             install_camera_hooks();
             views_changed_ = true;
         }
-        frame.cursor = cursor_visible();
+        frame.cursor = cursor_over_game();
         if (!image_ || (!free_hooked_ && !aim_hooked_)) {
             frame.in_game = true;
             frame.view_id = 1;
@@ -736,7 +744,7 @@ private:
             DWORD foreground_pid = 0;
             GetWindowThreadProcessId(GetForegroundWindow(), &foreground_pid);
             return turn_carries(eligible_camera_, active, *g_layout, kRead) && foreground_pid == GetCurrentProcessId() &&
-                   !cursor_visible() && game_running(image_) &&
+                   !cursor_over_game() && game_running(image_) &&
                    active_camera(image_, *g_layout, kRead) == active &&
                    updated_camera(image_, self, camera.mode, active) == camera;
         };

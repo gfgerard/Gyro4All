@@ -3,6 +3,19 @@
 Goal: Controller gyro turns the real game camera in any single-player game (or multiplayer without anti cheat), without mouse emulation 
 or gyro to stick.
 
+## 2026-12-31: Naughty Dog: gyro stopped after Alt+Tab with the pointer on another monitor
+
+- Part I, nightly 652f967 (1.19.0), Steam Controller with wireless receiver, Steam Input on. After returning to the
+  game, the pointer stayed visible over a second window. The log showed `gate=cursor`, `native=ok` and 249 samples/s,
+  but no new writes. Moving the pointer onto the game screen hid it and restored 401 camera turns before the next pause.
+- `GetCursorInfo` reports the desktop cursor. `cursor_over_game` now tests its screen position against the foreground
+  game window's rectangle in both `read_frame` and `apply_on_camera`. A visible cursor still blocks turns if the
+  window cannot be identified.
+- Retested in Part I with the same controller and Steam Input. After Alt+Tab, the pointer stayed visible outside the
+  game window for over 12 s. The log showed `gate=ready` and 898 more writes in free view. Pausing still stopped turns.
+- In a separate run, weapon aim was confirmed on screen and in the log (`CameraControlZoom`, `gyro enabled=1`).
+  With the free camera count steady at 225, writes rose from 220 to 364 while aim updates rose from 153 to 473.
+
 ## 2026-12-30: One-frame jumps in a scope: the zoom compensation missing for a frame (all games)
 
 - The Last of Us Part II, sniper scope (7.2 degrees horizontal, gyro x0.078), `MotionTrace=120` at 79 FPS: about 28 single frames in 120 s in which
