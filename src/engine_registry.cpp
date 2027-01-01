@@ -20,6 +20,7 @@
 #include "asura.hpp"
 #include "rage.hpp"
 #include "red.hpp"
+#include "mgsv.hpp"
 #include "unity.hpp"
 #include "godot.hpp"
 #include "platinum.hpp"
@@ -41,7 +42,7 @@
 namespace gyro4all {
 
 std::span<Engine* const> all_engines() {
-    static Engine* const engines[] = {&halo::engine(), &halo::evolved_engine(), &insomniac::engine(), &naughtyDog::engine(), &kinetica::engine(), &nms::engine(), &unreal::engine(), &unreal3::engine(), &unity::engine(), &godot::engine(), &re::engine(), &fb::engine(), &idtech::engine(), &source::engine(), &foura::engine(), &swarm::engine(), &cryengine::engine(), &glacier::engine(), &northlight::engine(), &asura::engine(), &rage::gta5_engine(), &rage::rdr_engine(), &rage::engine(), &red::engine(), &platinum::engine(), &dawn::engine(), &decima::engine(), &toylogic::engine(), &foundation::engine(), &genome::engine(), &dunia::engine(), &illusion::engine(), &fusion::engine(), &mgs4::engine(), &creation::engine()};
+    static Engine* const engines[] = {&halo::engine(), &halo::evolved_engine(), &insomniac::engine(), &naughtyDog::engine(), &kinetica::engine(), &nms::engine(), &unreal::engine(), &unreal3::engine(), &unity::engine(), &godot::engine(), &re::engine(), &fb::engine(), &idtech::engine(), &source::engine(), &foura::engine(), &swarm::engine(), &cryengine::engine(), &glacier::engine(), &northlight::engine(), &asura::engine(), &rage::gta5_engine(), &rage::rdr_engine(), &rage::engine(), &red::engine(), &platinum::engine(), &dawn::engine(), &decima::engine(), &toylogic::engine(), &foundation::engine(), &genome::engine(), &dunia::engine(), &illusion::engine(), &fusion::engine(), &mgs4::engine(), &mgsv::engine(), &creation::engine()};
     return engines;
 }
 
