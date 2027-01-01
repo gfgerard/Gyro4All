@@ -101,6 +101,9 @@ constexpr uintptr_t kRenderedForward = 0x3ec0a60;
 // A dword that is 0 in play and 2 while the weapon/item wheel, the satchel, the log (recent events) or the pause menu is open
 // (MODLOG 2026-12-27): the gyro is off there. 1 for 3 s is another overlay (the HUD shown on demand), not gated.
 constexpr uintptr_t kMenuState = 0x3ea3088;
+// A dword that is 1 while L2 holds a character or horse for an interaction (the Greet / Antagonize prompts), else 0
+// (MODLOG 2027-01-01): the game frames the target itself and the right stick turns nothing, so the gyro is off there.
+constexpr uintptr_t kInteractState = 0x571892c;
 // The same kind of entry 0x90 later (entries of 12 bytes: index, state, the state's id): the weapon's. Holstered: state
 // 2 with id 0xeeebd175. Drawn (R2): 3 / 0x457a6be5; 4 while firing; 1 from a hip-fire shot until about 2 s after it;
 // reloading: 2 again, but with id 0x4d5f2643 (MODLOG 2026-12-27). 0: none read. A shot from the hip also switches to its
@@ -376,6 +379,7 @@ public:
         const uintptr_t cam = active_camera();
         g_diag.frame(director(), cam, vertical_fov());
         const bool menu = menu_open(cam);
+        const bool interacting = !menu && interacting_now();
         const bool camera = read_view(cam, h, p, front);
         if (camera != camera_)
             log("rage: gameplay camera %s", camera ? "found (gyro turns the camera)" : "gone (gyro as right stick)");
@@ -383,12 +387,15 @@ public:
         f.cursor = cursor_;
         f.no_camera = !camera;
         f.in_game = true;
-        f.view_id = menu ? 0 : weapon_drawn(cam) ? kWeaponView : kDefaultView;
-        f.target = menu ? "wheel or menu open (gyro off)" : camera ? "gameplay camera front" : "no camera (gyro as right stick)";
+        f.view_id = menu || interacting ? 0 : weapon_drawn(cam) ? kWeaponView : kDefaultView;
+        f.target = menu          ? "wheel or menu open (gyro off)"
+                   : interacting ? "interacting with a character (gyro off)"
+                   : camera      ? "gameplay camera front"
+                                 : "no camera (gyro as right stick)";
         if (camera) {
             if (auto z = zoom_fov(cam)) f.zoom_fov = *z;
         }
-        track_body_hold(camera && !menu ? cam : 0);
+        track_body_hold(camera && !menu && !interacting ? cam : 0);
         f.stick_yaw = body_hold_;
         return f;
     }
@@ -404,6 +411,18 @@ public:
             log("rage: %s (%u)", open ? "wheel, satchel, log or pause open: the gyro is off" : "back in play", v);
         menu_ = open;
         return open;
+    }
+
+    // L2 holds a character or horse for an interaction (kInteractState 1), logged when it changes. The gyro is off
+    // meanwhile: its writes would build up in the camera's front without turning the picture, and the game then undid
+    // the writes after the release, so the stick fallback took the gyro for seconds.
+    bool interacting_now() {
+        static const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        uint32_t v = 0;
+        const bool on = build_ok() && mem::rd(base + kInteractState, v) && v == 1;
+        if (on != interacting_) log("rage: %s", on ? "interacting with a character (L2): the gyro is off" : "interaction over");
+        interacting_ = on;
+        return on;
     }
 
     // The yaw the first-person camera cut from the last write (its body limit) goes again with the next frames' turns,
@@ -599,6 +618,7 @@ private:
     bool zoom_camera_ = false;
     bool first_person_base_ = false;  // unzoomed_fov_ is the first-person camera's own (cam+0xddc)
     bool menu_ = false;               // the wheel, satchel, log or pause menu is open
+    bool interacting_ = false;        // L2 holds a character or horse for an interaction
     bool drawn_ = false;  // a weapon is drawn or aimed
     ULONGLONG holstered_since_ = 0;
 };

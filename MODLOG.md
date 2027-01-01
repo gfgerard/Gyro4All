@@ -9313,3 +9313,24 @@ hold turns the yaw).
     the size at 0 through 30 s of combat, jumps and aiming. The gate reads the size in the camera's update. In game (one
     minute on foot): the gyro went off within 3 ms of each opening (exploring, weapon out) and came back on closing, with no other cut
     while exploring, in combat or aiming. Not run with it: scanner, hub, driving. Log: `the game's interface takes the pad` / `gives back the pad`.
+
+## 2027-01-01 RDR2: the gyro came back seconds after an L2 interaction
+- Holding L2 on a character (weapon holstered: the Greet / Antagonize prompts) the game frames the target itself. The
+  third-person camera kept the gyro's front writes but the picture didn't follow (front -42.7 degrees, rendered 8.3 in
+  1 s); after the release the game undid the writes, the judge started the stick fallback, and the camera didn't follow
+  the right stick there (correlation 0.13-0.18). The fallback ended only with a kept probe write (every 90 frames, steps
+  over 0.11 degrees only): the gyro came back 3.7-5.8 s after the release. The fallback's learner also took a wrong
+  model from those stretches (axial dead zone 0.00, curve 1.75). First person: the walking-hold detector read the
+  interaction's still view as the body hold and switched the yaw to the stick 20 times in 10 s.
+- Found with `tools/camtrace/states.py --keys --state-key 7 --max-section 2048` (F8 normal, F7 holding L2), 36 bytes
+  kept, then a read-only watcher with marks: `exe+0x571892c` (dword; `+0x5718930` mirrors it) is 1 from the prompts'
+  appearance to the release and 0 otherwise, 6 of 6 interactions; one 160 ms blip of 512 outside them. Other matches, not
+  used: `exe+0x459e03c` (three floats, likely the target's position), `exe+0x48e7190` (float -0.509, three copies), floats
+  at `exe+0x3ea0c2c`, `+0x3ec24fc`, `+0x5718944`, `+0x5719008`.
+- Module: the gyro is off while that dword is 1 (view 0, as with the menus, so no writes and no fallback; the
+  walking-hold detector is idle too); log lines `interacting with a character (L2): the gyro is off` / `interaction over`.
+  First play session (7 interactions, 6 in third person, 1 in first person): the gate followed each one, and after the
+  releases the game kept the writes again (no undone writes, no stick fallback; before, 4 of 6 releases started it), and
+  no walking-hold switch in first person. Not checked: the horse, aiming and other interactions as false positives. One
+  "keeps the gyro's writes but the picture doesn't follow" report (third person, -22.9 degrees in 1 s) came outside any
+  interaction, cause unknown.
