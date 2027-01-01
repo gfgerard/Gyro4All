@@ -84,6 +84,18 @@ The Frostbite module (work in progress) reads the engine's TypeInfo data with th
 **[Frosty Tool Suite](https://github.com/FrostyToolsuite/FrostyToolsuite)** and its Dead Space fork by
 [RichardHafer](https://github.com/RichardHafer/FrostyToolsuite). No Frosty code or binary is included.
 
+## Fox Engine references: PhantomRing, tpp-mod and MGS5VR
+
+The Metal Gear Solid V module was found starting from addresses and data layouts documented by these projects. No code or
+binary of theirs is included.
+
+- **[PhantomRing](https://github.com/whp199/PhantomRing)** (MIT License): its research notes on the same version of The Phantom Pain,
+  which also gather the findings of the two below.
+- **[tpp-mod](https://github.com/alicealys/tpp-mod)** by alicealys (GPL version 3): the player's mouse update, from which the
+  camera's look function was traced.
+- **[MGS5VR](https://github.com/nikamigaming-create/MGS5VR)** (MIT License): the player camera object and its render camera;
+  in Ground Zeroes, the state of the iDroid and of the pause menu.
+
 ## Components inside `Gyro4AllManager.exe`
 
 The manager bundles [Avalonia](https://github.com/AvaloniaUI/Avalonia) (MIT, Copyright (c) AvaloniaUI OÜ),
