@@ -10,11 +10,13 @@
 #include "log.hpp"
 #include "naughty_dog_camera.hpp"
 #include "overlay.hpp"
+#include "settings.hpp"
 
 #include <windows.h>
 
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
 #include <cwchar>
 #include <mutex>
 #include <string>
@@ -180,9 +182,17 @@ bool game_running(uintptr_t image) {
     return timer && mem::rd(timer + g_layout->timer_ticks, ticks) && ticks > 0;
 }
 
-bool cursor_visible() {
+bool cursor_over_game() {
     CURSORINFO cursor{sizeof cursor};
-    return GetCursorInfo(&cursor) && (cursor.flags & CURSOR_SHOWING) && cursor.hCursor;
+    if (!GetCursorInfo(&cursor) || !(cursor.flags & CURSOR_SHOWING) || !cursor.hCursor) return false;
+
+    // After Alt+Tab the pointer can still be visible on a second monitor while the game has focus.
+    // Keep the menu guard if we can't establish that the pointer is outside the game window.
+    const HWND window = GetForegroundWindow();
+    DWORD pid = 0;
+    GetWindowThreadProcessId(window, &pid);
+    RECT bounds{};
+    return pid != GetCurrentProcessId() || !GetWindowRect(window, &bounds) || PtInRect(&bounds, cursor.ptScreenPos);
 }
 
 // UNCHARTED's strafe camera: the game's pitch of its curves at t, in degrees, called on the camera's own update thread
@@ -378,6 +388,60 @@ int64_t now_us() {
     return x.QuadPart * 1000000 / frequency;
 }
 
+// MotionTrace: a line for each update of a camera the gyro turns, from the first turn on, in Gyro4All\naughtydog-trace.csv:
+// the microsecond, the camera (address, generation, mode, whether it is the active one), the gyro's turn, and the camera's
+// angles before that turn, after it and after the game's update.
+class CameraTrace {
+public:
+    void configure() {
+        const int wanted = settings::get(L"MotionTrace", 0);
+        seconds_ = wanted > 1 ? wanted : wanted ? 30 : 0;
+    }
+    bool on() const { return seconds_ != 0; }
+    void line(const Camera& camera, bool active, const Turn& turn, const Angles& before, const Angles& turned, const Angles& after) {
+        std::lock_guard lock(mutex_);
+        const int64_t now = now_us();
+        if (!seconds_ || (!file_ && turn.pitch == 0 && turn.yaw == 0)) return;
+        if (!file_) {
+            if (_wfopen_s(&file_, (settings::mod_dir() + L"\\naughtydog-trace.csv").c_str(), L"wb") != 0 || !file_) {
+                file_ = nullptr;
+                seconds_ = 0;
+                return;
+            }
+            std::fprintf(file_, "us,camera,generation,mode,active,turn_yaw,turn_pitch,yaw_before,pitch_before,yaw_turned,pitch_turned,yaw_after,pitch_after\n");
+            start_ = now;
+        }
+        std::fprintf(file_, "%lld,%llx,%u,%d,%d,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f\n", static_cast<long long>(now),
+                     static_cast<unsigned long long>(camera.object), camera.generation, static_cast<int>(camera.mode), active ? 1 : 0,
+                     turn.yaw, turn.pitch, before.yaw, before.pitch, turned.yaw, turned.pitch, after.yaw, after.pitch);
+        if (now - start_ < int64_t(seconds_) * 1000000) return;
+        std::fclose(file_);
+        file_ = nullptr;
+        seconds_ = 0;
+        log("naughtydog: camera trace done (naughtydog-trace.csv)");
+    }
+
+private:
+    std::mutex mutex_;
+    std::atomic<int> seconds_{0};
+    FILE* file_ = nullptr;
+    int64_t start_ = 0;
+} g_trace;
+
+// The update being traced: its camera and turn, from prepare to finish_prepare on the same thread.
+struct TracedUpdate {
+    Camera camera{};
+    bool active = false;
+    Turn turn{};
+    Angles before{}, turned{};
+};
+thread_local TracedUpdate t_traced{};
+
+Angles traced_angles(const Camera& camera) {
+    Scene scene{};
+    return read_scene(camera, scene) ? Angles{} : scene.angles;
+}
+
 // In a camera's update, before its turn is taken and with no lock held.
 void sync_frame() {
     if (!g_update_event) return;
@@ -466,7 +530,7 @@ public:
             install_camera_hooks();
             views_changed_ = true;
         }
-        frame.cursor = cursor_visible();
+        frame.cursor = cursor_over_game();
         if (!image_ || (!free_hooked_ && !aim_hooked_)) {
             frame.in_game = true;
             frame.view_id = 1;
@@ -581,15 +645,23 @@ public:
         Turn turn{};
         {
             std::lock_guard lock(mutex_);
-            turn = turns_.take(camera, GetTickCount64(), kTurnFreshMs, eligible_camera_ == active);
+            turn = turns_.take(camera, GetTickCount64(), kTurnFreshMs,
+                                turn_carries(eligible_camera_, active, *g_layout, kRead));
+        }
+        if (g_trace.on()) {
+            const Angles now = traced_angles(camera);
+            t_traced = {camera, active == camera, turn, now, now};
         }
         if (turn.pitch == 0 && turn.yaw == 0) return;
         if (apply_on_camera(camera, active, turn)) ++written_;
         else ++dropped_;
+        if (g_trace.on()) t_traced.turned = traced_angles(camera);
     }
 
     void finish_prepare(uintptr_t self, Mode mode) {
         keep_gyro_pitch(self, mode);
+        if (const TracedUpdate traced = std::exchange(t_traced, {}); traced.camera.object == self)
+            g_trace.line(traced.camera, traced.active, traced.turn, traced.before, traced.turned, traced_angles(traced.camera));
         Scene next{};
         const Camera camera = active_camera(image_, *g_layout, kRead);
         const char* error = "not the active control";
@@ -671,8 +743,8 @@ private:
             // foreground PID and the owner's published eligibility without calling the Steam API.
             DWORD foreground_pid = 0;
             GetWindowThreadProcessId(GetForegroundWindow(), &foreground_pid);
-            return eligible_camera_ == active && foreground_pid == GetCurrentProcessId() &&
-                   !cursor_visible() && game_running(image_) &&
+            return turn_carries(eligible_camera_, active, *g_layout, kRead) && foreground_pid == GetCurrentProcessId() &&
+                   !cursor_over_game() && game_running(image_) &&
                    active_camera(image_, *g_layout, kRead) == active &&
                    updated_camera(image_, self, camera.mode, active) == camera;
         };
@@ -879,6 +951,7 @@ void NaughtyDogEngine::install_camera_hooks() {
     const bool cover_hooked = matches_cover(image) &&
         hooks::hook_function(reinterpret_cast<void*>(image + layout->cover_prepare),
             reinterpret_cast<void*>(&cover_prepare), reinterpret_cast<void**>(&g_cover_prepare));
+    g_trace.configure();
     fov_layout_ = matches_fov_layout(image);
     if (fov_layout_) load_zoom_reference();
     log("naughtydog: %ls camera layout verified; native hooks free=%d aim=%d animated=%d auto=%d rope=%d edge=%d phone=%d cover=%d",

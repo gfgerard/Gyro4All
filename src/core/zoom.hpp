@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+#include <optional>
 
 namespace gyro4all {
 
@@ -41,6 +42,33 @@ inline double fov_for_scale(double reference, double scale) {
 inline double strengthened_fov(double fov, double reference, double strength) {
     return fov_for_scale(reference, zoom_scale(fov, reference, strength));
 }
+
+// The game's FOVs (vertical, current and unzoomed) over a frame or two in which the engine module couldn't read them (the game
+// was changing them just then): the last good ones, for kHoldNs. Without a report GyroLib turns that frame at the unzoomed
+// speed, 13 times too fast in a 7 degree scope: a jump of most of the image. Longer without a reading: there is none.
+class ZoomHold {
+public:
+    static constexpr uint64_t kHoldNs = 100'000'000;
+    struct Fovs {
+        double current = 0, reference = 0;
+        bool held = false;
+    };
+
+    // One frame, with the FOVs just read or none.
+    std::optional<Fovs> step(const std::optional<Fovs>& read, uint64_t now_ns) {
+        if (read) {
+            last_ = *read;
+            read_ns_ = now_ns;
+            return read;
+        }
+        if (!last_ || now_ns - read_ns_ > kHoldNs) return {};
+        return Fovs{last_->current, last_->reference, true};
+    }
+
+private:
+    std::optional<Fovs> last_;
+    uint64_t read_ns_ = 0;
+};
 
 // Manual zoom's level from the controller: 0 = not aiming, 1..count = the aim and each further zoom. The aim button turns
 // level 1 on (held, or pressed once with toggle); each cycle press while aiming goes to the next level, back to 1 after

@@ -8,10 +8,12 @@
 // exe. Dead Space (2023): deadspace_camera.cpp; Battlefield 4: bf4_camera.cpp; Mass Effect: Andromeda: mea_camera.cpp.
 //
 // A model hooks the game's camera update, reports which camera objects run and turns the active one.
+#include "engine.hpp"
 #include "fb_types.hpp"
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace gyro4all::fb {
@@ -21,6 +23,7 @@ struct CameraFrame {
     bool in_game = false;  // the player's camera runs (its update ran in the last moments)
     bool active = false;   // ... and takes the player's input: the gyro may turn it
     std::string target;    // the camera objects, for the log
+    std::optional<ZoomFov> zoom_fov;  // the view's FOV and its unzoomed one, for the games whose model knows them
 };
 
 class Camera {

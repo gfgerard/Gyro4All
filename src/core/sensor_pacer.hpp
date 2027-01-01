@@ -17,6 +17,9 @@
 // - Never against the motion: a frame's turn on an axis is zero or has the sign of the sensor motion at the target
 //   time; an extrapolation the reports then undercut is owed back during the next motion, at most half of each frame's
 //   turn, never as a step back.
+// - Never faster than GyroLib turned lately (kMaxOverRecent times its fastest update of the last kRecentNs). Once GyroLib
+//   spreads bursts its turn no longer belongs to the reports read with it: a whole frame's turn in an update with one
+//   report 1.3 ms after the last looked like a turn over ten times as fast (3.4 degrees came out as 45).
 // - While GyroLib spreads bursts itself (a turn in an update without new reports: its burst delivery, Bluetooth pads
 //   that send reports in groups) its turn goes through as it is. After a stall (a frame or a gap in the reports over
 //   kStallNs) what is owed and the update's turn go out at once. reset() (gate closed, the sensor's clock restarted)
@@ -56,6 +59,8 @@ public:
     static constexpr int64_t kStallNs = 100'000'000;  // a gap in frames or reports this long starts over
     static constexpr int64_t kKeepNs = 200'000'000;    // timeline kept behind the target time
     static constexpr uint64_t kBurstHoldNs = 1'000'000'000;
+    static constexpr int64_t kRecentNs = 50'000'000;
+    static constexpr double kMaxOverRecent = 1.25;
 
 private:
     struct Point {
@@ -66,14 +71,20 @@ private:
         int64_t arrival_ns, offset_ns;
     };
 
+    struct Speed {
+        int64_t host_ns;
+        double pitch, yaw;  // GyroLib's turn in that update over its length (degrees per ns, >= 0)
+    };
+
     // The cumulative turn at host time x (extrapolated past the last point; extrapolated set then) and the sensor
     // motion's rate there (degrees per ns), per axis.
     void position(int64_t x, double& pitch, double& yaw, double& slope_pitch, double& slope_yaw, bool& extrapolated) const;
-    static double pace_axis(double target, double& emitted, int sign, int& last_sign, double motion);
+    static double pace_axis(double target, double& emitted, int sign, int& last_sign, double motion, double most);
 
     Settings s_;
     std::deque<Offset> offsets_;  // increasing offsets: a monotonic queue for the window's minimum
     std::deque<Point> points_;
+    std::deque<Speed> speeds_;  // GyroLib's, of the last kRecentNs
     // This update's reports.
     uint32_t new_samples_ = 0;
     uint64_t first_sensor_ = 0, last_sensor_ = 0;

@@ -25,6 +25,9 @@
 //   The learnt model is saved when it changes (take_save).
 // - End: a direct probe write every kProbeFrames frames that lasts, another camera, or no readable view. A stick that
 //   turns nothing (the game doesn't read the controller through a path Gyro4All can change) gives up for that camera.
+// - Log: at the start, the writes undone (UndoneWrite), and at the end whether the camera followed the right stick
+//   (followed): what tells a view to turn the gyro off in from a free camera whose source isn't known. The engine gets each
+//   verdict (take_verdict, Engine::write_judged) to add what it knows of that camera.
 // - Forced (StickFallbackTest): on whatever the writes do, without probe writes, for testing it in any game.
 // - Blind (frame_blind, EngineFrame::no_camera): the engine has no hook for the game's camera, so the gyro always goes
 //   to the stick, with the saved model (else the default): no angles, so nothing to detect, learn or probe.
@@ -32,9 +35,12 @@
 // Dead ends (MODLOG 2026-10-17..19): a closed loop on the camera's angles that owed the turn the camera hadn't made and
 // learnt the curve and sense while controlling (runaways, false sense flips, a curve learnt at the pitch limit, drift);
 // a fixed open-loop model (TNO's stick is slower and curved: the gyro hardly turned the camera).
+#include "engine.hpp"
 #include "stick_response.hpp"
 
+#include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace gyro4all {
@@ -50,7 +56,7 @@ public:
     void frame(bool known, double pitch, double yaw, uintptr_t camera, bool player_stick, uint64_t now_ns, double game_yaw = 0);
     // Instead of frame() while the engine has no hook for the game's camera (EngineFrame::no_camera): the fallback runs
     // blind (on = in gameplay: focus, no pause or cursor, no panel; off otherwise).
-    void frame_blind(bool on, uint64_t now_ns);
+    void frame_blind(bool on, uint64_t now_ns, const char* why = nullptr);
     bool blind() const { return blind_; }
     // Whether this frame's turn goes to the camera (false while the fallback gives it to the stick, except probe frames).
     bool direct() const { return !on_ || probe_; }
@@ -61,6 +67,21 @@ public:
     bool active() const { return on_; }
     // Forced on (from the next frame with a readable view) or back to detection.
     void force(bool on);
+    // This frame's verdict on the gyro's writes, once.
+    WriteVerdict take_verdict();
+    // One write the game undid (degrees, GyroLib's sense).
+    struct UndoneWrite {
+        double pitch = 0, yaw = 0;              // the angles before it
+        double gyro_pitch = 0, gyro_yaw = 0;    // the turn written
+        double found_pitch = 0, found_yaw = 0;  // the angles in the next frame
+        double game_yaw = 0;                    // the game's own turn, as the engine reported it
+        double ms = 0;                          // from the write's frame to that one
+    };
+    // The last kUndoneFrames writes undone in a row, oldest first (complete once the fallback started by itself).
+    const auto& undone_writes() const { return undone_; }
+    // How well the camera's yaw followed the right stick since the fallback started: |correlation| of the model's speed
+    // and the camera's at the lag that fits best, 0..1. Empty with under kFollowFrames frames of deflection.
+    std::optional<double> followed() const;
     // The status line part, "" when off.
     std::string status() const;
     // A learnt model to save to the game's profile (StickFallbackLearned=), once per change worth saving.
@@ -73,13 +94,16 @@ public:
     static constexpr int kUndoneFrames = 8;    // undone writes in a row that start the fallback
     static constexpr int kProbeFrames = 90;    // a direct write every this many frames in the fallback
     static constexpr int kEffectFrames = 45;   // frames of clear deflection after which a stick that turned nothing gives up
+    static constexpr int kFollowFrames = 120;  // frames with a deflection before followed() says anything
+    static constexpr int kMaxDetails = 8;      // starts whose undone writes are logged, per session
     static constexpr double kMaxRest = 2.0;    // degrees of the gyro's turn not given yet, at most
     static constexpr double kPulse = 0.04;     // the smallest deflection given: this far past the model's dead zone
     static constexpr double kJump = 30;        // degrees in a frame: not a stick's turn (a cut, a respawn)
     static constexpr double kLimitMargin = 0.5;  // degrees from the furthest reached that still count as there
 
 private:
-    void note_write(bool undone);
+    void note_write(bool undone, double game_yaw);
+    void log_undone() const;
     void start(const char* why);
     void stop(const char* why);
     void learn(double turned_pitch, double turned_yaw, bool usable);
@@ -94,7 +118,13 @@ private:
         uintptr_t camera = 0;
         double pre_pitch = 0, pre_yaw = 0;  // the angles before it
         double pitch = 0, yaw = 0;          // the gyro's turn in it
+        uint64_t ns = 0;                    // its frame's time
     } write_;
+    uint64_t now_ns_ = 0;  // this frame's
+    std::array<UndoneWrite, kUndoneFrames> undone_{};
+    WriteVerdict verdict_ = WriteVerdict::None;
+    int details_ = 0;       // starts logged in detail
+    bool detected_ = false;  // the running fallback started on undone writes
     int undone_run_ = 0;
     uintptr_t gave_up_camera_ = 0;  // the stick turned nothing on this camera
 
@@ -119,6 +149,13 @@ private:
     int effect_frames_ = 0;                 // frames of clear deflection without the player's stick
     double effect_turned_ = 0;              // degrees the camera turned in them
     bool effect_seen_ = false;              // the stick turns the camera
+    // The model's yaw speed (x) against the camera's (y) since the start: frames with a deflection, all frames, and the
+    // sums, x's for each lag of the game's stick.
+    struct Follow {
+        int frames = 0, all = 0;
+        double y = 0, yy = 0;
+        std::array<double, StickLearner::kMaxLag + 1> x{}, xx{}, xy{};
+    } follow_;
     int quiet_ = 0;                         // frames left in which the camera's turn isn't the stick's alone
     // This frame's observation (trace).
     double seen_pitch_ = 0, seen_yaw_ = 0;

@@ -16,11 +16,14 @@
 #include "fusion_camera.hpp"
 #include "godot_match.hpp"
 #include "illusion_camera.hpp"
+#include "mea_pitch_sign.hpp"
+#include "mea_view_lead.hpp"
 #include "menu_chord.hpp"
 #include "menu_chord_filter.hpp"
 #include "re_zoom.hpp"
 #include "sensor_pacer.hpp"
 #include "stick_camera.hpp"
+#include "state_diff.hpp"
 #include "stick_fallback.hpp"
 #include "ue_profile.hpp"
 #include "ue_surface_turn.hpp"
@@ -50,6 +53,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <format>
 #include <fstream>
 #include <sstream>
@@ -438,12 +442,13 @@ void test_naughty_dog() {
         const Camera aiming{0x60000, 14, Mode::aim, 0x20000, 1}, free_again{0x50000, 13, Mode::free, 0x20000, 1};
         TurnLedger ledger;
         ledger.add(1, 2);
-        CHECK(ledger.take(aiming, 1000, 100, true).yaw == 0);  // new: what was turned before isn't its own
+        CHECK(ledger.take(free_again, 900, 100, true).yaw == 0);
+        CHECK(ledger.take(aiming, 1000, 100, true).yaw == 0);  // new, after another camera had that turn: not its own
         ledger.add(3, 4);
         const Turn first = ledger.take(aiming, 1010, 100, true);
         CHECK(first.pitch == 3 && first.yaw == 4);
         CHECK(ledger.take(aiming, 1011, 100, true).yaw == 0);  // once
-        CHECK(ledger.take(free_again, 1012, 100, true).yaw == 0);
+        CHECK(ledger.take(free_again, 1012, 100, true).yaw == 0);  // new again (not updated for too long)
         ledger.add(0, 5);
         CHECK(ledger.take(free_again, 1020, 100, true).yaw == 5);
         CHECK(ledger.take(aiming, 1020, 100, true).yaw == 5);
@@ -455,9 +460,33 @@ void test_naughty_dog() {
         ++reused.generation;
         ledger.add(0, 7);
         CHECK(ledger.take(reused, 1201, 200, true).yaw == 0);  // another camera in the same memory
+        auto moved = reused;
+        moved.object += 0x1380;
+        ledger.add(0, 9);
+        CHECK(ledger.take(moved, 1202, 200, true).yaw == 16);  // the same camera, moved in memory; with the turn it started without
         for (uint32_t i = 0; i < 20; ++i) ledger.take({0x70000 + i * 8, 1, Mode::free, 0x20000, 1}, 1300 + i, 100, true);
         ledger.add(0, 8);
         CHECK(ledger.take({0x70000 + 19 * 8, 1, Mode::free, 0x20000, 1}, 1330, 100, true).yaw == 8);
+
+        // Aiming starts: the new camera is updated first and takes the direction from before this frame's turn. It must
+        // end up as far as the camera it blends from, which had every turn.
+        TurnLedger start;
+        start.take(free_again, 2000, 100, true);
+        start.add(1, 6);
+        CHECK(start.take(free_again, 2016, 100, true).yaw == 6);
+        start.add(2, 8);
+        CHECK(start.take(aiming, 2033, 100, true).yaw == 0);
+        CHECK(start.take(free_again, 2033, 100, true).yaw == 8);
+        start.add(0, 9);
+        const Turn caught_up = start.take(aiming, 2050, 100, true);
+        CHECK(caught_up.yaw == 17 && caught_up.pitch == 2);
+        CHECK(start.take(free_again, 2050, 100, true).yaw == 9);
+        auto second = aiming;
+        second.generation += 5;
+        start.add(0, 3);
+        CHECK(start.take(second, 2066, 100, false).yaw == 0);  // new while held by the game: nothing kept
+        start.add(0, 4);
+        CHECK(start.take(second, 2083, 100, true).yaw == 4);
     }
 
     // Part I: the topmost active entry must win even if it is an unsupported camera.
@@ -492,6 +521,13 @@ void test_naughty_dog() {
         memory[cam2 + L.zoom_kind] = L.hint_kind;
         memory[cam2 + L.stick_ignored] = 1;
         CHECK(game_holds_view(hint, L, read));
+        // The turn goes on to the next active camera or the same one moved, but never to one the game holds.
+        const Camera walking{cam1, 13, Mode::free, manager, 1};
+        CHECK(!turn_carries(walking, hint, L, read));
+        CHECK(turn_carries(hint, walking, L, read));
+        CHECK(turn_carries(walking, Camera{cam1 + 0x1380, 13, Mode::free, manager, 1}, L, read));
+        CHECK(!turn_carries({}, walking, L, read) && !turn_carries(walking, {}, L, read));
+        CHECK(!turn_carries(walking, Camera{cam1, 13, Mode::free, manager, 2}, L, read));
         memory[cam2 + L.stick_ignored] = 0;  // control given back, the camera still there
         CHECK(!game_holds_view(hint, L, read));
         memory[cam2 + L.stick_ignored] = 1;
@@ -1999,6 +2035,122 @@ void test_stick_fallback_ends_when_writes_last_again() {
     CHECK(!s.fb.active());
 }
 
+// The verdicts the engine gets, the undone writes kept for the log, and whether the camera follows the stick.
+void test_stick_fallback_verdicts() {
+    StickSim s;
+    s.frame(0.1, 0.5);
+    CHECK(s.fb.take_verdict() == WriteVerdict::None);
+    s.frame(0.1, 0.5);
+    CHECK(s.fb.take_verdict() == WriteVerdict::Kept);
+    CHECK(s.fb.take_verdict() == WriteVerdict::None);
+    s.undoes = true;
+    s.frame(0.1, 0.5);  // judges the last write that lasted
+    CHECK(s.fb.take_verdict() == WriteVerdict::Kept);
+    const double yaw = s.yaw;
+    for (int i = 1; i < StickFallback::kUndoneFrames; ++i) {
+        s.frame(0.1, 0.5);
+        CHECK(s.fb.take_verdict() == WriteVerdict::Undone);
+    }
+    s.frame(0.1, 0.5);
+    CHECK(s.fb.active() && s.fb.take_verdict() == WriteVerdict::Started);
+    for (const auto& w : s.fb.undone_writes()) {
+        CHECK(w.yaw == yaw && w.found_yaw == yaw && w.gyro_yaw == 0.5 && w.gyro_pitch == 0.1);
+        CHECK(std::abs(w.ms - 1000.0 / 60) < 0.1);
+    }
+    CHECK(!s.fb.followed());
+    // Turns back and forth through the stick: a free camera follows it.
+    for (int i = 0; i < 200; ++i) s.frame(0, i % 20 < 10 ? 0.8 : -0.8);
+    CHECK(s.fb.active() && s.fb.followed().value_or(0) > 0.8);
+    s.undoes = false;
+    WriteVerdict last = WriteVerdict::None;
+    for (int i = 0; i < StickFallback::kProbeFrames && s.fb.active(); ++i) {
+        s.frame(0, 0.5);
+        last = s.fb.take_verdict();
+    }
+    CHECK(!s.fb.active() && last == WriteVerdict::KeptAgain);
+}
+
+void test_stick_fallback_verdict_another_camera() {
+    StickSim s;
+    s.undoes = true;
+    s.reads_stick = false;
+    s.noise = 0.01;  // it moves a little by itself, not by the stick
+    for (int i = 0; i <= StickFallback::kUndoneFrames; ++i) s.frame(0, 0.5);
+    CHECK(s.fb.take_verdict() == WriteVerdict::Started);
+    for (int i = 0; i < 400; ++i) s.frame(0, i % 20 < 10 ? 0.5 : -0.5);
+    CHECK(s.fb.active());
+    CHECK(s.fb.followed().value_or(1) < 0.3);
+    s.camera = 2;
+    s.frame(0, 0.5);
+    CHECK(!s.fb.active() && s.fb.take_verdict() == WriteVerdict::Ended);
+    // Forced on: no start or end of its own.
+    StickSim f = forced_sim();
+    for (int i = 0; i < 20; ++i) f.frame(0, 0.5);
+    f.camera = 2;
+    f.frame(0, 0.5);
+    CHECK(f.fb.take_verdict() != WriteVerdict::Ended && f.fb.take_verdict() != WriteVerdict::Started);
+}
+
+// ---- copies of a game object compared (engines/rage/state_diff.hpp).
+template <class T>
+void put(rage::Bytes& bytes, size_t at, T value) {
+    std::memcpy(bytes.data() + at, &value, sizeof value);
+}
+
+void test_state_diff() {
+    using namespace gyro4all::rage;
+    std::vector<Bytes> kept, undone, back;
+    for (uint32_t i = 0; i < 9; ++i) {
+        Bytes b(0x60);
+        const bool u = i >= 3 && i < 6;
+        put<uint32_t>(b, 0x00, 7);                                     // the same everywhere
+        put<uint32_t>(b, 0x08, u ? 1 : 0);                             // a flag
+        put<uint32_t>(b, 0x10, i * 77 + 1);                            // a counter
+        b[0x18] = u ? 2 : 1, b[0x19] = uint8_t(i + 1);                 // a flag byte beside a noisy one
+        put<float>(b, 0x20, i < 3 ? 1.5f : 2.5f);                      // changed, and stayed so
+        put<uint64_t>(b, 0x28, u ? 0x1F0'1234'5670ull : 0ull);         // a pointer
+        put<uint32_t>(b, 0x30, u && i == 4 ? 1 : 0);                   // not in every copy
+        (i < 3 ? kept : u ? undone : back).push_back(b);
+    }
+    const auto changes = stable_changes(kept, undone);
+    CHECK(changes.size() == 4);
+    if (changes.size() != 4) return;
+    CHECK(changes[0].kind == Change::Kind::Flag && changes[0].offset == 0x08 && changes[0].before == 0 && changes[0].after == 1);
+    CHECK(changes[1].offset == 0x18 && changes[1].size == 1 && changes[1].before == 1 && changes[1].after == 2);
+    CHECK(changes[2].kind == Change::Kind::Pointer && changes[2].offset == 0x28);
+    CHECK(changes[3].kind == Change::Kind::Float && text(changes[3]) == "+0x20 1.5->2.5");
+    CHECK(text(changes[1]) == "+0x18 (byte) 0x1->0x2");
+    const auto returned = came_back(changes, back);
+    CHECK(returned.size() == 3 && returned[2].offset == 0x28);
+    CHECK(stable_changes({}, undone).empty() && came_back(changes, {}).empty());
+    undone[1].resize(0x0c);  // a copy that couldn't be read whole: only what all of them have
+    CHECK(stable_changes(kept, undone).empty());
+}
+
+void test_state_diff_view_fields() {
+    using namespace gyro4all::rage;
+    const auto object = [](double heading, double pitch) {
+        Bytes b(0x80);
+        put<float>(b, 0x10, float(-std::sin(heading) * std::cos(pitch)));
+        put<float>(b, 0x14, float(std::cos(heading) * std::cos(pitch)));
+        put<float>(b, 0x18, float(std::sin(pitch)));
+        put<float>(b, 0x30, float(heading));
+        put<float>(b, 0x34, float(pitch));
+        put<float>(b, 0x50, float(-heading * 180 / kPi));
+        put<float>(b, 0x60, 0.7f);
+        return b;
+    };
+    const auto a = view_fields(object(0.7, 0.2), 0.7, 0.2), b = view_fields(object(2.0, -0.3), 2.0, -0.3);
+    CHECK(a.size() == 4 && b.size() == 3);  // 0.7 at +0x60 only by chance
+    const auto both = in_both(a, b);
+    CHECK(both.size() == 3);
+    if (both.size() != 3) return;
+    CHECK(both[0] == (ViewField{0x10, "direction"}));
+    CHECK(both[1] == (ViewField{0x30, "heading in radians, pitch at +0x34"}));
+    CHECK(both[2] == (ViewField{0x50, "-heading in degrees"}));
+    CHECK(view_fields(object(0.0, 0.2), 0.0, 0.2).size() == 1);  // zeros aren't a heading
+}
+
 void test_stick_fallback_ends_on_another_camera() {
     StickSim s;
     s.undoes = true;
@@ -2450,6 +2602,22 @@ void test_pacer_stall_at_once() {
     CHECK(r.worst(90, 6'300'000) < 0.06);
 }
 
+void test_pacer_spread_turn_no_jump() {
+    // GyroLib spreading bursts gives each update a whole frame's turn, however few reports came with it. The last report
+    // before a gap, 1.3 ms after the one before, made that a turn of 45 degrees (MODLOG, The Last of Us Part I).
+    PacerRun r;
+    r.rate = 200;
+    r.frames(100, 16'700'000);
+    const double each = 200 * 0.0167;
+    r.now += 16'700'000;
+    r.sensor += 1'300'000;
+    r.last_read_sensor = r.sensor;
+    r.pacer.sample(r.sensor, r.now - 13'000);
+    double pitch = 0, yaw = each;
+    r.pacer.frame(r.now, pitch, yaw);
+    CHECK(pitch == 0 && yaw > 0 && yaw < each * 1.6);
+}
+
 void test_pacer_fixed_delay() {
     SensorPacer::Settings s;
     s.delay_ns = 4'000'000;
@@ -2553,6 +2721,24 @@ void test_zoom_scale() {
 }
 
 // ZoomStrength: the scale raised to strength / 100, and the FOV reported for it gives GyroLib exactly that scale.
+void test_zoom_hold() {
+    std::puts("zoom: a frame without a FOV reading keeps the last FOVs, not for long");
+    constexpr uint64_t kFrame = 12'600'000, kStart = 5'000'000'000;
+    ZoomHold hold;
+    CHECK(!hold.step({}, kStart));  // nothing read yet
+    const auto read = hold.step(ZoomHold::Fovs{4.0, 48.5}, kStart + kFrame);
+    CHECK(read && read->current == 4.0 && !read->held);
+    for (uint64_t i = 2; i <= 3; ++i) {  // two frames in a row, as recorded
+        const auto kept = hold.step({}, kStart + i * kFrame);
+        CHECK(kept && kept->current == 4.0 && kept->reference == 48.5 && kept->held);
+    }
+    const auto next = hold.step(ZoomHold::Fovs{8.0, 48.5}, kStart + 4 * kFrame);
+    CHECK(next && next->current == 8.0 && !next->held);
+    CHECK(hold.step({}, kStart + 4 * kFrame + ZoomHold::kHoldNs));
+    CHECK(!hold.step({}, kStart + 4 * kFrame + ZoomHold::kHoldNs + 1));
+    CHECK(!hold.step({}, kStart + 4 * kFrame + 2 * ZoomHold::kHoldNs));  // a held one doesn't extend itself
+}
+
 void test_zoom_strength() {
     std::puts("zoom: ZoomStrength raises the scale; the reported FOV gives GyroLib that scale");
     const double full = zoom_scale(10, 100);
@@ -3339,6 +3525,30 @@ void test_slot_set_aside() {
     CHECK(com::original_of(&object, 0, static_cast<void*>(nullptr)) == &foreign);
 }
 
+// An object with a private vtable whose shared slot holds our hook too, and another hooker's over it, which calls ours as
+// its original (GOG Galaxy's overlay after a D3D11 swapchain of its own): our hook must go on to the saved original, not
+// back to the other hook. A shared slot we never patched keeps running the other hooker's hook.
+int slot_original() { return 1; }
+int slot_hook() { return 2; }
+int slot_foreign() { return 3; }
+void test_private_vtable_foreign_hook() {
+    void* const original = reinterpret_cast<void*>(&slot_original);
+    void* const hook = reinterpret_cast<void*>(&slot_hook);
+    void* const foreign = reinterpret_cast<void*>(&slot_foreign);
+    static void* shared[3] = {original, original, nullptr};
+    static void* object = shared;
+    void* saved = nullptr;
+    CHECK(com::patch_slot(shared, 0, hook, &saved) && saved == original);
+    shared[0] = foreign;
+    const com::SlotHook hooks[] = {{0, hook}, {1, hook}};
+    CHECK(com::make_private(&object, hooks, 2) && com::is_private_vtable(com::vtable_of(&object)));
+    CHECK(com::vtable_of(&object)[0] == hook && shared[0] == foreign);
+    CHECK(com::original_of(&object, 0, static_cast<void*>(nullptr)) == original);
+    CHECK(com::original_of(&object, 1, static_cast<void*>(nullptr)) == original);
+    shared[1] = foreign;
+    CHECK(com::original_of(&object, 1, static_cast<void*>(nullptr)) == foreign);
+}
+
 // Illusion (Mafia II): which player camera modes zoom, and the yaw kept in [-pi, pi].
 void test_illusion_camera() {
     using namespace gyro4all::illusion;
@@ -3393,8 +3603,197 @@ void run_profile_trigger_tests(int& checks, int& failed);
 void run_trigger_trace_tests(int& checks, int& failed);
 void run_update_rotation_x86_tests(int& checks, int& failed);  // update_rotation_x86_tests.cpp
 void run_hooks_tests(int& checks, int& failed);  // hooks_tests.cpp
+void run_gamebryo_tests(int& checks, int& failed);  // gamebryo_tests.cpp
+void run_creation_tests(int& checks, int& failed);  // creation_tests.cpp
 
 // RE Engine zoom compensation (re_zoom.hpp).
+// Andromeda's camera: the pitch input shows in the view through a delay (updates at 30 Hz) and a spring.
+struct MeaView {
+    double gain, tau;
+    int delay;
+    double target = 0, view = 0;
+    std::vector<double> past;
+    float step(double input) {  // the view's pitch as the update that puts the input in reads it
+        const float seen = float(view);
+        target += gain * input;
+        past.push_back(target);
+        const double shown = int(past.size()) > delay ? past[past.size() - 1 - delay] : 0.0;
+        view += (tau > 0 ? 1 - std::exp(-1.0 / 30 / tau) : 1.0) * (shown - view);
+        return seen;
+    }
+};
+
+void test_mea_pitch_sign() {
+    // Shaken up and down at any speed, whatever the lag, a camera never reads as its opposite.
+    for (const double gain : {1.0, -1.0})
+        for (const double tau : {0.0, 0.05, 0.1})
+            for (const int delay : {0, 1, 2})
+                for (const double hz : {0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 7.0})
+                    for (const double degrees : {3.0, 8.0, 20.0}) {
+                        fb::PitchSign sign;
+                        MeaView camera{gain, tau, delay};
+                        bool wrong = false;
+                        for (int k = 0; k < 600; ++k) {
+                            const auto at = [&](int i) { return degrees * std::sin(2 * 3.14159265358979 * hz * i / 30); };
+                            const double input = at(k + 1) - at(k);
+                            sign.update(float(input), camera.step(input), uint64_t(5000 + k * 100 / 3));
+                            wrong = wrong || sign.relation() == (gain > 0 ? -1 : 1);
+                        }
+                        CHECK(!wrong);
+                    }
+    // An inverted camera (the scanner) is learned within half a second of tilting one way; so is one that comes back
+    // at the address of an upright camera, after a pause.
+    fb::PitchSign sign;
+    uint64_t now = 5000;
+    const auto tilt = [&](MeaView& camera, double input, int updates) {
+        for (int k = 0; k < updates; ++k, now += 33) sign.update(float(input), camera.step(input), now);
+    };
+    MeaView upright{1, 0.05, 1}, scanner{-1, 0.05, 1};
+    tilt(upright, 0.5, 15);
+    CHECK(sign.relation() == 1);
+    now += 2000;
+    tilt(scanner, 0.5, 15);
+    CHECK(sign.relation() == -1);
+    // Stuck at the pitch limit the view doesn't move: nothing is unlearned.
+    for (int k = 0; k < 90; ++k, now += 33) sign.update(1.0f, 60.0f, now);
+    CHECK(sign.relation() == -1);
+}
+
+void test_mea_view_lead() {
+    using fb::Turn;
+    // Turning at any speed, the frame's own view plus the lead is the turn so far, whatever the fraction.
+    fb::ViewLead lead;
+    CHECK(!lead.lead(9, 10, 0.5f, {}));  // no tick known
+    CHECK(!lead.taken(10));
+    const auto total = [](double t) { return Turn{40 * t + 5 * std::sin(9 * t), 12 * std::sin(20 * t)}; };
+    for (uint32_t id = 10; id < 60; ++id) {
+        lead.tick(id, total(id / 30.0));
+        if (id < 12) continue;
+        for (const float fraction : {0.01f, 0.3f, 0.99f}) {
+            const Turn a = total((id - 1) / 30.0), b = total(id / 30.0), now = total((id + fraction) / 30.0);
+            const auto l = lead.lead(id - 1, id, fraction, now);
+            CHECK(l && std::abs(a.yaw + fraction * (b.yaw - a.yaw) + l->yaw - now.yaw) < 1e-6 &&
+                  std::abs(a.pitch + fraction * (b.pitch - a.pitch) + l->pitch - now.pitch) < 1e-6);
+        }
+    }
+    // A menu: two camera updates per tick, for some ticks in a row; one uneven tick isn't one.
+    fb::MenuPace pace;
+    bool menu = false;
+    for (uint32_t id = 100; id < 110; ++id) {
+        menu = pace.update(id);
+        if (id == 105) menu = pace.update(id);
+        CHECK(!menu);
+    }
+    for (uint32_t id = 110; id < 116; ++id) pace.update(id), menu = pace.update(id);
+    CHECK(menu);
+    for (uint32_t id = 116; id < 122; ++id) menu = pace.update(id);
+    CHECK(!menu);
+    // The lead stops at the camera's pitch limits; a view outside them isn't pulled in.
+    CHECK(fb::pitch_within(9, 58, -75, 60) == 2 && fb::pitch_within(9, 20, -75, 60) == 9);
+    CHECK(fb::pitch_within(9, 61, -75, 60) == 0 && fb::pitch_within(-9, 61, -75, 60) == -9);
+    CHECK(fb::pitch_within(-9, -70, -75, 60) == -5 && fb::pitch_within(-9, -76, -75, 60) == 0);
+    // A camera that starts in tick 60 has the turn of tick 59's view.
+    const auto taken = lead.taken(59);
+    CHECK(taken && taken->yaw == total(59 / 30.0).yaw && taken->pitch == total(59 / 30.0).pitch);
+    // At a fraction of exactly 0 the game shows the newest tick.
+    const auto newest = lead.lead(58, 59, 0, total(59 / 30.0));
+    CHECK(newest && std::abs(newest->yaw) < 1e-9 && std::abs(newest->pitch) < 1e-9);
+    // Weapon out: the camera's yaw follows the body, 1 tick late walking and 2 standing, and starts and stops doing so; its pitch
+    // never is late. Whatever the delay, the frame's own view plus the lead is the turn so far. The stick's turn, just as late,
+    // isn't added.
+    for (const bool with_stick : {false, true}) {
+        fb::ViewLead body;
+        const auto gyro = [](uint32_t id) { return Turn{300 * std::sin(id / 7.0), 25 * std::sin(id / 5.0)}; };
+        const auto stick = [&](uint32_t id) { return with_stick ? 4.0 * id : 0.0; };
+        const auto late = [](uint32_t id) { return id < 40 ? 0u : id < 80 ? 1u : id < 120 ? 2u : id < 160 ? 1u : 0u; };
+        // Which update's yaw tick id's view shows, never going back to an older one.
+        const auto shown = [&](uint32_t id) { return id - std::min(late(id), late(id - 1) + 1); };
+        double worst = 0, worst_pitch = 0;
+        for (uint32_t id = 20; id < 200; ++id) {
+            body.tick(id, gyro(id), stick(id) - stick(id - 1));
+            body.seen(id, fb::TickView{1, std::remainder(gyro(shown(id)).yaw + stick(shown(id)), 360.0)}, 2);
+            body.seen(id, fb::TickView{1, 0}, 2);  // a second one for the same tick doesn't count
+            if (id < 24) continue;
+            for (const float fraction : {0.1f, 0.9f}) {
+                const double yaw = std::lerp(gyro(shown(id - 1)).yaw, gyro(shown(id)).yaw, fraction);
+                const double pitch = std::lerp(gyro(id - 1).pitch, gyro(id).pitch, fraction);
+                const auto l = body.lead(id - 1, id, fraction, gyro(id));
+                worst = l ? std::max(worst, std::abs(yaw + l->yaw - gyro(id).yaw)) : 999;
+                worst_pitch = l ? std::max(worst_pitch, std::abs(pitch + l->pitch - gyro(id).pitch)) : 999;
+            }
+        }
+        CHECK(worst < 0.7);  // a delay is only told apart once its turn differs by 0.3 degrees
+        CHECK(worst_pitch < 1e-6);
+    }
+    // The point the view goes round moves with the character: between the two ticks like the view.
+    {
+        fb::ViewLead walk;
+        CHECK(!walk.pivot(9, 10, 0.5f));
+        walk.seen(10, fb::TickView{1, 0, {{1, 2, 3}}}, 0);
+        walk.seen(11, fb::TickView{1, 0, {{2, 2, 5}}}, 0);
+        const auto mid = walk.pivot(10, 11, 0.25f), newest_one = walk.pivot(10, 11, 0);
+        CHECK(mid && (*mid)[0] == 1.25f && (*mid)[1] == 2 && (*mid)[2] == 3.5f);
+        CHECK(newest_one && (*newest_one)[0] == 2);  // at exactly 0 the game shows the newest tick
+        walk.seen(12, fb::TickView{2, 0, {{50, 2, 5}}}, 0);
+        const auto other = walk.pivot(11, 12, 0.25f);
+        CHECK(other && (*other)[0] == 50);  // another camera's point isn't mixed in
+        walk.seen(13, std::nullopt, 0);
+        CHECK(!walk.pivot(12, 13, 0.5f));
+    }
+    // The delay grows from 1 tick to 2 little by little while the turn speeds up (degrees per tick as recorded in game). A wrong
+    // pick on the way doesn't last as long as the turn.
+    {
+        const double steps[] = {0.48, 1.35, 1.65, 1.73, 1.93, 2.57, 5.42, 8.49, 10.14, 7.83, 5.11, 2.76, 0.21};
+        fb::ViewLead body;
+        double given[64] = {}, worst = 0;
+        for (uint32_t id = 1; id < 60; ++id) {
+            given[id] = given[id - 1] + (id >= 30 && id < 43 ? steps[id - 30] : 0);
+            body.tick(id, {given[id], 0});
+            if (id < 4) continue;
+            const double part = std::clamp((id - 31.0) / 8, 0.0, 1.0);  // of the second tick
+            const double view = given[id - 1] * (1 - part) + given[id - 2] * part;
+            body.seen(id, fb::TickView{1, view}, 2);
+            const auto l = body.lead(id - 1, id, 1, {given[id], 0});
+            if (id >= 30) worst = l ? std::max(worst, std::abs(view + l->yaw - given[id])) : 999;
+        }
+        CHECK(worst < 2);
+    }
+    // A camera that is never late stays so, whatever else turns its view; another camera's view isn't compared.
+    fb::ViewLead plain;
+    for (uint32_t id = 10; id < 30; ++id) {
+        plain.tick(id, {5.0 * id, 0});
+        plain.seen(id, fb::TickView{1, 0}, 0);
+        CHECK(plain.late() == 0);
+    }
+    plain.tick(30, {150, 0});
+    plain.seen(30, fb::TickView{2, 0}, 2);
+    CHECK(plain.late() == 0);
+    // Held still, nothing is left to add, a tick without an update included; long after the last one, nothing is known.
+    const Turn still = total(59 / 30.0);
+    const auto rest = lead.lead(59, 60, 0.5f, still);
+    CHECK(rest && std::abs(rest->yaw) < 1e-9 && std::abs(rest->pitch) < 1e-9);
+    CHECK(!lead.lead(80, 81, 0.5f, still));
+
+    // The camera measured in game: 2.7 m behind and 0.25 m above the point it goes round. 14 degrees right and back.
+    const float pivot[3] = {-148.426f, 513.594f, -617.547f};
+    float m[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, pivot[0], pivot[1] + 0.25f, pivot[2] + 2.7f, 0};
+    float start[16], shift[3];
+    std::copy(m, m + 16, start);
+    fb::turn_view(m, {14, 0}, pivot, shift);
+    CHECK(m[8] < 0 && std::abs(m[8] + std::sin(14 * 3.14159265 / 180)) < 1e-5);  // back points left: the view went right
+    CHECK(std::abs(m[12] - pivot[0] + 2.7 * std::sin(14 * 3.14159265 / 180)) < 1e-3 && std::abs(m[13] - start[13]) < 1e-3);
+    fb::turn_view(m, {0, 10}, pivot, shift);
+    CHECK(std::abs(-std::asin(m[9]) * 57.29578 - 10) < 1e-3);  // looks 10 degrees up
+    CHECK(m[13] < start[13]);                                    // from lower down
+    fb::turn_view(m, {0, -10}, pivot, shift);
+    fb::turn_view(m, {-14, 0}, pivot, shift);
+    for (int k = 0; k < 16; ++k) CHECK(std::abs(m[k] - start[k]) < 1e-3);
+    // Without a pivot it turns where it stands.
+    fb::turn_view(m, {5, 5}, nullptr, shift);
+    CHECK(m[12] == start[12] || std::abs(m[12] - start[12]) < 1e-3);
+    CHECK(shift[0] == 0 && shift[1] == 0 && shift[2] == 0);
+}
+
 void test_re_zoom() {
     using namespace gyro4all::re;
     SettledFov settled;
@@ -3413,11 +3812,14 @@ void test_re_zoom() {
 
 int main() {
     test_re_zoom();
+    test_mea_pitch_sign();
+    test_mea_view_lead();
     test_godot_match();
     test_make_utf16();
     test_menu_chord();
     test_menu_chord_filter();
     test_slot_set_aside();
+    test_private_vtable_foreign_hook();
     test_illusion_camera();
     test_fusion_camera();
     test_unreal_unzoomed_fov();
@@ -3491,6 +3893,10 @@ int main() {
     test_stick_fallback_game_steering();
     test_stick_fallback_ends_when_writes_last_again();
     test_stick_fallback_ends_on_another_camera();
+    test_stick_fallback_verdicts();
+    test_stick_fallback_verdict_another_camera();
+    test_state_diff();
+    test_state_diff_view_fields();
     test_stick_fallback_gives_up_without_effect();
     test_stick_fallback_leaves_player_stick_alone();
     test_stick_fallback_forced();
@@ -3521,8 +3927,10 @@ int main() {
     test_pacer_reverse();
     test_pacer_burst_passthrough_and_off();
     test_pacer_stall_at_once();
+    test_pacer_spread_turn_no_jump();
     test_pacer_fixed_delay();
     test_zoom_scale();
+    test_zoom_hold();
     test_zoom_strength();
     test_zoom_levels_basic();
     test_zoom_levels_remember();
@@ -3536,6 +3944,8 @@ int main() {
     run_trigger_trace_tests(g_checks, g_failed);
     run_update_rotation_x86_tests(g_checks, g_failed);
     run_hooks_tests(g_checks, g_failed);
+    run_gamebryo_tests(g_checks, g_failed);
+    run_creation_tests(g_checks, g_failed);
     std::printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }
