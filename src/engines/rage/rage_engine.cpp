@@ -20,12 +20,14 @@
 #include "fov.hpp"
 #include "log.hpp"
 #include "mem.hpp"
+#include "rdr2_diag.hpp"
 #include "settings.hpp"
 
 #include <windows.h>
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstdint>
@@ -45,6 +47,7 @@ struct CameraPose {
     float forward[3], position[3];
 };
 bool camera_pose(CameraPose& pose);
+void poll_diag();
 
 // One gyro frame right after each game camera update, so every update takes exactly one turn: on a free-running 4 ms
 // timer, 4 or 5 turns reached each 60 FPS update and the gyro's per-frame steps varied about 20% (the stick's 2%), seen
@@ -66,6 +69,7 @@ DWORD WINAPI frame_thread(void*) {
         if (timer && SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, INFINITE);
         else Sleep(1);
         QueryPerformanceCounter(&now);
+        poll_diag();
         CameraPose pose;
         bool run = false;
         if (camera_pose(pose) && memcmp(&pose, &seen, sizeof pose) != 0) {
@@ -92,6 +96,18 @@ constexpr double kPi = 3.14159265358979323846, kMaxPitch = 1.5;  // radians (86 
 // The rendered view's projection y scale, 1/tan(vertical FOV / 2), in a global render viewport copied every frame
 // (MODLOG 2026-11-03): 2.2024 (48.9 deg) on foot, easing to 3.1716 (35.0 deg) aiming a rifle without a scope.
 constexpr uintptr_t kProjectionY = 0x3ec0aa4;
+// The forward row of the rendered view, in the same viewport (its rows right, forward, up start at exe+0x3ec0a50).
+constexpr uintptr_t kRenderedForward = 0x3ec0a60;
+// A dword that is 0 in play and 2 while the weapon/item wheel, the satchel, the log (recent events) or the pause menu is open
+// (MODLOG 2026-12-27): the gyro is off there. 1 for 3 s is another overlay (the HUD shown on demand), not gated.
+constexpr uintptr_t kMenuState = 0x3ea3088;
+// The same kind of entry 0x90 later (entries of 12 bytes: index, state, the state's id): the weapon's. Holstered: state
+// 2 with id 0xeeebd175. Drawn (R2): 3 / 0x457a6be5; 4 while firing; 1 from a hip-fire shot until about 2 s after it;
+// reloading: 2 again, but with id 0x4d5f2643 (MODLOG 2026-12-27). 0: none read. A shot from the hip also switches to its
+// own camera (exe+0x3399608) for about 0.75 s; aiming is the aim camera (exe+0x3399308).
+constexpr uintptr_t kWeaponState = 0x3ea3118;
+constexpr uint32_t kWeaponHolstered = 2, kHolsteredId = 0xeeebd175;
+constexpr uint32_t kDefaultView = 1, kWeaponView = 2;
 
 // The rendered vertical FOV in degrees, 0 if unreadable or implausible.
 // The offsets above are one RDR2 build's (1.0.1491.50; the Steam and Rockstar Games Launcher copies are the same):
@@ -161,6 +177,13 @@ uintptr_t active_camera() {
     return d ? mem::rdp(d + kActiveCamera) : 0;
 }
 
+// The log of the cameras that undo the gyro's writes. Frame thread only.
+Rdr2Diag g_diag({kRenderedForward, kBlendFromCamera, kFront, kFrame + 0x10});
+
+void poll_diag() {
+    if (const uintptr_t d = director()) g_diag.poll(d, mem::rdp(d + kActiveCamera));
+}
+
 // The active camera's frame forward row and position, which the game writes once per camera update.
 bool camera_pose(CameraPose& pose) {
     const uintptr_t cam = active_camera();
@@ -225,6 +248,30 @@ bool read_view(uintptr_t cam, double& heading, double& pitch, bool& front) {
     return front || read_front(cam + kFrame + 0x10, heading, pitch);
 }
 
+// The first-person camera (vtable exe+0x3396310; no stored front, the gyro turns its frame): it keeps the gyro's turn in
+// its frame, but only up to about 88 degrees from the body, which turns after it at a limited speed. A flick stick 180
+// (GyroLib's 150 ms) passed that edge, and the game moved the frame back to it on each update: flicks turned 126-136
+// degrees, 90s were whole (MODLOG 2026-11-10).
+bool first_person_camera(uintptr_t cam) {
+    static const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    return cam && mem::rdp(cam) == base + 0x3396310;
+}
+
+// The first-person camera's heading of 1-2 frames before, in the object at cam+0x498 (level forward row at +0x50): the
+// camera on it again right after a write means the write was dropped (MODLOG 2026-12-28). A copy: written, it is
+// rewritten from the camera, and turning it with the camera kept nothing.
+constexpr uintptr_t kBodyLink = 0x498, kBodyForward = 0x50;
+
+bool body_heading(uintptr_t cam, double& heading) {
+    const uintptr_t o = mem::rdp(cam + kBodyLink);
+    float f[3];
+    if (!o || !mem::rd(o + kBodyForward, f) || !std::isfinite(f[0]) || !std::isfinite(f[1]) ||
+        std::abs(std::hypot(f[0], f[1]) - 1) > 0.02f)
+        return false;
+    heading = std::atan2(-f[0], f[1]);
+    return true;
+}
+
 // Turns the active camera, and the camera it blends from after a switch. A camera without a stored front gets the
 // turn in its frame, which the game undoes: the stick fallback then sees it and learns that camera's stick speeds.
 bool turn_front(double pitch_deg, double yaw_deg) {
@@ -238,15 +285,6 @@ bool turn_front(double pitch_deg, double yaw_deg) {
     if (const uintptr_t from = mem::rdp(d + kBlendFromCamera); from && from != cam)
         turn_camera(from, pitch_deg, yaw_deg, true);
     return true;
-}
-
-// The first-person camera (vtable exe+0x3396310; no stored front, the gyro turns its frame): it keeps the gyro's turn in
-// its frame, but only up to about 88 degrees from the body, which turns after it at a limited speed. A flick stick 180
-// (GyroLib's 150 ms) passed that edge, and the game moved the frame back to it on each update: flicks turned 126-136
-// degrees, 90s were whole (MODLOG 2026-11-10).
-bool first_person_camera(uintptr_t cam) {
-    static const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-    return cam && mem::rdp(cam) == base + 0x3396310;
 }
 
 bool cursor_shown() {
@@ -285,7 +323,10 @@ public:
         return false;
     }
 
-    void configure() override { load_zoom_reference(); }
+    void configure() override {
+        load_zoom_reference();
+        Rdr2Diag::provide_watch();
+    }
     void settings_changed() override { load_zoom_reference(); }
 
     // The unzoomed FOV for zoom compensation: the generic [Gyro4All] ZoomReferenceFOV= (horizontal degrees, profile or
@@ -298,7 +339,30 @@ public:
         zoom_reference_fov_ = fov;
     }
 
-    std::vector<ViewInfo> views() const override { return {{1, "Default", 0, true}}; }
+    // The weapon view inherits the default one: nothing changes until the player sets it up, e.g. the gyro on only there.
+    std::vector<ViewInfo> views() const override {
+        return {{kDefaultView, "Default", 0, true}, {kWeaponView, "Weapon drawn", kDefaultView, true}};
+    }
+
+    // A weapon drawn (kWeaponState), aimed or fired from the hip (their cameras), logged when it changes.
+    bool weapon_drawn(uintptr_t cam) {
+        static const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        struct { uint32_t state, id; } w{};
+        const uintptr_t vtable = cam ? mem::rdp(cam) : 0;
+        const bool aim = vtable == base + 0x3399308 || vtable == base + 0x3399608;
+        const bool now_drawn =
+            aim || (build_ok() && mem::rd(base + kWeaponState, w) && w.state != 0 &&
+                    !(w.state == kWeaponHolstered && w.id == kHolsteredId));
+        // The state drops for a frame or two when the aim camera comes and goes: holstered only after 300 ms below
+        // drawn, so the view doesn't flip at each aim.
+        const ULONGLONG now = GetTickCount64();
+        if (now_drawn) holstered_since_ = 0;
+        else if (!holstered_since_) holstered_since_ = now;
+        const bool drawn = now_drawn || (drawn_ && now - holstered_since_ < 300);
+        if (drawn != drawn_) log("rage: weapon %s", drawn ? (aim ? "aimed" : "drawn") : "holstered");
+        drawn_ = drawn;
+        return drawn;
+    }
 
     // The default view, held while a mouse cursor is shown; turned through the active camera's front, else (no camera:
     // loading) the gyro as right stick.
@@ -310,6 +374,8 @@ public:
         double h, p;
         bool front;
         const uintptr_t cam = active_camera();
+        g_diag.frame(director(), cam, vertical_fov());
+        const bool menu = menu_open(cam);
         const bool camera = read_view(cam, h, p, front);
         if (camera != camera_)
             log("rage: gameplay camera %s", camera ? "found (gyro turns the camera)" : "gone (gyro as right stick)");
@@ -317,12 +383,27 @@ public:
         f.cursor = cursor_;
         f.no_camera = !camera;
         f.in_game = true;
-        f.view_id = 1;
-        f.target = camera ? "gameplay camera front" : "no camera (gyro as right stick)";
+        f.view_id = menu ? 0 : weapon_drawn(cam) ? kWeaponView : kDefaultView;
+        f.target = menu ? "wheel or menu open (gyro off)" : camera ? "gameplay camera front" : "no camera (gyro as right stick)";
         if (camera) {
             if (auto z = zoom_fov(cam)) f.zoom_fov = *z;
         }
+        track_body_hold(camera && !menu ? cam : 0);
+        f.stick_yaw = body_hold_;
         return f;
+    }
+
+    // The wheel, satchel, log or pause menu is open (kMenuState 2), logged when it changes. The binoculars set that state
+    // too (~20 ms after their camera, exe+0x3399c08, comes in): not a menu while that camera is active.
+    bool menu_open(uintptr_t cam) {
+        static const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        uint32_t v = 0;
+        const bool binoculars = cam && mem::rdp(cam) == base + 0x3399c08;
+        const bool open = build_ok() && !binoculars && mem::rd(base + kMenuState, v) && v == 2;
+        if (open != menu_)
+            log("rage: %s (%u)", open ? "wheel, satchel, log or pause open: the gyro is off" : "back in play", v);
+        menu_ = open;
+        return open;
     }
 
     // The yaw the first-person camera cut from the last write (its body limit) goes again with the next frames' turns,
@@ -334,6 +415,8 @@ public:
         const uintptr_t cam = active_camera();
         const bool fp = first_person_camera(cam);
         double owed = fp ? cut_yaw(cam) : 0;
+        if (fp && owed != 0) note_body_hold(cam, owed);
+        if (body_hold_) owed = 0;  // the yaw goes to the stick meanwhile
         if (owed != 0 && yaw * owed < 0 && std::abs(yaw) > 0.2) owed = 0;
         const ULONGLONG now = GetTickCount64();
         if (owed == 0) owed_since_ = 0;
@@ -345,7 +428,9 @@ public:
                 "the next frames", std::abs(owed));
         }
         const double total = yaw + owed;
+        g_diag.before_write();
         const bool ok = turn_front(pitch, total);
+        if (ok) g_diag.after_write();
         remember_write(ok && fp ? cam : 0, total);
         return ok;
     }
@@ -354,7 +439,7 @@ public:
     void after_frame(double, double) override {
         const bool applied = applied_;
         applied_ = false;
-        if (applied || !wrote_cam_ || cursor_) return;
+        if (applied || !wrote_cam_ || cursor_ || body_hold_) return;
         const uintptr_t cam = active_camera();
         const double owed = first_person_camera(cam) ? cut_yaw(cam) : 0;
         if (owed == 0 || (owed_since_ && GetTickCount64() - owed_since_ > 1500)) {
@@ -375,6 +460,8 @@ public:
         camera = cam;  // the game makes a new camera object on each switch (on foot, aiming, binoculars, horse)
         return true;
     }
+
+    void write_judged(WriteVerdict verdict) override { g_diag.judged(verdict); }
 
     // The current and unzoomed reference FOV, both vertical degrees, for GyroLib's zoom compensation: the rendered FOV,
     // against ZoomReferenceFOV= (converted with the window's aspect) or else the FOV of the last camera that isn't a zoom
@@ -428,8 +515,71 @@ private:
         if (cut < 0.05) return 0;
         return std::min(cut, std::abs(wrote_yaw_)) * (wrote_yaw_ > 0 ? 1 : -1);
     }
+    // Walking, the game holds the first-person camera to the body for stretches (MODLOG 2026-12-28): the body turns after
+    // the written heading slowly or not at all, so most of each yaw write is cut, while the game's stick turns the body
+    // at its full speed and the pitch is still written. Seen right after a write that walking lost 30% or more of a
+    // clear turn, or all of it (the camera still on its heading of the frame before, the body copy). The yaw goes to
+    // the stick for kHoldMs from then; a hold still on then cuts the next write and comes back. The holds come every
+    // 2.4-2.6 s walking in the camp (a step cycle?), their real length unknown: 750 ms felt long, so 250.
+    void note_body_hold(uintptr_t cam, double owed) {
+        double h, p, b;
+        const bool frozen = read_front(cam + kFrame + 0x10, h, p) && body_heading(cam, b) &&
+                            std::abs(std::remainder(h - b, 2 * kPi)) < kOnBody;
+        const bool cut = walking_ && std::abs(wrote_yaw_) >= 0.3 && owed / wrote_yaw_ >= 0.3;
+        if (!frozen && !cut) return;
+        body_hold_seen_ = GetTickCount64();
+        if (!body_hold_) set_body_hold(true);
+    }
+    // Walking: the first-person camera moves over the ground (cam+0x50, the frame's position) faster than 0.5 m/s.
+    void track_body_hold(uintptr_t cam) {
+        float pos[3];
+        const auto now = std::chrono::steady_clock::now();
+        if (!first_person_camera(cam) || !mem::rd(cam + kFrame + 0x30, pos)) {
+            if (body_hold_) set_body_hold(false);
+            last_fp_cam_ = 0;
+            walking_ = false;
+            return;
+        }
+        if (cam == last_fp_cam_) {
+            const double dt = std::chrono::duration<double>(now - last_fp_time_).count();
+            const double moved = std::hypot(pos[0] - last_fp_pos_[0], pos[1] - last_fp_pos_[1]);
+            if (dt > 0.001 && dt < 0.2) {
+                if (moved / dt > 0.5) walking_since_ = GetTickCount64();
+                walking_ = GetTickCount64() - walking_since_ < 300;
+            }
+        }
+        last_fp_cam_ = cam;
+        last_fp_time_ = now;
+        std::memcpy(last_fp_pos_, pos, sizeof pos);
+        if (body_hold_ && GetTickCount64() - body_hold_seen_ > kHoldMs) set_body_hold(false);
+    }
+    void set_body_hold(bool on) {
+        body_hold_ = on;
+        const ULONGLONG now = GetTickCount64();
+        if (on) ++body_holds_;
+        if (!body_hold_logged_ || now - body_hold_logged_ >= 30000) {
+            if (!body_hold_logged_)
+                log("rage: the game holds the first-person camera to the body's heading (walking): its yaw goes to the "
+                    "stick while it does, the pitch is still written");
+            else
+                log("rage: first-person camera held to the body's heading %d times in the last 30 s", body_holds_);
+            body_hold_logged_ = now;
+            body_holds_ = 0;
+        }
+    }
+    static constexpr double kOnBody = 0.0004;  // radians: the camera on the body's heading
+    static constexpr ULONGLONG kHoldMs = 250;  // the yaw to the stick this long after the last sign of a hold
+    bool body_hold_ = false;
+    ULONGLONG body_hold_seen_ = 0, body_hold_logged_ = 0;
+    int body_holds_ = 0;
+    uintptr_t last_fp_cam_ = 0;
+    std::chrono::steady_clock::time_point last_fp_time_{};
+    float last_fp_pos_[3] = {};
+    ULONGLONG walking_since_ = 0;
+    bool walking_ = false;
+
     void remember_write(uintptr_t cam, double yaw) {
-        double h, p;
+        double h = 0, p = 0;
         wrote_cam_ = cam && read_front(cam + kFrame + 0x10, h, p) ? cam : 0;
         wrote_heading_ = wrote_cam_ ? h : 0;
         wrote_yaw_ = wrote_cam_ ? yaw : 0;
@@ -448,6 +598,9 @@ private:
     double unzoomed_fov_ = 0;        // vertical degrees, of the last camera that isn't a zoom camera
     bool zoom_camera_ = false;
     bool first_person_base_ = false;  // unzoomed_fov_ is the first-person camera's own (cam+0xddc)
+    bool menu_ = false;               // the wheel, satchel, log or pause menu is open
+    bool drawn_ = false;  // a weapon is drawn or aimed
+    ULONGLONG holstered_since_ = 0;
 };
 
 }  // namespace

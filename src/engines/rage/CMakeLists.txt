@@ -9,7 +9,7 @@
 if(GYRO4ALL_X86)
     add_library(gyro_rage OBJECT mp3_engine.cpp gta4_engine.cpp)
 else()
-    add_library(gyro_rage OBJECT rage_engine.cpp gta5_engine.cpp rdr_engine.cpp)
+    add_library(gyro_rage OBJECT rage_engine.cpp rdr2_diag.cpp gta5_engine.cpp rdr_engine.cpp)
 endif()
 target_include_directories(gyro_rage PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(gyro_rage PRIVATE gyro_options gyro_core)

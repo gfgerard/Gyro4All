@@ -13,6 +13,7 @@
 
 #include "dinputpad.hpp"
 #include "engine.hpp"
+#include "fov.hpp"
 #include "log.hpp"
 #include "overlay.hpp"
 #include "settings.hpp"
@@ -23,6 +24,7 @@
 #include <atomic>
 #include <format>
 #include <memory>
+#include <mutex>
 
 namespace gyro4all::fb {
 
@@ -80,6 +82,9 @@ DWORD WINAPI frame_thread(void*) {
 
 bool sync_gyro_frame(unsigned timeout_ms) {
     if (!g_present_event || !g_frame_done) return false;
+    // One caller at a time: g_frame_done wakes one waiter (Andromeda's camera update and render view may both wait).
+    static std::mutex one;
+    std::lock_guard lock(one);
     // A frame that starts after this call: one running now may have read the gyro before it.
     const uint32_t wanted = g_frames_started.load() + 1;
     SetEvent(g_present_event);
@@ -166,11 +171,17 @@ public:
         g_type_dump = settings::get_string(L"TypeDump", L"");
         log("settings: TypeDump=%s", g_type_dump.empty() ? "(unset: only when no camera model fits)" : g_type_dump.c_str());
         dinputpad::on_create(&hook_xinput_device_check);
+        settings_changed();
         if (HANDLE thread = CreateThread(nullptr, 0, &attach_thread, nullptr, 0, nullptr)) CloseHandle(thread);
         else log("fb: can't start the attach thread (error %lu)", GetLastError());
     }
 
-    std::vector<ViewInfo> views() const override { return {{1, "Default", 0}}; }
+    // The FOV is only known in Mass Effect: Andromeda so far; its camera model isn't resolved yet when the views are asked for.
+    std::vector<ViewInfo> views() const override {
+        return {{.id = 1, .label = "Default", .zoom_available = GetModuleHandleW(L"MassEffectAndromeda.exe") != nullptr}};
+    }
+
+    void settings_changed() override { reference_fov_ = fov::reference_setting(); }
 
     bool frame_source(FrameFn frame) override {
         g_frame = frame;
@@ -209,6 +220,9 @@ public:
         f.in_game = c.in_game;
         f.view_id = c.active ? 1 : 0;
         f.target = c.target;
+        f.zoom_fov = c.zoom_fov;
+        if (f.zoom_fov && reference_fov_ > 0)
+            f.zoom_fov->reference_vertical = fov::vertical_from_horizontal(reference_fov_, fov::game_window_aspect());
         return f;
     }
 
@@ -220,6 +234,9 @@ public:
                                                     : std::string("no camera yet");
         return std::format("fb: {} ({} types), {}", kStages[g_stage.load()], g_type_count.load(), camera);
     }
+
+private:
+    double reference_fov_ = 0;  // ZoomReferenceFOV= (horizontal), 0 = the camera model's
 };
 
 }  // namespace

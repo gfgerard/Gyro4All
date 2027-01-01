@@ -7,6 +7,7 @@
 #include "deps.hpp"
 #include "engine.hpp"
 #include "fov.hpp"
+#include "gyrolib_file.hpp"
 #include "hooks.hpp"
 #include "log.hpp"
 #include "menu_chord_filter.hpp"
@@ -132,6 +133,8 @@ struct ZoomReport {
     double current = 0, reference = 0, scale = 1;
     bool vertical = false;
 } g_zoom_report;
+ZoomHold g_zoom_hold;
+uint64_t g_zoom_held = 0;  // frames since the last status block that took the FOVs of an earlier one
 bool manual_zoom() { return g_zoom.aim >= 0 && !g_zoom.levels.empty(); }
 FILETIME g_mod_ini_time{}, g_profile_ini_time{};
 // StickCameraPassButtons: held longer than kPassMs, the right stick goes to the game (a weapon wheel on R1).
@@ -996,20 +999,24 @@ void load_zoom(const char* why) {
 
 // Before every gl_update: the FOVs for GyroLib's zoom compensation in the active view, with ZoomStrength applied. The
 // engine's (the game's own FOV) unless ZoomSource=Manual; else, in the default view and its sensitivity profiles, the
-// manual zoom level's, ramped. Nothing reported: GyroLib leaves the gyro unscaled this update.
+// manual zoom level's, ramped. Nothing reported: GyroLib leaves the gyro unscaled this update, so a frame the engine couldn't
+// read takes the last FOVs (ZoomHold).
 void report_zoom(const EngineFrame& f, uint32_t view, bool default_view, uint64_t now_ns) {
     const int level = g_zoom_levels.level();
     const double level_fov = level ? g_zoom.levels[size_t(level - 1)] : g_zoom.reference;
     const double manual_scale = g_zoom_ramp.step(zoom_scale(level_fov, g_zoom.reference), now_ns, g_zoom.ramp_ns);
     g_zoom_report = {};
     if (!view) return;
+    std::optional<ZoomHold::Fovs> read;
+    if (f.zoom_fov && fov::is_valid(f.zoom_fov->current_vertical) && fov::is_valid(f.zoom_fov->reference_vertical))
+        read = ZoomHold::Fovs{f.zoom_fov->current_vertical, f.zoom_fov->reference_vertical};
+    const auto game = g_zoom_hold.step(read, now_ns);
     double current = 0, reference = 0;
-    if (!g_zoom.manual_only && f.zoom_fov && fov::is_valid(f.zoom_fov->current_vertical) &&
-        fov::is_valid(f.zoom_fov->reference_vertical)) {
-        reference = f.zoom_fov->reference_vertical;
-        current = strengthened_fov(f.zoom_fov->current_vertical, reference, g_zoom.strength);
-        g_zoom_report = {"the game's", view, f.zoom_fov->current_vertical, reference,
-                         zoom_scale(f.zoom_fov->current_vertical, reference, g_zoom.strength), true};
+    if (!g_zoom.manual_only && game) {
+        g_zoom_held += game->held;
+        reference = game->reference;
+        current = strengthened_fov(game->current, reference, g_zoom.strength);
+        g_zoom_report = {"the game's", view, game->current, reference, zoom_scale(game->current, reference, g_zoom.strength), true};
     } else if (manual_zoom() && default_view) {
         // The tan ratio is the same for horizontal and vertical FOVs: 16:9 only makes them valid vertical FOVs.
         reference = fov::vertical_from_horizontal(g_zoom.reference, 16.0 / 9);
@@ -1065,7 +1072,9 @@ void check_settings_file() {
     }
     if (CompareFileTime(&data.ftLastWriteTime, &g_ini_time) != 0) {
         g_ini_time = data.ftLastWriteTime;
-        const int32_t r = gl_load_settings(g_gyro->get(), path);
+        const std::string ini = path;  // GyroLib's own string changes in the calls below
+        if (gyrolib_file_is_current(g_gyro->get(), ini)) return;  // its own save (the panel): a load would drop the learned bias
+        const int32_t r = gl_load_settings(g_gyro->get(), ini.c_str());
         log("gyro: gyrolib.ini changed, reloaded (result %d)", r);
     }
 }
@@ -1130,11 +1139,12 @@ void status() {
         double on = 0;
         gl_setting_get_effective(g_gyro->get(), key, &on);
         log("status: zoom: %s field of view %.1f, unzoomed %.1f (%s degrees)%s, gyro x%.3f at ZoomStrength %.0f%%, "
-            "Adapt to Zoom %s in view %u",
+            "Adapt to Zoom %s in view %u, %llu frames without a reading",
             z.source, z.current, z.reference, z.vertical ? "vertical" : "horizontal",
             z.vertical ? "" : std::format(", level {}", g_zoom_levels.level()).c_str(), z.scale, g_zoom.strength * 100,
-            on != 0 ? "on" : "off", z.view);
+            on != 0 ? "on" : "off", z.view, static_cast<unsigned long long>(g_zoom_held));
     }
+    g_zoom_held = 0;
     g_engine->status_details();
     Delivery& m = g_delivery;
     const uint64_t now_ns = SDL_GetTicksNS();
@@ -2447,8 +2457,11 @@ void frame() {
                 "can't turn it");
             notify::show(notice::text<notice::Id::NoCameraNoFallback>(), 10);
         }
-    } else if (f.no_camera || f.stick_pitch) {
-        g_stick_fallback.frame_blind(turning && host.focused && !f.paused && !neutral, now_ns);
+    } else if (f.no_camera || f.stick_pitch || f.stick_yaw) {
+        g_stick_fallback.frame_blind(turning && host.focused && !f.paused && !neutral, now_ns,
+                                     f.stick_yaw && !f.no_camera ? "the engine writes the pitch, the yaw goes to the stick "
+                                                                   "(blind: no angles to learn from)"
+                                                                 : nullptr);
     } else {
         double view_pitch = 0, view_yaw = 0;
         uintptr_t camera = 0;
@@ -2474,6 +2487,12 @@ void frame() {
         g_stick_fallback.frame(known, view_pitch, view_yaw, camera, player_stick, now_ns,
                                 known ? g_engine->game_yaw_turn() : 0);
     }
+    if (const WriteVerdict verdict = g_stick_fallback.take_verdict(); verdict != WriteVerdict::None) {
+        if (verdict == WriteVerdict::Started)
+            log("stick fallback:   at that moment: view %u, target %s, %s", f.view_id, f.target.c_str(),
+                g_engine->status_scene().c_str());
+        g_engine->write_judged(verdict);
+    }
     // The stick camera's turn goes with the gyro's (one write; the engine's follow check sees both); the stick fallback
     // judges and owes the gyro's share only.
     double turn_pitch = pitch + stick_pitch + mouse_pitch, turn_yaw = yaw + stick_yaw + mouse_yaw;
@@ -2494,6 +2513,15 @@ void frame() {
             gyro_deg = std::abs(turn_yaw);
         }
         if (gyro_pitch != 0) g_stick_fallback.turn(gyro_pitch, 0, false);
+    } else if (turning && f.stick_yaw && !f.no_camera && (turn_yaw != 0 || turn_pitch != 0)) {
+        // Pitch written by the engine, the gyro's yaw to the blind stick fallback (EngineFrame::stick_yaw).
+        const bool written = turn_pitch != 0 && g_engine->apply(turn_pitch, 0);
+        if (written) {
+            g_applied_this_frame = true;
+            g_applied_pitch += turn_pitch;
+            gyro_deg = std::abs(turn_pitch);
+        }
+        if (gyro_yaw != 0) g_stick_fallback.turn(0, gyro_yaw, false);
     } else if (turning && (turn_yaw != 0 || turn_pitch != 0)) {
         const bool direct = g_stick_fallback.direct();
         const bool written = direct && g_engine->apply(turn_pitch, turn_yaw);

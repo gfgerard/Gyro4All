@@ -454,12 +454,20 @@ HRESULT STDMETHODCALLTYPE hk_create_device_ex(IDirect3D9Ex* d3d, UINT adapter, D
     return hr;
 }
 
+// Windows' compatibility engine (apphelp.dll, 32-bit games) writes its own CreateDevice into d3d9.dll's vtable at every
+// Direct3DCreate9, over our hook from the call before: put back each time, or the game's device is never seen (Fallout 3,
+// New Vegas).
 void hook_d3d9_object(IDirect3D9* d3d, bool ex) {
     void** vtable = com::vtable_of(d3d);
     com::patch_slot(vtable, 16, reinterpret_cast<void*>(&hk_create_device), reinterpret_cast<void**>(&g_create_device));
-    if (ex)
+    bool restored = com::repatch_restored_slot(&vtable[16], reinterpret_cast<void*>(&hk_create_device));
+    if (ex) {
         com::patch_slot(vtable, 20, reinterpret_cast<void*>(&hk_create_device_ex),
                         reinterpret_cast<void**>(&g_create_device_ex));
+        restored |= com::repatch_restored_slot(&vtable[20], reinterpret_cast<void*>(&hk_create_device_ex));
+    }
+    static std::atomic<bool> logged{false};
+    if (restored && !logged.exchange(true)) log("panel: D3D9 device creation hook was overwritten: put back");
 }
 
 // The real System32 d3d9.dll's object vtables, under any wrapper DLL of the same name.

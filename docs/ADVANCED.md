@@ -61,6 +61,9 @@ This page is for the curious, for adding support for a new game, and for develop
 The gyro stops in menus, in pause, in the main menu, while the mouse cursor is shown, and when the game window loses
 focus.
 
+In Naughty Dog games, the pointer only stops the gyro when it is visible over the game window. If it stays on a
+second monitor after Alt+Tab, the gyro can turn the camera again once the game has focus and you resume play.
+
 ### Automatic calibration
 
 GyroLib calibrates the gyro by itself while you are in menus (its "menus only" mode), also in games whose gamepad menus
@@ -101,7 +104,8 @@ It doesn't change Steam Input's own mouse output (the "Steam Input mouse" row): 
 ### Settings panel (F10)
 
 - **GyroLib's panel** (`F10` by default): sensitivity, activation button or trigger, invert axes, smoothing and more,
-  saved to `gyrolib.ini`. Edits to `gyrolib.ini` are also reloaded live while the game runs.
+  saved to `gyrolib.ini`. Edits to `gyrolib.ini` are also reloaded live while the game runs
+  (this drops an automatically learned calibration: rest the controller for a few seconds afterwards).
   - DX12 games get GyroLib's own DX12 overlay. DX11, DX10 and DX9 games get the same panel, drawn by
     `Gyro4All\gyro4all.dll` (see [The settings panel](#the-settings-panel)).
 - **Gyro4All's own settings window:** a small "Gyro4All settings" button inside GyroLib's panel. Click it, or press
@@ -1210,7 +1214,9 @@ Find the line you see (or the symptom) in the group it belongs to:
 | Line | Meaning |
 |---|---|
 | `stick fallback: the game undid the gyro's camera writes 8 frames in a row: gyro as right-stick input; game's stick: ...` (or `forced on (StickFallbackTest)`) | The game kept putting the camera back after each gyro write (a scripted aim, or a camera rebuilt from other state), so the gyro went to the game as right-stick input (see [Stick fallback](#stick-fallback)). |
+| `stick fallback:   yaw 12.30 pitch 2.10, gyro +0.45 +0.02, 16.7 ms later yaw 12.30 pitch 2.10 (the game's own turn +0.00)` | After that line, for the first 8 starts of a session: each write the game undid (the angles before it, the gyro's turn, and what was there in the next frame). Then how far the camera's yaw moved by itself over them, and the view, target and scene at that moment. |
 | `stick fallback off: <why>` | The fallback ended: the game keeps the writes again, another camera, or no readable view. |
+| `stick fallback:   that camera followed / hardly followed / didn't follow the right stick (correlation N in M frames)` | After a fallback that started on undone writes. Followed: the player can turn that camera, so the gyro could too, through whatever the game rebuilds it from. Didn't follow: a fixed or scripted view, where the gyro may as well be off, or a stick the game doesn't read there. |
 | `stick fallback off: the stick turns nothing: ...` | The game doesn't read the controller through a path Gyro4All can change (Steam Input, its own SDL): no fallback for that camera. |
 | `game's stick: radial dead zone 0.20, curve 1.50, yaw 160 and pitch 110 deg/s at full stick, 2 frames late (default, to learn)` | The model of the game's stick the fallback starts with. `(saved)`: from `StickFallbackLearned=`; `(learnt)`: learnt this session. |
 | `stick fallback: the game's stick, learnt: ... (the model explains N% of the camera's motion)` | The model learnt from the camera (logged again when it changes). `(inverted)` after an axis the game turns the other way. |
@@ -1232,7 +1238,7 @@ Find the line you see (or the symptom) in the group it belongs to:
 |---|---|
 | `settings: ZoomStrength=100 ZoomSource=Auto \| manual zoom on: aim LT (Hold), cycle R3, levels 55,30 against 90 horizontal, remember off, 1 reset button(s), ramp 150 ms (...)` | [Zoom compensation](#zoom-compensation)'s settings, at start and when a save changes them. `manual zoom off (needs ZoomAimButton= and ZoomLevelsFOV=)`: no manual zoom. |
 | `zoom: level 2 of 2 (30 degrees)` / `zoom: not aiming` | Manual zoom's level changed (aim button, cycle button, reset button, end of gameplay). |
-| `status: zoom: manual field of view 30.0, unzoomed 90.0 (horizontal degrees), level 2, gyro x0.268 at ZoomStrength 100%, Adapt to Zoom on in view 1` | With the status block: the FOV reported this frame (`the game's` ... `vertical degrees` when the engine reports it), the gyro's scale, and whether *Adapt to Zoom* is on in the active view. No line: nothing reported (no FOV source, or not in a gameplay view). |
+| `status: zoom: manual field of view 30.0, unzoomed 90.0 (horizontal degrees), level 2, gyro x0.268 at ZoomStrength 100%, Adapt to Zoom on in view 1, 0 frames without a reading` | With the status block: the FOV reported this frame (`the game's` ... `vertical degrees` when the engine reports it), the gyro's scale, and whether *Adapt to Zoom* is on in the active view. `N frames without a reading`: frames since the last block in which the engine's FOV couldn't be read and the last one was used (for up to 0.1 s). No line: nothing reported (no FOV source, or not in a gameplay view). |
 
 ### Log: settings panel and Steam Input mouse
 
@@ -1304,10 +1310,29 @@ starts, Gyro4All reads `WriteWatch` again every 500 ms. Set it to what to watch:
   `GetDeviceState` (`r:di+8`: the right stick's X of a PlayStation controller), `xi` its last `XInputGetState` state
   (`r:xi+c`: the right stick's X), `ri` its last Raw Input buffer (`r:ri+24`: the mouse's X movement).
 - Engine modules add names of their own that follow the object when the game replaces it (Frostbite: `cam`, the active
-  camera's rotation interface; `writewatch: cam+2C4 moved to 0x...`).
+  camera's rotation interface; `writewatch: cam+2C4 moved to 0x...`; Red Dead Redemption 2: `cam`, the active camera).
+- **`WriteWatch=on` alone** lets an engine module start a watch when something happens: Red Dead Redemption 2 watches the
+  camera's direction for 3 seconds when the game undoes the gyro's writes (up to 4 times a session).
 
 No debugger is attached, so it also works on games with anti-debugging (Denuvo). The game slows down while it is armed,
 and the watch disarms itself after 100,000 hits (`too many hits`).
+
+### Log: Red Dead Redemption 2
+
+What the game does when it undoes the gyro's camera writes, for the first 8 times in a session (`rage: undone writes: ...`).
+Offsets are for the one game build the module knows.
+
+| Line | Meaning |
+|---|---|
+| `rage: camera class third person (RDR2.exe+0x339a6c0), first time this session` | The game's cameras by class (vtable). `unknown`: one the module has no name for. |
+| `rage: undone writes: camera <class> ..., turned through its stored front / frame; blended from <class>` | The camera whose writes were undone. The line after it lists the last camera switches. |
+| `yaw before > written > N ms later: front ..., frame ..., rendered ...` | One line per undone write: the yaw in the direction the camera stores, in its frame, and in the rendered picture. |
+| `now: director request ...` / `while kept: ...` | What else the camera's update reads (a script's requests, added angles, pitch limits), now and while writes lasted. |
+| `requests to the director now: heading in N ... of M polls` | How often a script's request to turn the camera was pending, checked every millisecond. |
+| `camera fields, kept->undone: +0x8a8 0x0->0x101` (or `director fields`) | Fields with one value in every copy taken while writes lasted and another in every copy taken now: candidates for a condition that turns the gyro off. Numbers and flags first, then pointers, then floats. |
+| `camera fields that hold the view: +0x7b0 (direction)` (or `director fields`) | Fields that keep the view's direction or heading: candidates for what to write. `+0x30` and `+0x7b0` are the known ones. |
+| `over after N s: ...`, `camera fields back to their kept value: ...` | The end, and which of those fields went back once writes lasted again: the best candidates. |
+| `rage: the camera keeps the gyro's writes but the picture doesn't follow: ...` | The stick fallback can't see this case: the stored direction turns with the gyro, the rendered view doesn't. |
 
 ### Log: Godot
 
@@ -1347,6 +1372,7 @@ and the watch disarms itself after 100,000 hits (`too many hits`).
 
 | Line | Meaning |
 |---|---|
+| `decima: aiming test DeathStranding.exe+0x... (...): view Aiming`, `decima: aiming on: view Aiming (weapon type 5, other id 0x1fffff = none, flags 0x10)` | Death Stranding Director's Cut: the player's aiming bit, the one the game's own `DsIsPlayerAimingWeapon` tests, switches the view to *Aiming*. With its Activation Mode Always on and the default view's Off, the gyro works only while aiming. `aiming test not found` instead: a build whose code doesn't match; there is no *Aiming* view and the default one works as usual. |
 | `genome: layout from code (ELEX code shape): camera struct +0x1C0 (pitch +0x3A0, ...), ..., camera update slot 37` | Start-up: the offsets the module uses, read from the game's own code rather than fixed, so another build of the same code works too. The code shape names the game whose compiled code matched (ELEX, ELEX 2 or Risen 3). `; not found: <what>` names what this build's code didn't give, and what is off because of it (no pause detection, ...). Risen 3: `genome: the exe's code is encrypted until it starts (Steam DRM): read on the first frame` comes first, and the layout line once the game runs. |
 | `genome: no camera hook for this build (its code doesn't match the known shapes, ...): the gyro goes to the game as right stick` | A build whose code the module doesn't know (a game patch, another store's build): the layout line says what is missing. The gyro still works, sent to the game as right-stick input (less exact; still off in menus where the UI state stack or the game mode is known), as in the other modules without a camera hook. `tools/genome/shapes.py` shows which code shapes stopped matching. |
 | `genome: turn function ELEX.exe+0x... hooked`, `genome: angle function ...: spurious turns (heading to itself) dropped` | Start-up: the gyro's yaw turns the player's heading right after the game's own turn of it, and a rounding artifact of the game that made the camera creep right while the gyro was on is removed. `not found` instead: the yaw is written to the heading directly (the camera may lag and creep right). |

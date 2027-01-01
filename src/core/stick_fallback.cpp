@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <utility>
 
 namespace gyro4all {
 
@@ -45,7 +46,7 @@ bool StickFallback::restore(const std::string& text) {
     return true;
 }
 
-void StickFallback::frame_blind(bool on, uint64_t now_ns) {
+void StickFallback::frame_blind(bool on, uint64_t now_ns, const char* why) {
     write_.valid = false;
     undone_run_ = 0;
     if (!on) {
@@ -56,7 +57,7 @@ void StickFallback::frame_blind(bool on, uint64_t now_ns) {
     if (!on_ || !blind_) {
         if (on_) stop("the engine lost its camera hook");
         blind_ = true;
-        start("no camera hook for this game, so blind (no angles to learn from)");
+        start(why ? why : "no camera hook for this game, so blind (no angles to learn from)");
     }
     dt_ = last_ns_ && now_ns > last_ns_ ? std::clamp(double(now_ns - last_ns_) * 1e-9, 0.002, 0.1) : 1.0 / 60;
     last_ns_ = now_ns;
@@ -70,6 +71,7 @@ void StickFallback::frame(bool known, double pitch, double yaw, uintptr_t camera
         blind_ = false;
         if (on_) stop("the engine has a camera hook now");
     }
+    now_ns_ = now_ns;
     const bool wrote = write_.valid;  // last frame's turn went to the camera: this frame's angles include it
     known_ = known;
     pitch_ = pitch;
@@ -98,7 +100,7 @@ void StickFallback::frame(bool known, double pitch, double yaw, uintptr_t camera
         const double step = std::abs(write_.yaw);
         const double base_yaw = write_.pre_yaw + other_yaw;
         const double undone = std::abs(wrap180(yaw - base_yaw)), kept = std::abs(wrap180(yaw - base_yaw - write_.yaw));
-        if (step > kMinStep && (undone < 0.5 * step || kept < 0.5 * step)) note_write(undone < kept);
+        if (step > kMinStep && (undone < 0.5 * step || kept < 0.5 * step)) note_write(undone < kept, other_yaw);
     }
     write_.valid = false;
     if (!on_) return;
@@ -156,6 +158,19 @@ void StickFallback::learn(double turned_pitch, double turned_yaw, bool usable) {
     used_yaw_ = !at_limit(reach_yaw_, expected_yaw, turned_yaw) && usable;
     used_pitch_ = !at_limit(reach_pitch_, expected_pitch, turned_pitch) && usable;
     learner_.seen(turned_yaw, turned_pitch, used_yaw_, used_pitch_);
+    if (usable) {  // not used_yaw_: a camera that never turns counts as stopped at a limit there
+        const double turned = turned_yaw / dt_;
+        if (expected_yaw != 0) ++follow_.frames;
+        ++follow_.all;
+        follow_.y += turned, follow_.yy += turned * turned;
+        for (size_t lag = 0; lag < follow_.x.size(); ++lag) {
+            float sx, sy;
+            double speed, unused;
+            learner_.given_at(int(lag), sx, sy);
+            model_.speeds(sx, sy, speed, unused);
+            follow_.x[lag] += speed, follow_.xx[lag] += speed * speed, follow_.xy[lag] += speed * turned;
+        }
+    }
     if (StickModel m; learner_.model(prior_, m)) {
         model_ = m;
         learnt_ = true;
@@ -178,7 +193,7 @@ void StickFallback::turn(double pitch, double yaw, bool written) {
         gyro_pitch_ += pitch;
         gyro_yaw_ += yaw;
     }
-    if (written && known_) write_ = {true, camera_, pitch_, yaw_, pitch, yaw};
+    if (written && known_) write_ = {true, camera_, pitch_, yaw_, pitch, yaw, now_ns_};
 }
 
 bool StickFallback::stick(float& x, float& y) {
@@ -270,14 +285,51 @@ std::string StickFallback::trace() const {
                        used_pitch_ ? 1 : 0);
 }
 
-void StickFallback::note_write(bool undone) {
+void StickFallback::note_write(bool undone, double game_yaw) {
+    verdict_ = undone ? WriteVerdict::Undone : WriteVerdict::Kept;
     if (!undone) {
         undone_run_ = 0;
-        if (on_ && !forced_) stop("the game keeps the gyro's writes again");
+        if (on_ && !forced_) {
+            const bool detected = detected_;
+            stop("the game keeps the gyro's writes again");
+            if (detected) verdict_ = WriteVerdict::KeptAgain;
+        }
         return;
     }
     if (on_ || camera_ == gave_up_camera_) return;
+    undone_[size_t(undone_run_)] = {write_.pre_pitch, write_.pre_yaw, write_.pitch, write_.yaw, pitch_, yaw_, game_yaw,
+                                    double(now_ns_ - write_.ns) * 1e-6};
     if (++undone_run_ >= kUndoneFrames) start(nullptr);
+}
+
+WriteVerdict StickFallback::take_verdict() { return std::exchange(verdict_, WriteVerdict::None); }
+
+std::optional<double> StickFallback::followed() const {
+    const double n = follow_.all;
+    if (follow_.frames < kFollowFrames) return std::nullopt;
+    const double vy = follow_.yy - follow_.y * follow_.y / n;
+    if (vy <= 1e-9) return 0.0;  // it never turned
+    std::optional<double> best;
+    for (size_t lag = 0; lag < follow_.x.size(); ++lag) {
+        const double x = follow_.x[lag], vx = follow_.xx[lag] - x * x / n;
+        if (vx > 1e-9) best = std::max(best.value_or(0), std::min(1.0, std::abs(follow_.xy[lag] - x * follow_.y / n) / std::sqrt(vx * vy)));
+    }
+    return best;
+}
+
+// The writes that started the fallback, and what the camera did meanwhile.
+void StickFallback::log_undone() const {
+    double low = 0, high = 0;  // the camera's yaw against the first one
+    for (const UndoneWrite& w : undone_) {
+        log("stick fallback:   yaw %.2f pitch %.2f, gyro %+.2f %+.2f, %.1f ms later yaw %.2f pitch %.2f (the game's own "
+            "turn %+.2f)", w.yaw, w.pitch, w.gyro_yaw, w.gyro_pitch, w.ms, w.found_yaw, w.found_pitch, w.game_yaw);
+        const double yaw = wrap180(w.found_yaw - undone_[0].yaw);
+        low = std::min(low, yaw), high = std::max(high, yaw);
+    }
+    const double moved = high - low;
+    log("stick fallback:   the camera's yaw moved %.2f degrees by itself over those writes: %s", moved,
+        moved < kMinStep ? "it stood still (a fixed view, or angles rebuilt from something nothing turned meanwhile)"
+                         : "the game turns it from something else than the angles written");
 }
 
 void StickFallback::start(const char* why) {
@@ -295,6 +347,8 @@ void StickFallback::start(const char* why) {
     effect_frames_ = 0;
     effect_turned_ = 0;
     effect_seen_ = false;
+    follow_ = {};
+    detected_ = !why;
     quiet_ = 0;
     undone_run_ = 0;
     learner_.restart();
@@ -302,6 +356,9 @@ void StickFallback::start(const char* why) {
     if (why) log("stick fallback: %s: gyro as right-stick input; game's stick: %s", why, model.c_str());
     else log("stick fallback: the game undid the gyro's camera writes %d frames in a row: gyro as right-stick input; "
              "game's stick: %s", kUndoneFrames, model.c_str());
+    if (why) return;
+    verdict_ = WriteVerdict::Started;
+    if (details_++ < kMaxDetails) log_undone();
 }
 
 void StickFallback::stop(const char* why) {
@@ -312,6 +369,17 @@ void StickFallback::stop(const char* why) {
     undone_run_ = 0;
     save_wait_ = 0;
     log("stick fallback off: %s", why);
+    if (!detected_) return;
+    detected_ = false;
+    verdict_ = WriteVerdict::Ended;
+    if (const auto r = followed())
+        log("stick fallback:   that camera %s the right stick (correlation %.2f in %d frames)%s",
+            *r >= 0.5 ? "followed" : *r < 0.3 ? "didn't follow" : "hardly followed", *r, follow_.frames,
+            *r >= 0.5  ? ": a free camera, its angles come from something else than what the gyro writes"
+            : *r < 0.3 ? ": a view the player doesn't turn, or a stick the game doesn't read there"
+                       : "");
+    else
+        log("stick fallback:   too little right-stick input to tell whether that camera follows it");
 }
 
 }  // namespace gyro4all
