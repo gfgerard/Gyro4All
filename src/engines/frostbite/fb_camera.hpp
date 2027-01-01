@@ -5,7 +5,8 @@
 #pragma once
 // Frostbite cameras: each game keeps its player camera in its own runtime classes, so the module has one camera model
 // per game (like reEngine's), found from the reflected types (fb_types.hpp) or the game's code, without addresses of the
-// exe. Dead Space (2023): deadspace_camera.cpp; Battlefield 4: bf4_camera.cpp; Mass Effect: Andromeda: mea_camera.cpp.
+// exe. Dead Space (2023): deadspace_camera.cpp; Battlefield 4: bf4_camera.cpp; Mass Effect: Andromeda: mea_camera.cpp;
+// Mirror's Edge Catalyst: mec_camera.cpp.
 //
 // A model hooks the game's camera update, reports which camera objects run and turns the active one.
 #include "engine.hpp"
@@ -54,5 +55,6 @@ bool sync_gyro_frame(unsigned timeout_ms);
 std::unique_ptr<Camera> make_deadspace_camera();
 std::unique_ptr<Camera> make_bf4_camera();
 std::unique_ptr<Camera> make_mea_camera();
+std::unique_ptr<Camera> make_mec_camera();
 
 }  // namespace gyro4all::fb

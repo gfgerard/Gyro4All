@@ -124,7 +124,7 @@ DWORD WINAPI attach_thread(void*) {
     if (!g_type_dump.empty() && g_type_dump != "0") write_types(g_type_dump, "TypeDump=");
     // The first camera model whose classes this game has.
     std::string reasons;
-    for (auto make : {&make_deadspace_camera, &make_bf4_camera, &make_mea_camera}) {
+    for (auto make : {&make_deadspace_camera, &make_bf4_camera, &make_mea_camera, &make_mec_camera}) {
         std::unique_ptr<Camera> camera = make();
         const ULONGLONG start = GetTickCount64();
         std::string reason;
