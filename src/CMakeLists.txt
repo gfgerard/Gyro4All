@@ -88,11 +88,12 @@ else()
     add_subdirectory(engines/mgs4)
     add_subdirectory(engines/creation)
     add_subdirectory(engines/noMansSky)
+    add_subdirectory(engines/mgsv)
     add_subdirectory(engines/unity)
     add_subdirectory(engines/godot)
     set(GYRO4ALL_ENGINES gyro_unreal gyro_re gyro_frostbite gyro_idtech gyro_source gyro_unreal3 gyro_foura gyro_swarm
         gyro_cryengine gyro_glacier gyro_northlight gyro_asura gyro_rage gyro_red gyro_platinum gyro_dawn gyro_decima
-        gyro_toylogic gyro_foundation gyro_genome gyro_dunia gyro_illusion gyro_fusion gyro_halo gyro_insomniac gyro_naughty_dog gyro_kinetica gyro_mgs4 gyro_creation gyro_nms gyro_unity gyro_godot)
+        gyro_toylogic gyro_foundation gyro_genome gyro_dunia gyro_illusion gyro_fusion gyro_halo gyro_insomniac gyro_naughty_dog gyro_kinetica gyro_mgs4 gyro_creation gyro_nms gyro_mgsv gyro_unity gyro_godot)
     set(GYRO4ALL_REGISTRY engine_registry.cpp)
 endif()
 # panel/: gyro4all.dll, the settings panel for non-DX12 games (dynamic CRT, loaded by winmm.dll only when needed).

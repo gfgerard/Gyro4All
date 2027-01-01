@@ -136,6 +136,11 @@ Key rules:
 - `src/engines/mgs4/`: Metal Gear Solid 4 (Master Collection), Konami's own engine (object library `gyro_mgs4`): the two
   aiming cameras' functions hooked through their RTTI vtables (`PL_PLG_CAM_TPS` slot 11, `PL_SUBCAM_NORMAL` slot 4),
   the gyro added to their angles. SteamStub exe: hooked on the first gyro frame.
+- `src/engines/mgsv/`: Fox Engine, x64 (object library `gyro_mgsv`): Metal Gear Solid V: The Phantom Pain and Ground Zeroes. The gyro added to the
+  camera's or gun's pitch and yaw before the game adds the look; cars and tanks have a view of their own; the gyro frame runs on a thread of its own.
+  - The Phantom Pain: the player camera's look function hooked, and the mounted guns' state functions (found by code patterns).
+  - Ground Zeroes: the look function its three player cameras share (found by a code pattern too), off in the iDroid and the pause menu. SteamStub exe:
+    hooked once the game has a window.
 - `src/engines/chrome/`: Chrome Engine, 32-bit (object library `gyro_chrome`, x86 build only): Call of Juarez: Gunslinger.
   `PlayerDI`'s update hooked through its RTTI vtable, the gyro added to its angles. Bound in Blood: `PlayerBeingCoJ2`'s update, its look direction rotated. Call of Juarez (2006): the
   game's Java player through JNI (`java_view.cpp`).
