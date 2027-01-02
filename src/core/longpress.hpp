@@ -3,8 +3,8 @@
 // Additional permissions under GNU GPL version 3 section 7: see COPYING.md
 
 #pragma once
-// GyroLib's long-press blocking (activation.block_long_press): with Hold or Hold to disable on a single button, a
-// short press of that button still does its game action (on release), a hold only drives the gyro. Gyro4All routes the
+// GyroLib's long-press blocking (activation.block_long_press): with Hold or Hold to disable on activation buttons, a
+// short press of one of them still does its game action (on release), a hold only drives the gyro. Gyro4All routes the
 // selected controller's button events through gl_filter_event and applies the result to what the game reads: the
 // controller shown as XInput, a real XInput controller, and the reports of the game's own PlayStation support.
 // Button bits are SDL_GamepadButton ordinals (bit n = button n), like GyroLib's.
