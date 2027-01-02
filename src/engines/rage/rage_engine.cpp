@@ -104,6 +104,10 @@ constexpr uintptr_t kMenuState = 0x3ea3088;
 // A dword that is 1 while L2 holds a character or horse for an interaction (the Greet / Antagonize prompts), else 0
 // (MODLOG 2027-01-01): the game frames the target itself and the right stick turns nothing, so the gyro is off there.
 constexpr uintptr_t kInteractState = 0x571892c;
+// Another entry of the menu/weapon table (0x60 after the weapon's): state 0 in play, 2 with id 0x4d5f2643 while picking
+// up an object (MODLOG 2027-01-02). The game plays the pickup with the camera held, undoing the gyro's writes, so the
+// gyro is off there.
+constexpr uintptr_t kPickupState = 0x3ea3178;
 // The same kind of entry 0x90 later (entries of 12 bytes: index, state, the state's id): the weapon's. Holstered: state
 // 2 with id 0xeeebd175. Drawn (R2): 3 / 0x457a6be5; 4 while firing; 1 from a hip-fire shot until about 2 s after it;
 // reloading: 2 again, but with id 0x4d5f2643 (MODLOG 2026-12-27). 0: none read. A shot from the hip also switches to its
@@ -260,6 +264,12 @@ bool first_person_camera(uintptr_t cam) {
     return cam && mem::rdp(cam) == base + 0x3396310;
 }
 
+// The third-person cover camera (turns slower with the stick, and stops at the cover's edge).
+bool cover_camera(uintptr_t cam) {
+    static const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    return cam && mem::rdp(cam) == base + 0x3399dc0;
+}
+
 // The first-person camera's heading of 1-2 frames before, in the object at cam+0x498 (level forward row at +0x50): the
 // camera on it again right after a write means the write was dropped (MODLOG 2026-12-28). A copy: written, it is
 // rewritten from the camera, and turning it with the camera kept nothing.
@@ -273,6 +283,94 @@ bool body_heading(uintptr_t cam, double& heading) {
         return false;
     heading = std::atan2(-f[0], f[1]);
     return true;
+}
+
+// The first-person camera's look component (MODLOG 2027-01-02): leading a horse, the game rebuilds the frame each update
+// from the body's heading plus a look offset, so frame writes are undone. The offset lives in one of the camera's
+// components (the list at cam+0x528, the entry with vtable exe+0x338f9f0; its sub-object at +0x30 has vtable
+// exe+0x337e330): yaw at +0x60 (radians from the body, left positive) and pitch at +0x78 (radians, up), kept when
+// written and followed by the view. On foot the same component reads 0 and writing it turns nothing.
+constexpr uintptr_t kComponents = 0x528, kLookYaw = 0x60, kLookPitch = 0x78;
+
+uintptr_t look_component(uintptr_t cam) {
+    static const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    const uintptr_t list = cam ? mem::rdp(cam + kComponents) : 0;
+    if (!list) return 0;
+    for (int i = 0; i < 32; ++i) {
+        const uintptr_t e = mem::rdp(list + 8 * i);
+        if (e && mem::rdp(e) == base + 0x338f9f0 && mem::rdp(e + 0x30) == base + 0x337e330) return e;
+    }
+    return 0;
+}
+
+// The look component drives the view now: it isn't at rest (on foot the game keeps it at exactly 0) and the frame's
+// heading is the body's plus its yaw (leading: a 15-degree write turned the view 15; seated: 0.5 degrees apart). On foot
+// the frame turns by itself, so a value left there (a write while it wasn't active) doesn't match it for long.
+bool look_active(uintptr_t cam, uintptr_t look) {
+    float y, p;
+    double h, vp, b;
+    bool front;
+    if (!look || !mem::rd(look + kLookYaw, y) || !mem::rd(look + kLookPitch, p) || !std::isfinite(y) ||
+        !std::isfinite(p) || (y == 0 && p == 0) || !read_view(cam, h, vp, front) || !body_heading(cam, b))
+        return false;
+    return std::abs(std::remainder(h - (b + y), 2 * kPi)) < 3 * kPi / 180;
+}
+
+// Where the look component's turn stops, one axis (degrees, either sense), learnt like PitchStop (core/pitch_stop.hpp)
+// but at any angle: leading a horse it stops at about +-50 degrees of yaw and -5..+25 of pitch, seated at +-45 of yaw
+// (the game clamps the component's yaw to +-0.7854 rad) and -30..+30 of the view's pitch (the component's pitch goes on
+// to -45 below that, without the view). A value that stays put for kStuckMs while every turn asks for more is a stop;
+// the turn that way is dropped from then on, with one frame's push a second to find it gone. Soft: the game eases the
+// view into its stop instead (third-person cover near its edge: 2.3, 1.1, 0.6, 0.3, 0.1 degrees of 4-5 asked each
+// frame, all taken for undone writes, so the stick fallback started): a value moving less than 30% of the turn asked
+// counts as put.
+class AxisStop {
+public:
+    explicit AxisStop(bool soft = false) : soft_(soft) {}
+    void reset() { low_ = -1e9, high_ = 1e9, dir_ = 0, last_ = NAN; }
+    void trim(double value, double& turn) {
+        const ULONGLONG now = GetTickCount64();
+        const double asked = asked_ - last_, moved = value - last_;
+        const bool recent = std::isfinite(last_) && now - asked_at_ < 100;
+        const bool still = recent && (std::abs(moved) < 0.02 ||
+                                      (soft_ && std::abs(asked) > 0.05 && moved / asked < 0.3));
+        const int pushing = !still ? 0 : asked_ > value + 0.03 ? 1 : asked_ < value - 0.03 ? -1 : 0;
+        if (!pushing || pushing != dir_) dir_ = pushing, since_ = now;
+        else if (now - since_ >= (soft_ ? kSoftStuckMs : kStuckMs)) {
+            if (pushing > 0) high_ = std::min(high_, value);
+            else low_ = std::max(low_, value);
+        }
+        if (value > high_ + 0.05) high_ = 1e9;  // past a stop: it wasn't one
+        if (value < low_ - 0.05) low_ = -1e9;
+        if (low_ > high_) low_ = -1e9, high_ = 1e9;
+        asked_ = value + turn;
+        const double wanted = turn;
+        turn = std::clamp(turn, low_ - value, high_ - value);
+        if (pushing > 0) turn = std::min(turn, 0.0);
+        if (pushing < 0) turn = std::max(turn, 0.0);
+        if (turn != wanted && now - probe_at_ >= 1000) probe_at_ = now, turn = wanted;
+        asked_at_ = now;
+        last_ = value;
+    }
+
+private:
+    static constexpr ULONGLONG kStuckMs = 40, kSoftStuckMs = 20;
+    bool soft_;
+    double low_ = -1e9, high_ = 1e9, last_ = NAN, asked_ = 0;
+    int dir_ = 0;
+    ULONGLONG since_ = 0, asked_at_ = 0, probe_at_ = 0;
+};
+
+// Turns the look component by the gyro's degrees (yaw right, pitch up).
+bool turn_look(uintptr_t look, double pitch_deg, double yaw_deg) {
+    float yaw, pitch;
+    if (!look || !mem::rd(look + kLookYaw, yaw) || !mem::rd(look + kLookPitch, pitch) || !std::isfinite(yaw) ||
+        !std::isfinite(pitch) || std::abs(yaw) > 4 || std::abs(pitch) > 2)
+        return false;
+    yaw = float(yaw - yaw_deg * kPi / 180.0);
+    pitch = float(std::fmax(-kMaxPitch, std::fmin(kMaxPitch, pitch + pitch_deg * kPi / 180.0)));
+    return mem::guarded_store(look + kLookYaw, &yaw, sizeof yaw) &&
+           mem::guarded_store(look + kLookPitch, &pitch, sizeof pitch);
 }
 
 // Turns the active camera, and the camera it blends from after a switch. A camera without a stored front gets the
@@ -356,6 +454,14 @@ public:
         const bool now_drawn =
             aim || (build_ok() && mem::rd(base + kWeaponState, w) && w.state != 0 &&
                     !(w.state == kWeaponHolstered && w.id == kHolsteredId));
+        // Diagnostics: picking up an object in first person read as a weapon drawn for ~2 s (MODLOG 2027-01-02); the raw
+        // entry on each change tells that state from a real draw. At most 400 lines a session.
+        if ((w.state != last_weapon_.state || w.id != last_weapon_.id) && weapon_lines_ < 400) {
+            ++weapon_lines_;
+            log("rage: weapon entry state %u id 0x%08x (camera RDR2.exe+0x%llX)", w.state, w.id,
+                vtable ? (unsigned long long)(vtable - base) : 0ull);
+        }
+        last_weapon_ = {w.state, w.id};
         // The state drops for a frame or two when the aim camera comes and goes: holstered only after 300 ms below
         // drawn, so the view doesn't flip at each aim.
         const ULONGLONG now = GetTickCount64();
@@ -379,7 +485,11 @@ public:
         const uintptr_t cam = active_camera();
         g_diag.frame(director(), cam, vertical_fov());
         const bool menu = menu_open(cam);
-        const bool interacting = !menu && interacting_now();
+        // With a weapon drawn or aimed, L2 on a character aims at it (the state is 1 then too, e.g. the aiming and
+        // shooting tutorial at the start): the gyro stays on.
+        const bool drawn = weapon_drawn(cam);
+        const bool picking = !menu && picking_up_now();
+        const bool interacting = !menu && !picking && interacting_now() && !drawn;
         const bool camera = read_view(cam, h, p, front);
         if (camera != camera_)
             log("rage: gameplay camera %s", camera ? "found (gyro turns the camera)" : "gone (gyro as right stick)");
@@ -387,16 +497,20 @@ public:
         f.cursor = cursor_;
         f.no_camera = !camera;
         f.in_game = true;
-        f.view_id = menu || interacting ? 0 : weapon_drawn(cam) ? kWeaponView : kDefaultView;
+        f.view_id = menu || picking || interacting ? 0 : drawn ? kWeaponView : kDefaultView;
         f.target = menu          ? "wheel or menu open (gyro off)"
+                   : picking     ? "picking up an object (gyro off)"
                    : interacting ? "interacting with a character (gyro off)"
                    : camera      ? "gameplay camera front"
                                  : "no camera (gyro as right stick)";
         if (camera) {
             if (auto z = zoom_fov(cam)) f.zoom_fov = *z;
         }
-        track_body_hold(camera && !menu && !interacting ? cam : 0);
+        track_body_hold(camera && !menu && !picking && !interacting ? cam : 0);
         f.stick_yaw = body_hold_;
+        // The game's stick turns these otherwise than the usual cameras (cover: about 40 deg/s, curve 1.75; the seat and
+        // the lead: clamped), so the stick fallback doesn't learn its model from them: it saved cover's over the game's.
+        f.stick_unlike = camera && (cover_camera(cam) || (first_person_camera(cam) && (look_active_ || look_cam_ == cam)));
         return f;
     }
 
@@ -416,11 +530,33 @@ public:
     // L2 holds a character or horse for an interaction (kInteractState 1), logged when it changes. The gyro is off
     // meanwhile: its writes would build up in the camera's front without turning the picture, and the game then undid
     // the writes after the release, so the stick fallback took the gyro for seconds.
+    // Picking up an object (kPickupState 2), logged with the entry's value when it changes.
+    bool picking_up_now() {
+        static const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        struct { uint32_t state, id; } e{};
+        const bool read = build_ok() && mem::rd(base + kPickupState, e);
+        const bool on = read && e.state == 2;
+        if (read && (e.state != pickup_entry_.state || e.id != pickup_entry_.id) && pickup_lines_ < 200) {
+            ++pickup_lines_;
+            log("rage: pickup entry state %u id 0x%08x%s", e.state, e.id,
+                on != picking_ ? on ? ": picking up an object, the gyro is off" : ": back in play" : "");
+        }
+        if (read) pickup_entry_ = {e.state, e.id};
+        if (picking_ && !on) pickup_end_ = GetTickCount64();
+        picking_ = on;
+        // The camera is still held for a moment after the state ends (examining an object: the frame's writes undone
+        // for the first 8 frames after it, so the stick fallback started and the gyro went to the look component).
+        return on || GetTickCount64() - pickup_end_ < kPickupSettleMs;
+    }
+
     bool interacting_now() {
         static const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
         uint32_t v = 0;
         const bool on = build_ok() && mem::rd(base + kInteractState, v) && v == 1;
-        if (on != interacting_) log("rage: %s", on ? "interacting with a character (L2): the gyro is off" : "interaction over");
+        if (on != interacting_)
+            log("rage: %s", on ? drawn_ ? "L2 on a character with a weapon drawn: aiming, the gyro stays on"
+                                        : "interacting with a character (L2): the gyro is off"
+                               : "interaction over");
         interacting_ = on;
         return on;
     }
@@ -433,6 +569,11 @@ public:
         applied_ = true;
         const uintptr_t cam = active_camera();
         const bool fp = first_person_camera(cam);
+        if (fp && uses_look(cam)) {  // leading a horse, seated: the look component takes the turn
+            const bool ok = turn_look(look_component(cam), pitch, yaw);
+            remember_write(0, 0);
+            return ok;
+        }
         double owed = fp ? cut_yaw(cam) : 0;
         if (fp && owed != 0) note_body_hold(cam, owed);
         if (body_hold_) owed = 0;  // the yaw goes to the stick meanwhile
@@ -480,7 +621,98 @@ public:
         return true;
     }
 
-    void write_judged(WriteVerdict verdict) override { g_diag.judged(verdict); }
+    // Turning the look component: the turn stops where the game stops it (AxisStop), so pushing against the seat's or
+    // the lead's limit isn't taken for writes the game undid.
+    void limit_turn(double& pitch, double& yaw) override {
+        const uintptr_t cam = active_camera();
+        if (cover_camera(cam)) {  // its yaw eases into the cover's edge (AxisStop, soft)
+            double h, p;
+            bool front;
+            if (!read_view(cam, h, p, front)) return;
+            const double y = -h * 180 / kPi;
+            if (cam != cover_cam_) cover_cam_ = cam, cover_yaw_ = y, cover_yaw_stop_.reset();
+            cover_yaw_ += std::remainder(y - cover_yaw_, 360.0);  // unwrapped
+            cover_yaw_stop_.trim(cover_yaw_, yaw);
+            return;
+        }
+        // Only for a component that drives the view: one the switch only tries (the stick fallback on) learnt a stop
+        // from turns that never moved it, and the stick then got no yaw either.
+        if (!cam || !first_person_camera(cam) || !uses_look(cam) || !look_active_) return;
+        float y;
+        double h, p;
+        bool front;
+        if (!mem::rd(look_component(cam) + kLookYaw, y) || !std::isfinite(y) || !read_view(cam, h, p, front)) return;
+        look_yaw_stop_.trim(-y * 180 / kPi, yaw);
+        look_pitch_stop_.trim(p * 180 / kPi, pitch);
+    }
+
+    // The gyro turns the look component: it drives the view (look_active), or the frame's writes were undone while it
+    // was still at rest (write_judged's switch).
+    // It goes to rest when it stops matching the frame for kLookRestMs (the view lags it a little in a fast turn): then
+    // the switch is dropped too, or the gyro would go on turning it on foot, where it turns nothing (standing up from the
+    // domino table: no yaw and the fallback on for 18 s).
+    bool uses_look(uintptr_t cam) {
+        const uintptr_t look = look_component(cam);
+        const ULONGLONG now = GetTickCount64();
+        const bool blocked = look_blocked(cam, look);
+        bool active = !blocked && look_active(cam, look);
+        if (active) look_seen_at_ = now;
+        else if (!blocked && look_active_ && look && now - look_seen_at_ < kLookRestMs) active = true;
+        if (!active && look_active_) look_cam_ = 0;
+        if (active != look_active_ && look_logs_ < 20) {
+            ++look_logs_;
+            log("rage: the first-person camera's look component %s", active ? "drives the view (leading a horse, seated): "
+                "the gyro turns it" : "is at rest: the gyro turns the frame");
+        }
+        if (active && !look_active_) look_yaw_stop_.reset(), look_pitch_stop_.reset();
+        look_active_ = active;
+        return active || (look && look_cam_ == cam);
+    }
+
+    // The look component the gyro's turn was undone in (write_judged) isn't taken for the view's again until the game
+    // itself changes it: the gyro's own writes can leave it matching the frame by chance (first-person cover, aiming:
+    // the body turns with the view and the component's few degrees were within the match, so the gyro kept turning a
+    // component that turned nothing for 25 s).
+    bool look_blocked(uintptr_t cam, uintptr_t look) {
+        if (!look_block_cam_) return false;
+        float y, p;
+        if (cam == look_block_cam_ && look && mem::rd(look + kLookYaw, y) && mem::rd(look + kLookPitch, p) &&
+            y == look_block_[0] && p == look_block_[1])
+            return true;
+        look_block_cam_ = 0;
+        return false;
+    }
+
+    // First person, the game undid the gyro's writes (the stick fallback starts): the frame's switch to the look
+    // component, or back when that didn't keep them either; the fallback's probe writes then tell whether the new one
+    // keeps the turn. At most kLookSwitches a camera object, so a camera that keeps neither settles on the fallback.
+    void write_judged(WriteVerdict verdict) override {
+        g_diag.judged(verdict);
+        const uintptr_t cam = active_camera();
+        if (cam != look_seen_cam_) look_seen_cam_ = cam, look_switches_ = 0, look_cam_ = 0;
+        if (verdict == WriteVerdict::KeptAgain && look_cam_ == cam && cam)
+            log("rage: the first-person camera keeps the gyro's turn in its look component");
+        // Not right after picking up or examining an object: the camera is still coming back then, whatever it turns.
+        if (verdict != WriteVerdict::Started || !first_person_camera(cam) || look_switches_ >= kLookSwitches ||
+            GetTickCount64() - pickup_end_ < kPickupNoSwitchMs)
+            return;
+        ++look_switches_;
+        const uintptr_t look = look_component(cam);
+        if (look_cam_ == cam || look_active_) {
+            look_cam_ = 0;
+            look_active_ = false;
+            if (look && mem::rd(look + kLookYaw, look_block_[0]) && mem::rd(look + kLookPitch, look_block_[1]))
+                look_block_cam_ = cam;
+            log("rage: the look component didn't keep the gyro's turn either: back to the first-person frame");
+        } else if (look) {
+            look_cam_ = cam;
+            look_block_cam_ = 0;
+            look_yaw_stop_.reset();
+            look_pitch_stop_.reset();
+            log("rage: the game undid the first-person frame's writes: the gyro turns its look component (leading a "
+                "horse and the like)");
+        }
+    }
 
     // The current and unzoomed reference FOV, both vertical degrees, for GyroLib's zoom compensation: the rendered FOV,
     // against ZoomReferenceFOV= (converted with the window's aspect) or else the FOV of the last camera that isn't a zoom
@@ -605,6 +837,22 @@ private:
         if (!wrote_cam_) owed_since_ = 0;
     }
 
+    static constexpr int kLookSwitches = 6;
+    uintptr_t look_cam_ = 0;       // the first-person camera whose look component takes the gyro's turn, 0 = none
+    uintptr_t look_seen_cam_ = 0;  // the camera the switches below count for
+    int look_switches_ = 0;
+    ULONGLONG pickup_end_ = 0;  // when the last pickup or examination ended
+    static constexpr ULONGLONG kPickupSettleMs = 400, kPickupNoSwitchMs = 2000;
+    AxisStop look_yaw_stop_, look_pitch_stop_;
+    AxisStop cover_yaw_stop_{true};
+    uintptr_t cover_cam_ = 0;
+    double cover_yaw_ = 0;  // the cover camera's yaw, degrees right, unwrapped
+    bool look_active_ = false;
+    ULONGLONG look_seen_at_ = 0;
+    uintptr_t look_block_cam_ = 0;  // the camera whose look component holds look_block_ since its turn was undone
+    float look_block_[2] = {};
+    static constexpr ULONGLONG kLookRestMs = 400;
+    int look_logs_ = 0;
     uintptr_t wrote_cam_ = 0;   // the first-person camera last written, 0 = none
     double wrote_heading_ = 0;  // its frame's heading right after that write (radians)
     double wrote_yaw_ = 0;      // that write's yaw (degrees, right)
@@ -619,7 +867,12 @@ private:
     bool first_person_base_ = false;  // unzoomed_fov_ is the first-person camera's own (cam+0xddc)
     bool menu_ = false;               // the wheel, satchel, log or pause menu is open
     bool interacting_ = false;        // L2 holds a character or horse for an interaction
+    bool picking_ = false;            // picking up an object
+    struct { uint32_t state, id; } pickup_entry_{};
+    int pickup_lines_ = 0;
     bool drawn_ = false;  // a weapon is drawn or aimed
+    struct { uint32_t state, id; } last_weapon_{};
+    int weapon_lines_ = 0;
     ULONGLONG holstered_since_ = 0;
 };
 

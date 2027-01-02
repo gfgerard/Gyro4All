@@ -53,7 +53,9 @@ public:
     // Start of the frame, before the turn. known: the engine read the active view's angles (degrees, GyroLib's sense:
     // pitch up, yaw right); camera: which camera they belong to; player_stick: the player's own right stick is
     // deflected; now_ns: a monotonic clock; game_yaw: the game's own turn in yaw (Engine::game_yaw_turn).
-    void frame(bool known, double pitch, double yaw, uintptr_t camera, bool player_stick, uint64_t now_ns, double game_yaw = 0);
+    // learn_here: false for a camera the game's stick turns otherwise than its usual ones (EngineFrame::stick_unlike).
+    void frame(bool known, double pitch, double yaw, uintptr_t camera, bool player_stick, uint64_t now_ns, double game_yaw = 0,
+               bool learn_here = true);
     // Instead of frame() while the engine has no hook for the game's camera (EngineFrame::no_camera): the fallback runs
     // blind (on = in gameplay: focus, no pause or cursor, no panel; off otherwise).
     void frame_blind(bool on, uint64_t now_ns, const char* why = nullptr);
@@ -90,6 +92,7 @@ public:
     std::string trace() const;
     const StickModel& model() const { return model_; }
     bool learnt() const { return learnt_; }
+    double learner_fit() const { return learner_.fit(); }  // 0..1: how well the learner's model explains the camera
 
     static constexpr int kUndoneFrames = 8;    // undone writes in a row that start the fallback
     static constexpr int kProbeFrames = 90;    // a direct write every this many frames in the fallback

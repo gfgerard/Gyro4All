@@ -17,6 +17,8 @@
 #include "dinputpad.hpp"
 #include "steammouse.hpp"
 #include "stick_camera.hpp"
+#include "moment_log.hpp"
+#include "probe_key.hpp"
 #include "stick_fallback.hpp"
 #include "nativepad.hpp"
 #include "notice_text.hpp"
@@ -96,6 +98,9 @@ StickFallback g_stick_fallback;  // the gyro as right-stick input while the game
 bool g_applied_this_frame = false;
 bool g_stick_suppression = false;  // GL_HOST_NATIVE_STICK_SUPPRESSION declared (xinput.cpp or nativepad.cpp can do it)
 bool g_fallback_test = false;      // StickFallbackTest=1: the stick fallback forced on every other minute
+ProbeKey g_mark_key;               // MarkKey=: logs the last seconds of the gyro's turns (moment_log.hpp)
+bool g_mark_down = false;
+MomentLog g_moments;
 bool g_fallback_off = false;       // StickFallback=0: the gyro never goes to the game as right-stick input
 bool g_native_flick = false;       // NativeFlickStick=1: flick stick through the game's own PlayStation reports too
 // Stick camera (StickCamera=1, stick_camera.hpp): the right stick's turn written like the gyro's, while the game reads a
@@ -2449,6 +2454,8 @@ void frame() {
     // Stick fallback: when the game undoes the gyro's camera writes, its turn goes to the game as right-stick input;
     // when the engine has no hook for the game's camera at all, always (blind). StickFallback=0: never.
     const bool turning = view && host.camera_allowed && !g_engine->hold_gyro();
+    MomentFrame moment;  // this frame, for MarkKey=
+    double moment_pitch = 0, moment_yaw = 0;
     if (g_fallback_off) {
         static bool logged = false;
         if (f.no_camera && !f.no_camera_for_now && !logged) {
@@ -2458,6 +2465,10 @@ void frame() {
             notify::show(notice::text<notice::Id::NoCameraNoFallback>(), 10);
         }
     } else if (f.no_camera || f.stick_pitch || f.stick_yaw) {
+        if (g_mark_key.vk && !f.no_camera) {
+            uintptr_t camera = 0;
+            moment.known = g_engine->view_angles(moment_pitch, moment_yaw, camera);
+        }
         g_stick_fallback.frame_blind(turning && host.focused && !f.paused && !neutral, now_ns,
                                      f.stick_yaw && !f.no_camera ? "the engine writes the pitch, the yaw goes to the stick "
                                                                    "(blind: no angles to learn from)"
@@ -2485,7 +2496,9 @@ void frame() {
             }
         }
         g_stick_fallback.frame(known, view_pitch, view_yaw, camera, player_stick, now_ns,
-                                known ? g_engine->game_yaw_turn() : 0);
+                                known ? g_engine->game_yaw_turn() : 0, !f.stick_unlike);
+        if (known) moment.known = true, moment_pitch = view_pitch, moment_yaw = view_yaw;
+        else if (g_mark_key.vk && !f.no_camera) moment.known = g_engine->view_angles(moment_pitch, moment_yaw, camera);
     }
     if (const WriteVerdict verdict = g_stick_fallback.take_verdict(); verdict != WriteVerdict::None) {
         if (verdict == WriteVerdict::Started)
@@ -2511,8 +2524,10 @@ void frame() {
             g_applied_this_frame = true;
             g_applied_yaw += turn_yaw;
             gyro_deg = std::abs(turn_yaw);
+            moment.wrote_yaw = float(turn_yaw);
         }
         if (gyro_pitch != 0) g_stick_fallback.turn(gyro_pitch, 0, false);
+        moment.mode = 'P', moment.stick_pitch = float(gyro_pitch);
     } else if (turning && f.stick_yaw && !f.no_camera && (turn_yaw != 0 || turn_pitch != 0)) {
         // Pitch written by the engine, the gyro's yaw to the blind stick fallback (EngineFrame::stick_yaw).
         const bool written = turn_pitch != 0 && g_engine->apply(turn_pitch, 0);
@@ -2520,8 +2535,10 @@ void frame() {
             g_applied_this_frame = true;
             g_applied_pitch += turn_pitch;
             gyro_deg = std::abs(turn_pitch);
+            moment.wrote_pitch = float(turn_pitch);
         }
         if (gyro_yaw != 0) g_stick_fallback.turn(0, gyro_yaw, false);
+        moment.mode = 'Y', moment.stick_yaw = float(gyro_yaw);
     } else if (turning && (turn_yaw != 0 || turn_pitch != 0)) {
         const bool direct = g_stick_fallback.direct();
         const bool written = direct && g_engine->apply(turn_pitch, turn_yaw);
@@ -2530,8 +2547,11 @@ void frame() {
             g_applied_yaw += turn_yaw;
             g_applied_pitch += turn_pitch;
             gyro_deg = std::abs(turn_yaw) + std::abs(turn_pitch);
+            moment.wrote_yaw = float(turn_yaw), moment.wrote_pitch = float(turn_pitch);
         }
         if (gyro_yaw != 0 || gyro_pitch != 0) g_stick_fallback.turn(gyro_pitch, gyro_yaw, written);
+        moment.mode = written ? 'D' : g_stick_fallback.blind() ? 'B' : 'S';
+        if (!written) moment.stick_yaw = float(gyro_yaw), moment.stick_pitch = float(gyro_pitch);
     }
     float stick_x = 0, stick_y = 0;
     if (!g_stick_fallback.stick(stick_x, stick_y) || neutral) stick_x = stick_y = 0;
@@ -2556,6 +2576,21 @@ void frame() {
     const double own_yaw = std::abs(yaw + stick_yaw), convert_yaw = std::abs(mouse_yaw);
     const double follow_share = convert_yaw > 0 ? own_yaw / (own_yaw + convert_yaw) : 1.0;
     g_engine->after_frame(gyro_deg, follow_share);
+    if (g_mark_key.vk) {
+        moment.ns = now_ns;
+        moment.gyro_yaw = float(yaw), moment.gyro_pitch = float(pitch);
+        moment.cam_yaw = float(moment_yaw), moment.cam_pitch = float(moment_pitch);
+        g_moments.add(moment);
+        if (probe_key_pressed(g_mark_key, host.focused, g_mark_down)) {
+            static int marks = 0;
+            log("mark %d (%s): view %u, target %s, %s%s", ++marks, g_mark_key.name.c_str(), f.view_id, f.target.c_str(),
+                g_engine->status_scene().c_str(), g_stick_fallback.active() ? ", stick fallback on" : "");
+            log("mark %d:   the last 4 s (degrees right and up; frames: D written, S stick fallback, B stick blind, Y yaw to "
+                "the stick, P pitch to the stick, - gyro off):", marks);
+            for (const std::string& line : g_moments.summary(now_ns)) log("mark %d:   %s", marks, line.c_str());
+            MessageBeep(MB_OK);
+        }
+    }
 
     const ULONGLONG now = GetTickCount64();
     if (now >= g_next_status) {
@@ -2663,6 +2698,8 @@ void host_configure(Engine& engine) {
     g_fallback_off = settings::get(L"StickFallback", 1) == 0;
     if (g_fallback_off) log("settings: StickFallback=0 (the gyro never goes to the game as right-stick input)");
     g_fallback_test = !g_fallback_off && settings::get(L"StickFallbackTest", 0) != 0;
+    g_mark_key = parse_probe_key(settings::get_string(L"MarkKey"));
+    if (g_mark_key.vk) log("settings: MarkKey=%s (logs the last 4 s of the gyro's turns when pressed)", g_mark_key.name.c_str());
     if (g_fallback_test) log("settings: StickFallbackTest=1 (the stick fallback forced on every other minute)");
     // The game's stick as the stick fallback learnt it in an earlier session (written to the profile by save_stick_model).
     if (const std::string saved = settings::get_string(L"StickFallbackLearned"); !saved.empty()) {

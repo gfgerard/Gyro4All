@@ -9334,3 +9334,128 @@ hold turns the yaw).
   no walking-hold switch in first person. Not checked: the horse, aiming and other interactions as false positives. One
   "keeps the gyro's writes but the picture doesn't follow" report (third person, -22.9 degrees in 1 s) came outside any
   interaction, cause unknown.
+
+## 2027-01-02: MarkKey= (all engines)
+- For long play tests: `MarkKey=F7` (any F key, with Ctrl/Shift/Alt) logs the last 4 s of the gyro's turns when
+  pressed, in 100 ms steps (`moment_log.hpp`, header-only, unit-tested): the gyro's turn, written, given to the stick,
+  the camera's turn from `view_angles`, and each frame's path (`D` written, `S` stick fallback, `B` blind, `Y`/`P` one
+  axis to the stick, `-` off), plus the view, target and scene. Recorded only while a key is set (it reads
+  `view_angles` every frame then, also on blind frames with a camera). A beep confirms. Not tested in game.
+- False positive, fixed: the aiming and shooting tutorial at the start (weapon drawn, L2 on the target) set
+  `exe+0x571892c` to 1 too, and the gate turned the gyro off while aiming (four MarkKey marks, all view 0). The gate now
+  holds only with the weapon holstered (`weapon_drawn`: the weapon state or the aim/hip-fire cameras). Not tested in game.
+- MarkKey, first session (start of the game). The aiming tutorial now keeps the gyro on (`L2 on a character with a
+  weapon drawn` 7 times, no gate). Three plain fallbacks in first person, each marked:
+  - Drawing or holstering a weapon in first person freezes the camera for about 0.2-0.5 s: both axes' writes lost
+    (pitch written +2.14 in 100 ms, the camera -0.01), the undone run starts the fallback, which then lasts 2.3-3.5 s
+    until a probe write is kept. On the stick the camera took 25-60% of the gyro's pitch (asked +28.4 in 100 ms,
+    turned +6.9; saved model: pitch 124 deg/s, radial 0.33, curve 1.00, likely wrong for first person).
+  - Before a draw, with the yaw hold on (`Y` frames), the written pitch was lost too and the camera turned by itself
+    against it (+2.16 written, -0.84 turned): the game moves the camera there, not only the body's yaw.
+  - One 18.4 s fallback (FOV 57.9, first person) where the camera hardly took writes or the stick (+31.8 pitch asked on
+    the stick, +1.8 turned); correlation with the stick 0.62. Cause unknown (scripted walk?).
+- The three first-person marks came after picking up objects (the gyro should have come back, as after the L2
+  interaction). Each pickup logged `weapon drawn` then `holstered` about 2 s later (01:00:14.8-16.7, 01:01:12.5-14.4):
+  the weapon entry (`exe+0x3ea3118`) changes during a pickup. Diagnostic added: `rage: weapon entry state N id 0x...
+  (camera ...)` on each change (400 lines a session), to tell a pickup from a real draw.
+- Pickup flag search, first try (dead end): `states.py --keys --state-key 7 --max-section 2048` (F8 normal, F7 during a
+  pickup), 1159 bytes left (one F8 may have fallen in a pickup). A read-only watcher of those bytes every 20 ms with 8
+  pickups marked over 200 s: none specific. The best were in their "pickup" value 63-70% of the time, in runs of 3-25 s
+  (broader states: first person, a prompt shown). To repeat with F8 samples in varied play.
+- Pickup flag, second try: `states.py` again (F8 in varied play, F7 during 5 pickups; the fifth another object), 457
+  bytes. Among them an entry of the menu/weapon table, `exe+0x3ea3178` (0x60 after the weapon's): state 0 in play, 2
+  with id `0x4d5f2643` in every pickup sample (the id the weapon entry shows while reloading). Not in the first try's
+  list (its stray F8 likely fell in a pickup).
+- Module: the gyro is off while that state is 2 (view 0: no writes, no fallback, walking-hold detector idle); log
+  `rage: pickup entry state N id 0x...` on each change (200 lines a session), `: picking up an object, the gyro is off` /
+  `: back in play`. Not tested in game: whether it covers the whole held stretch (in one pickup the fallback started
+  3.6 s before the weapon entry changed) and whether other actions set it.
+- The menu/weapon table is a HUD component table (index, state, id): with the pause menu open nearly every entry reads
+  state 2 with id `0x4d5f2643` (the menu entry `exe+0x3ea3088` and the pickup entry `exe+0x3ea3178` too), so that id
+  marks a component hidden; the pickup entry is a component the game hides during a pickup. Leading the horse in first
+  person (writes undone, plain fallback) left the pickup entry at 0.
+- Leading the horse in first person: `states.py` (F8 normal, F7 leading, 4 cycles) left 16 bytes. Dead end: the two
+  qwords at `exe+0x5353050/58` are list pointers that change every few frames in any play (null or heap), not a lead
+  flag. Left to check: `exe+0x4f68c08` (0xc0 -> 0x40 while leading, bit 0x80), `exe+0x48e7425` (0x77 -> 0x76),
+  `exe+0x4a111da` and every 8 bytes to `+0x4a11202` (0xe6 -> 0xe5).
+- Leading the horse, second watcher (all 16 bytes, 3 leads marked over 97 s): none holds one value at every mark;
+  `exe+0x4f68c08` is 0x40/0xc0 about half the time each, the `exe+0x4a111da` run drifts 0xe5-0xe7. Dead end for the exe's
+  data: the lead likely lives on the heap (the ped's tasks). There the camera did follow the right stick (correlation
+  0.76-0.92), but the fallback ran with a learnt model of radial dead zone 0.00, curve 2.75 (saved), so small gyro turns
+  gave next to no stick.
+- Stick fallback (all engines): with a model saved for the game (restored, or saved this session), the learner's model
+  replaces it only while it explains at least 70% of the camera's motion (the save threshold; 65% to keep it once
+  taken), else the saved one is used again, logged "stick fallback: the learnt model explains only N% of the camera's
+  motion: back to the saved one". The learner's sums span the whole session, so RDR2's first-person stretches where the
+  game takes the stick otherwise (leading a horse) had dragged it to a 50% model of radial dead zone 0.00, curve 2.75
+  over the saved 0.33 / 1.00, which gave small gyro turns next to no stick. Without a saved model, nothing changes (50%).
+  Unit test `test_stick_fallback_keeps_saved_over_poor_fit`. Not tested in game.
+
+### 2027-01-02 RDR2: leading a horse in first person, the look component
+
+- Found with `guided.py` run by script (mouse moves through WinDrive at each cue, closed loop on the camera's frame;
+  read-only), then batch write tests of all 2895 yaw candidates (each turned 12 degrees, batches split on a view
+  move). Leading a horse, the first-person camera (`exe+0x3396310`) limits the look to about +-50 degrees of yaw from
+  the body and -5..+25 of pitch, and rebuilds its frame each update from the body's heading plus a look offset.
+- **The source:** the camera's component list at `cam+0x528` (about 22 pointers), the entry with vtable
+  `exe+0x338f9f0` (entry 9 in that session); its sub-object at `+0x30` has vtable `exe+0x337e330` (constants 180, 90,
+  4, 2, 6, 250, 1080, 190, 820 follow). Yaw at component `+0x60` (radians from the body, left positive), pitch at
+  `+0x78` (radians, up). Write test while leading: yaw +15 degrees turned the view 15 degrees and stayed; pitch +0.2
+  rad raised it 11.5 degrees and stayed. `+0xc8` (and `+0xd0`) hold the body's heading (radians).
+- On foot the same component is there but reads 0, and writing it is kept without turning the view: inactive. No flag
+  that tells the two apart was found in its first 0x140 bytes (`+0x28` changes between a pointer and small values).
+- Copies, not sources (written, rewritten within 50 ms, view unmoved): the aim points along the view at 5.4, 10, 20 and
+  81 m (heap), the camera's `+0x9f8` / `+0xa40` / `+0xac8`, a second object of the same layout 0x108 bytes before the
+  component (it read 0 later), and the absolute view heading in degrees and radians (exe `+0x3ef14c0`, `+0x3ea033c` and
+  heap copies).
+- **Seated (the camp's domino table, waiting for players) uses the same component.** The mouse moves its yaw, which the
+  game clamps to +-0.7854 rad (a write of -1.34 read back -0.7854), and its pitch -0.785..+0.524. Write test: yaw +0.5
+  rad turned the view +28.6 degrees and -0.3 rad turned it -17.2, both kept; pitch follows 1:1 about 3 degrees above the
+  view's own (component -0.185 rad, view -13.6 degrees) down to the view's floor near -30, while the component goes on
+  to -45. The seated write test of 2026-12-3x on this sub-object (rewritten) was likely made while another camera
+  object was active or with the stick moving; not known.
+- The game replaces the first-person camera object now and then (after its idle camera too), and the new one starts
+  on the body's heading.
+- Module (untested in game): a first-person camera whose frame writes are undone (the stick fallback starts) switches
+  to turning the look component; undone again, back to the frame; at most 6 switches a camera object. The fallback's
+  probe writes end it once the component keeps the turn ("rage: the first-person camera keeps the gyro's turn in its
+  look component"). In that mode `limit_turn` learns where each axis stops (yaw from the component, pitch from the
+  view; like PitchStop but at any angle: the lead's pitch stops at -5 / +25), so pushing against the limit isn't
+  taken for undone writes.
+- First game run (leading a horse): the switch worked (the frame's writes undone 8 frames, the look component turned,
+  kept 2.4 s later), but 7 s later one more run of 8 undone frames (the view lagging the writes by a frame, then a
+  9.75-degree jump and a held pitch) switched back to the frame, and from then the camp's body hold ("held to the
+  body's heading", the yaw to the stick for 250 ms) came first on every frame the lead rebuilt from the body, so no
+  further switch. Now the module also tells directly when the component drives the view: not at rest (on foot the
+  game keeps it at exactly 0) and the frame's heading within 3 degrees of the body's plus its yaw. While it does, the
+  gyro turns it before the body hold and the cut-yaw carry, and the switch on undone writes stays out of it.
+- Second game run (the domino table): standing up, the component stopped matching the frame ("at rest"), but the
+  switch made earlier while seated still pointed the gyro at it: on foot it turns nothing, so no yaw, and the stick
+  fallback (started by those undone writes) stayed on 18 s, until a menu. Now the switch is dropped when the component
+  goes to rest, and rest needs 400 ms without a match (the view lags the component a little in a fast turn). In those
+  18 s the fallback learnt, and saved to the profile, radial 0.10 / curve 2.25 / 308 deg/s (86%) over the saved 0.33 /
+  1.00 / 246 (97% when learnt): the first-person camera on foot, with the view held to the body now and then.
+- The stick fallback: with a saved model, a learnt one replaces it only from as much data as saving needs
+  (kSaveWindows): 1.3 s of fallback at the stand-up gave an 89% fit of 0.25 / 1.50 / 294 deg/s.
+- Third game run (first-person cover behind a tree, aiming with L2): the frame's writes were undone for 8 frames as
+  cover began (right after the pickup-like state), so the switch went to the look component; but in cover the
+  component turns nothing. The gyro's own writes left it a few degrees off 0 while the body turned with the view, so
+  the direct match (frame = body + its yaw, within 3 degrees) held by chance, and the next undone run was ignored
+  because the switch stood aside while the component "drove the view": about 25 s of writes that turned nothing, with
+  the stick fallback's slow cover turn meanwhile. Once the component went to rest, the frame's writes turned the cover
+  view normally. Now an undone run while the gyro turns the component always goes back to the frame, and that
+  component isn't matched again until the game itself changes its values.
+- Third-person cover (camera `exe+0x3399dc0`), aiming near the cover's edge: the game eases the yaw into its stop
+  (2.3, 1.1, 0.6, 0.3, 0.1, 0.07, 0.04, 0 degrees of 4-5 asked each frame), so all 8 frames read as undone and the stick
+  fallback started at every push against the edge. `limit_turn` now learns that stop with a soft AxisStop (a yaw
+  moving under 30% of the turn asked for 20 ms counts as stopped; forgotten when the view goes past it, one push a
+  second).
+- In those fallbacks the learner took cover's stick (axial 0.03 / curve 1.75 / about 40 deg/s, 80%) and saved it to the
+  profile over the game's model. New `EngineFrame::stick_unlike`: RDR2 sets it for the cover camera and while the look
+  component takes the gyro (seat, lead), and the fallback doesn't learn from those frames.
+- Examining an object in first person (the pickup state 2 for 9 s): 110 ms after the state went back to 0 the frame's
+  writes had been undone 8 frames in a row (the camera still coming back), so the switch went to the look component,
+  which turned nothing; its AxisStop then learnt a yaw stop from those turns and trimmed the yaw the stick fallback
+  gave the game too: no yaw for 11 s, pitch through the stick. Now the gyro stays off 400 ms after a pickup or
+  examination ends, no switch to the component for 2 s after, and `limit_turn` trims only for a component that
+  drives the view (look_active), never for one the switch is only trying.

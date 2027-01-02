@@ -24,6 +24,7 @@
 #include "sensor_pacer.hpp"
 #include "stick_camera.hpp"
 #include "state_diff.hpp"
+#include "moment_log.hpp"
 #include "stick_fallback.hpp"
 #include "ue_profile.hpp"
 #include "ue_surface_turn.hpp"
@@ -1811,6 +1812,7 @@ struct StickSim {
     bool undoes = false;       // the game rebuilds the angles: writes don't last
     bool reads_stick = true;   // the game reads the controller through a path Gyro4All changes
     bool radial = false;
+    bool learn = true;         // the engine lets the fallback learn from this camera (EngineFrame::stick_unlike)
     double deadzone = 0.12, gamma = 1, speed = 81, speed_pitch = 81;
     double smooth = 0;
     double pitch_limit = 1e9;
@@ -1838,7 +1840,7 @@ struct StickSim {
     void move(double pitch_speed, double yaw_speed) { frame(pitch_speed * dt, yaw_speed * dt); }
 
     void frame(double gyro_pitch, double gyro_yaw, bool player_stick = false, double player_yaw = 0) {
-        fb.frame(true, pitch, yaw, camera, player_stick, t);
+        fb.frame(true, pitch, yaw, camera, player_stick, t, 0, learn);
         bool written = false;
         if (fb.direct() && (gyro_pitch || gyro_yaw)) {
             written = true;
@@ -2036,6 +2038,33 @@ void test_stick_fallback_ends_when_writes_last_again() {
 }
 
 // The verdicts the engine gets, the undone writes kept for the log, and whether the camera follows the stick.
+// MarkKey='s summary: steps of 100 ms, sums of the turns, the camera's turn from its angles, the frames' modes.
+void test_moment_log() {
+    MomentLog m;
+    const uint64_t ms = 1'000'000;
+    for (int i = 0; i < 40; ++i) {  // 400 ms at 100 FPS: written frames, then stick frames the camera didn't take
+        MomentFrame f;
+        f.ns = 10'000 * ms + uint64_t(i) * 10 * ms;
+        f.gyro_yaw = 1;
+        f.known = true;
+        f.cam_yaw = i < 20 ? float(179.5 + i) : float(179.5 + 20);  // crosses 180: the turn is still +1 a frame
+        if (i < 20) f.wrote_yaw = 1, f.mode = 'D';
+        else f.stick_yaw = 1, f.mode = 'Y';
+        m.add(f);
+    }
+    const auto lines = m.summary(10'000 * ms + 399 * ms, 0.4, 100);
+    CHECK(lines.size() == 4);
+    if (lines.size() == 4) {
+        CHECK(lines[0].find("gyro +10.00") != std::string::npos && lines[0].find("frames D10") != std::string::npos);
+        CHECK(lines[0].find("camera turned +9.00") != std::string::npos);  // 9 steps between 10 frames
+        CHECK(lines[1].find("camera turned +10.00") != std::string::npos);
+        CHECK(lines[3].find("stick +10.00") != std::string::npos && lines[3].find("camera turned +0.00") != std::string::npos);
+        CHECK(lines[3].find("frames Y10") != std::string::npos);
+    }
+    CHECK(m.summary(10'000 * ms + 399 * ms, 0.1, 100).size() == 1);
+    CHECK(MomentLog{}.summary(5 * ms).empty());
+}
+
 void test_stick_fallback_verdicts() {
     StickSim s;
     s.frame(0.1, 0.5);
@@ -2338,6 +2367,42 @@ void test_stick_fallback_restored_model() {
         StickModel m;
         CHECK(m.parse(text));
     }
+    CHECK(!s.fb.take_save(text));
+}
+
+// With a saved model, one learnt from motion it explains badly doesn't replace it.
+void test_stick_fallback_keeps_saved_over_poor_fit() {
+    StickSim s = forced_sim();
+    s.deadzone = 0.25, s.speed = 220, s.speed_pitch = 150;
+    CHECK(s.fb.restore("axial,0.250,1.00,220.0,150.0,0"));
+    s.noise = 1.5;  // the camera moves by itself far more than the stick turns it
+    s.frame(0, 0);
+    aim(s, 30);
+    CHECK(s.fb.learner_fit() > 0.4 && s.fb.learner_fit() < 0.65);  // a model the learner would use without a saved one
+    CHECK(!s.fb.learnt());
+}
+
+// With a saved model, a learnt one from a few seconds of motion doesn't replace it, however well it fits them.
+void test_stick_fallback_keeps_saved_over_little_data() {
+    StickSim s = forced_sim();
+    s.radial = true, s.deadzone = 0.25, s.gamma = 1.5, s.speed = 290, s.speed_pitch = 110;
+    CHECK(s.fb.restore("radial,0.330,1.00,246.0,124.0,0"));
+    s.frame(0, 0);
+    aim(s, 1.5);
+    CHECK(!s.fb.learnt());
+    aim(s, 60);
+    CHECK(s.fb.learnt());
+}
+
+// A camera the game's stick turns otherwise (EngineFrame::stick_unlike) teaches the fallback nothing.
+void test_stick_fallback_no_learning_when_unlike() {
+    StickSim s = forced_sim();
+    s.learn = false;
+    s.deadzone = 0.1, s.gamma = 1.75, s.speed = 40, s.speed_pitch = 40;
+    s.frame(0, 0);
+    aim(s, 60);
+    CHECK(!s.fb.learnt());
+    std::string text;
     CHECK(!s.fb.take_save(text));
 }
 
@@ -3893,6 +3958,7 @@ int main() {
     test_stick_fallback_game_steering();
     test_stick_fallback_ends_when_writes_last_again();
     test_stick_fallback_ends_on_another_camera();
+    test_moment_log();
     test_stick_fallback_verdicts();
     test_stick_fallback_verdict_another_camera();
     test_state_diff();
@@ -3913,6 +3979,9 @@ int main() {
     test_stick_fallback_pitch_limit();
     test_stick_fallback_slow_aim();
     test_stick_fallback_restored_model();
+    test_stick_fallback_keeps_saved_over_poor_fit();
+    test_stick_fallback_keeps_saved_over_little_data();
+    test_stick_fallback_no_learning_when_unlike();
     test_stick_fallback_default_model_any_game();
     test_stick_camera_deadzone();
     test_stick_camera_full_speed();

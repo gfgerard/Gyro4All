@@ -66,7 +66,7 @@ void StickFallback::frame_blind(bool on, uint64_t now_ns, const char* why) {
 }
 
 void StickFallback::frame(bool known, double pitch, double yaw, uintptr_t camera, bool player_stick, uint64_t now_ns,
-                          double game_yaw) {
+                          double game_yaw, bool learn_here) {
     if (blind_) {
         blind_ = false;
         if (on_) stop("the engine has a camera hook now");
@@ -112,7 +112,7 @@ void StickFallback::frame(bool known, double pitch, double yaw, uintptr_t camera
     last_turn_yaw_ = turned_yaw;
     // The camera's turn is the stick's alone unless the player's stick moved it (also for the game's lag after), a
     // direct write is in it, or it jumped (a cut, a respawn).
-    bool usable = !wrote && frames_ > 0 && dt_ < 0.1 && std::abs(turned_pitch) + std::abs(turned_yaw) < kJump;
+    bool usable = learn_here && !wrote && frames_ > 0 && dt_ < 0.1 && std::abs(turned_pitch) + std::abs(turned_yaw) < kJump;
     if (player_stick) {
         quiet_ = StickLearner::kMaxLag + 2;
         usable = false;
@@ -171,9 +171,24 @@ void StickFallback::learn(double turned_pitch, double turned_yaw, bool usable) {
             follow_.x[lag] += speed, follow_.xx[lag] += speed * speed, follow_.xy[lag] += speed * turned;
         }
     }
-    if (StickModel m; learner_.model(prior_, m)) {
+    // With a model saved for this game (restored, or saved this session), the learner's replaces it only while it
+    // explains the camera as well as a model worth saving: its sums span the whole session, so stretches of cameras that
+    // take the stick otherwise (RDR2 leading a horse in first person) dragged it to 50%, with a shape that gave small turns
+    // next to no stick (radial dead zone 0.00, curve 2.75 over a saved 0.33 / 1.00). Below that, back to the saved one.
+    StickModel m;
+    const bool learnt = learner_.model(prior_, m);
+    // A little lower to keep it than to take it, so a fit hovering at the line doesn't switch every frame. And from as
+    // much data as a model worth saving: 1.3 s of fallback while RDR2's first-person camera stood up from a seat gave an
+    // 89% fit of 0.25 / 1.50 at 294 deg/s over the saved 0.33 / 1.00 at 246.
+    if (learnt && (!has_saved_ || (learner_.fit() >= kSaveFit - (learnt_ ? 0.05 : 0) &&
+                                   learner_.windows() >= kSaveWindows))) {
         model_ = m;
         learnt_ = true;
+    } else if (learnt_ && has_saved_) {
+        model_ = saved_model_;
+        learnt_ = false;
+        log("stick fallback: the learnt model explains only %.0f%% of the camera's motion: back to the saved one (%s)",
+            learner_.fit() * 100, model_.describe().c_str());
     }
     if (log_wait_ > 0) --log_wait_;
     if (save_wait_ > 0) --save_wait_;

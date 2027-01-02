@@ -173,6 +173,7 @@ It needs no setting. Two settings exist, in `Gyro4All.ini` or the game's profile
 |---|---|---|
 | `StickFallback` | 1 | `0` = the gyro never goes to the right stick (restart the game). For games whose writes always last, where the fallback would only start by mistake (the gyro pushed against the pitch limit, a scene that takes the camera over). Mass Effect 3's profile does this. |
 | `StickFallbackTest` | 0 | `1` = for testing it in a game whose writes last: the fallback is forced on in the first minute of play and every other minute after, with a notice at each switch. |
+| `MarkKey` | (none) | A key (`F1`..`F24`, optionally after `Ctrl+`, `Shift+`, `Alt+`), e.g. `F7`: press it where the gyro was lost or the stick fallback came in, and the log gets the last 4 seconds of the gyro's turns (`mark N:` lines). A beep confirms each press. |
 
 ### Stick camera
 
@@ -1223,6 +1224,7 @@ Find the line you see (or the symptom) in the group it belongs to:
 | `stick fallback: StickFallbackLearned=... saved to <profile>` | The learnt model is kept for the next session. |
 | `status: stick fallback: stick (x, y), game's stick: ... (learnt, explains N% / saved for this game, learning / default, learning)` | Follows the status line while the fallback runs. |
 | `stick fallback test: forced on / detection only for a minute` | `StickFallbackTest=1` at work. |
+| `mark 1 (F7): view 1, target ..., <scene>` then `mark 1:   -0.4 s: gyro +1.20 -0.30, written +1.20 -0.30, stick +0.00 +0.00, camera turned +0.35 -0.30, frames D6` | `MarkKey=` pressed: the last 4 s in steps of 100 ms, degrees right and up. What the gyro asked, what was written to the camera, what went to the stick, and how far the camera turned (the player's own stick and the game's turns included; `-`: not readable). `frames` counts how each frame's turn went: `D` written, `S` stick fallback, `B` stick without a camera hook, `Y` yaw to the stick (pitch written), `P` pitch to the stick (yaw written), `-` gyro off. A gyro turn the camera didn't take shows as a camera turn smaller than the written one. |
 | `settings: StickFallback=0` | The fallback is off (never starts). With an engine that has no camera hook, `stick fallback: off (StickFallback=0), and the engine has no hook for this game's camera` follows, and the gyro turns nothing. |
 | `panel: while it had the controller, the game's Steam Input action reads held back: N, M of them with input` | The game reads the controller as Steam Input actions (its official layout): N reads got released buttons and centred sticks while the panel was open, M of them would have had input. |
 | `wgipad: the game's Windows.Gaming.Input Gamepad reads: panel shortcut kept from them` (or `RawGameController`) | The game loaded Windows.Gaming.Input and a controller is connected: from now on GyroLib's Start + Back panel shortcut is held back from the game's reads of that class. |
